@@ -3,7 +3,10 @@ import {FaNumberInput} from './fa-number-input';
 import {OptionOverlay} from './option-overlay';
 import {FormsModule} from '@angular/forms';
 import {bootstrapApplication} from '@angular/platform-browser';
-import {access,names,ops,pages} from './config';
+import {names,ops,pages} from './config';
+import {canRun,canViewPage,defaultGroup,groupsForRole} from './navigation';
+import type {MenuItem} from './navigation';
+import {WorkspaceMenu} from './workspace-menu';
 import type {Field,Option,Page} from './config';
 import {amountInRials,amountWords,asciiDigits,displayAmount,displayInteger,entryText,faDigits,unitName,ungroup} from './locale';
 import type {CurrencyUnit} from './locale';
@@ -52,7 +55,7 @@ class Combo implements OnChanges{
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
-@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput],templateUrl:'./main.html'})
+@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu],templateUrl:'./main.html'})
 class App {
  demo=document.documentElement.hasAttribute('data-midaan-demo');
  train=document.documentElement.hasAttribute('data-midaan-training');
@@ -77,7 +80,8 @@ class App {
  money(raw:string,label='مبلغ'){return amountInRials(raw,this.unit,label);}
 
  ops=ops;names=names;accounts=['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'].map(value=>({value,label:names[value]}));
- me:Row|null=null;booting=true;username='';password='';loginBusy=false;loginError='';connected:boolean|null=null;navOpen=true;help=false;
+ me:Row|null=null;booting=true;username='';password='';loginBusy=false;loginError='';connected:boolean|null=null;navOpen=!this.onMobile;help=false;
+ expandedMenu='';activeMenu='';
  page=pages[0];rows:Row[]=[];query='';cursor=0;loading=false;pageError='';notice='';panel='';model:Record<string,string>={};
  refs:Record<string,Row[]>={};invoice:Row|null=null;journal:Row[]=[];settlement:Row|null=null;
  lines:SaleLine[]=[];weighRow=-1;grossInput='';tareInput='';entries:{account:string;side:string;party:string;amount:string}[]=[];
@@ -85,7 +89,19 @@ class App {
  filters:Record<string,string>={};payType='cash';prior=0;
  constructor(private readonly cd:ChangeDetectorRef){this.readPrefs();void this.boot();}
  get role(){return this.me?.['role']??'';}
- get visible(){return pages.filter(p=>this.role==='admin'||!p.roles||p.roles.includes(this.role));}
+ get visible(){return pages.filter(p=>canViewPage(p,this.role));}
+ get menu(){return groupsForRole(this.role);}
+ get onMobile(){return window.matchMedia('(max-width:900px)').matches;}
+ hideNav(){this.navOpen=false;document.getElementById('nav-toggle')?.focus();}
+ async selectMenu(item:MenuItem,group:string){
+  if(item.action&&!this.can(item.action))return;
+  const mobile=this.onMobile;
+  if(!await this.go(item.page,group)||this.page.id!==item.page.id||this.activeMenu!==group)return;
+  if(item.action){
+   await this.open(item.action,item.preset);
+   if(mobile&&this.panel===item.action)this.origin=document.querySelector<HTMLElement>('.new-action')??document.getElementById('nav-toggle');
+  }else if(mobile){document.getElementById('workspace-title')?.focus();}
+ }
  get actions(){return this.page.buttons.filter(x=>this.can(x[0]));}
  get filtered(){const q=norm(this.query);return this.rows.filter(r=>!q||this.page.columns.some(([k,_,mode])=>norm(mode==='label'?names[r[k]]??r[k]:r[k]).includes(q)));}
  get cfg(){return ops[this.panel];}
@@ -110,13 +126,19 @@ class App {
   }catch{this.forgetDraft();}
  }
  get appDate(){return dateFa.format(new Date());}
- can(op:string){return this.role==='admin'||access[op]?.includes(this.role);}
+ can(op:string){return canRun(op,this.role);}
  async boot(){try{this.me=await api('me');await this.go(this.firstPage());await this.restoreDraft();}catch{}finally{this.booting=false;this.cd.detectChanges();void this.health();}}
  async health(){try{await api('health');this.connected=true;}catch{this.connected=false;}finally{this.cd.detectChanges();}}
  async login(){if(this.loginBusy)return;this.loginBusy=true;this.loginError='';try{this.me=await api('login',{username:this.username,password:this.password});this.password='';this.connected=true;await this.go(this.firstPage());await this.restoreDraft();}catch(e){this.loginError=this.msg(e);}finally{this.loginBusy=false;this.cd.detectChanges();}}
  async logout(){if(this.panel&&!this.close())return;try{await api('logout',{});this.me=null;this.refs={};this.rows=[];this.filters={};this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.password='';}catch(e){this.notice=this.msg(e);}finally{this.cd.detectChanges();}}
  msg(e:unknown){return e instanceof Error?e.message:'خطای ناشناخته.';}
- async go(p:Page){if(this.panel&&!this.close())return;this.filters[this.page.id]=this.query;this.page=p;this.rows=[];this.query=this.filters[p.id]??'';this.cursor=0;if(window.innerWidth<900)this.navOpen=false;await this.load();}
+ async go(p:Page,group=defaultGroup(p.id)){
+  if(!canViewPage(p,this.role)||(this.panel&&!this.close()))return false;
+  this.filters[this.page.id]=this.query;this.page=p;this.activeMenu=group;this.expandedMenu=group;
+  this.rows=[];this.query=this.filters[p.id]??'';this.cursor=0;
+  if(this.onMobile)this.navOpen=false;
+  await this.load();return true;
+ }
  async load(){const name=this.page.id;this.loading=true;this.pageError='';if(name==='settings'){this.loading=false;return;}try{const rows=await api('data/'+name);if(this.page.id!==name)return;this.rows=rows;this.connected=true;}catch(e){if(this.page.id!==name)return;this.rows=[];this.pageError=this.msg(e);if(e instanceof ApiError&&!e.status)this.connected=false;}finally{if(this.page.id===name)this.loading=false;this.cd.detectChanges();}}
  async lookup(keys:string[]){const toLoad=[...new Set(keys)].filter(k=>k!=='invoiceLines'); await Promise.all(toLoad.map(async k=>{this.refs[k]=await api('data/'+k); }));}
  options(f:Field){if(f.options){if(this.role==='seller'&&this.panel==='payment'){if(f.key==='kind')return f.options.filter(o=>o.value==='receive');if(f.key==='method')return f.options.filter(o=>o.value==='cash');}return f.options;}
@@ -174,7 +196,7 @@ class App {
  const text='\ufeff'+[this.page.columns.map(c=>safe(c[1])).join(','),...this.filtered.map(r=>this.page.columns.map(([k,_,mode])=>safe(mode==='weight'?Number(r[k]??0)/1000:mode==='label'?this.format(r[k],mode):r[k])).join(','))].join('\r\n');
  const u=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='midaan-'+this.page.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
  @HostListener('document:keydown',['$event']) key(e:KeyboardEvent){if(!this.me||e.isComposing||e.defaultPrevented)return;
-  if(e.key==='Escape'){if(this.weighRow>=0&&this.panel==='sale'){this.weighRow=-1;e.preventDefault();return;}if(this.help){this.help=false;return;}if(this.panel){e.preventDefault();this.close();}return;}
+  if(e.key==='Escape'){if(this.weighRow>=0&&this.panel==='sale'){this.weighRow=-1;e.preventDefault();return;}if(this.help){this.help=false;return;}if(this.panel){e.preventDefault();this.close();return;}if(this.onMobile&&this.navOpen&&e.target instanceof Element&&e.target.closest('.nav')){e.preventDefault();this.hideNav();}return;}
   if(e.key==='F2'&&!e.altKey&&this.actions.length&&!this.panel){e.preventDefault();void this.open(this.actions[0][0]);return;}
   if(e.key==='F4'&&!e.altKey){e.preventDefault();(this.panel?document.querySelector<HTMLElement>('.drawer m-combo input'):document.getElementById('list-search'))?.focus();return;}
   if(e.ctrlKey&&e.key==='Enter'&&this.cfg){e.preventDefault();if(!e.repeat)void this.save(e.shiftKey);return;}

@@ -42,3 +42,17 @@
 @keyframes midaan-fade-in{from{opacity:.78}to{opacity:1}}
 
 @media print{.options{display:none!important}}
+
+/* The sidebar follows the source workflow groups without changing page permissions. */
+.nav-head{@apply flex justify-between items-start}
+.nav-close{display:none}
+.nav-groups,.nav-children{list-style:none;padding:0;margin:0}
+.nav-group-toggle{font-weight:bold;line-height:1.55}
+.nav-group-toggle.current-group{color:#e5f4dd;background:#1f3a2f}
+.nav-chevron{margin-inline-start:auto;inline-size:1em;text-align:center;color:#b5caba;font-size:16px}
+.nav-children{margin:2px 18px 8px 0;padding-inline-start:5px;border-inline-start:1px solid #416354}
+.nav-children[hidden]{display:none}
+.nav-child{white-space:normal;line-height:1.5;font-size:13px;gap:6px;padding:7px;min-height:37px}
+.nav-child-mark{color:#a7c7b2;flex:none;width:12px;text-align:center}
+.workspace-menu{padding-block-end:12px}
+@media(max-width:900px){.nav-close{display:inline-flex;min-width:36px;min-height:36px}.nav-child{min-height:42px}}

@@ -111,8 +111,46 @@ try{
  assert.equal((await page.locator('.drawer').evaluate(motion)).name,'none');
  await page.emulateMedia({media:'screen'});
  await page.getByRole('button',{name:'بستن فرم'}).tap();
- const go=async name=>{await page.getByRole('button',{name:'باز یا بسته کردن منو'}).tap();await page.getByRole('navigation',{name:'منوی اصلی'}).getByRole('button',{name,exact:false}).tap();await page.getByRole('heading',{name,exact:true}).waitFor();};
- await go('طرف‌حساب‌ها');
+ const topNav=page.getByRole('navigation',{name:'منوی اصلی'});
+ const menuToggle=page.getByRole('button',{name:'باز یا بسته کردن منو'});
+ const expand=async name=>{
+  await topNav.waitFor();
+  const group=topNav.getByRole('button',{name,exact:true});
+  if(await group.getAttribute('aria-expanded')!=='true')await group.tap();
+  const submenu=topNav.getByRole('list',{name,exact:true});
+  await submenu.waitFor();
+  assert.equal(await group.getAttribute('aria-expanded'),'true');
+  return submenu;
+ };
+ const go=async (name,group)=>{
+  if(await menuToggle.getAttribute('aria-expanded')!=='true')await menuToggle.tap();
+  const submenu=await expand(group);
+  await submenu.getByRole('button',{name,exact:true}).tap();
+  await page.getByRole('heading',{name,exact:true}).waitFor();
+  assert.equal(await menuToggle.getAttribute('aria-expanded'),'false');
+ };
+ await menuToggle.tap();
+ await topNav.waitFor();
+ assert.deepEqual(await topNav.locator('.nav-group-toggle').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[◇◫▧▦▱⇄≋▥⚙] */,'').replace(/ *[⌄‹]$/,''))),
+  ['تعاریف','دفتر روزانه','حسابداری','بخش سردخانه','بانک','باربارکن','صافی و فاکتور','گزارشات حسابداری','امکانات']);
+ const banking=await expand('بانک');
+ assert.deepEqual(await banking.getByRole('button').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[•＋] */,''))),
+  ['چک‌ها','ثبت چک','تغییر وضعیت چک']);
+ await expand('حسابداری');
+ assert.equal(await topNav.getByRole('button',{name:'بانک',exact:true}).getAttribute('aria-expanded'),'false');
+ await topNav.getByRole('button',{name:'سند افتتاحیه',exact:true}).tap();
+ await page.getByRole('heading',{name:'ثبت سند مالی',exact:true}).waitFor();
+ await page.waitForFunction(()=>document.querySelector('input[aria-label="نوع سند"]')?.value==='افتتاحیه');
+ await page.getByRole('button',{name:'بستن فرم'}).tap();
+ await menuToggle.tap();
+ await (await expand('صافی و فاکتور')).getByRole('button',{name:'فهرست فاکتورها',exact:true}).tap();
+ await page.getByRole('heading',{name:'فروش روزانه',exact:true}).waitFor();
+ await menuToggle.tap();
+ await topNav.waitFor();
+ assert.equal(await topNav.getByRole('button',{name:'فهرست فاکتورها',exact:true}).getAttribute('aria-current'),'page');
+ await page.getByRole('button',{name:'بستن منوی اصلی'}).tap();
+ await topNav.waitFor({state:'hidden'});
+ await go('طرف‌حساب‌ها','تعاریف');
  await page.getByRole('button',{name:/طرف حساب جدید/}).tap();
  await page.getByRole('textbox',{name:'نام',exact:true}).fill('خریدار آزمایشی مرورگر');
  const phone=page.getByRole('textbox',{name:'تلفن',exact:true});
@@ -120,7 +158,7 @@ try{
  assert.equal(await phone.inputValue(),'۰۹۱۲۳۴۵۶۷۸۹');
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
  await page.getByRole('row').filter({hasText:'خریدار آزمایشی مرورگر'}).getByText('۰۹۱۲۳۴۵۶۷۸۹',{exact:true}).waitFor();
- await go('صافی صاحب‌بار');
+ await go('صافی صاحب‌بار','صافی و فاکتور');
  await page.getByRole('button',{name:/صافی جدید/}).tap();
  await page.getByRole('button',{name:'فهرست صاحب‌بار'}).tap();
  await page.getByRole('option',{name:'صاحب‌بار نمونهٔ سرو'}).tap();
@@ -130,7 +168,7 @@ try{
  assert.match(await page.locator('#print-area').innerText(),/۸۶۰٬۲۰۰٫۳ تومان/);
  await page.getByRole('button',{name:'بستن فرم'}).tap();
  await page.emulateMedia({reducedMotion:'reduce'});
- await go('فروش روزانه');
+ await go('فروش روزانه','دفتر روزانه');
  // Ensure the stock list is taller than the space below its anchor.
  const inserted=await page.evaluate(async()=>{
   const owners=await (await fetch('/api/data/parties')).json();
@@ -169,6 +207,22 @@ try{
  assert(place.top>=0&&place.bottom<=place.viewport&&place.bottom<=stockAnchor.y,JSON.stringify({place,stockAnchor}));
  await stockList.getByRole('option').first().tap();
  await stockList.waitFor({state:'hidden'});
+ page.once('dialog',d=>d.accept());
+ await page.getByRole('button',{name:'بستن فرم'}).tap();
+ await menuToggle.tap();
+ await page.getByRole('button',{name:'خروج',exact:true}).tap();
+ await page.getByRole('textbox',{name:'نام کاربری'}).fill('demo-warehouse');
+ await page.getByLabel('رمز عبور',{exact:true}).fill('Demo-Midaan-1405');
+ await page.getByRole('button',{name:'ورود به میز کار'}).tap();
+ await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ await menuToggle.tap();
+ await topNav.waitFor();
+ assert.equal(await topNav.getByRole('button',{name:'حسابداری',exact:true}).count(),0);
+ assert.equal(await topNav.getByRole('button',{name:'بانک',exact:true}).count(),0);
+ assert.equal(await topNav.getByRole('button',{name:'صافی و فاکتور',exact:true}).count(),0);
+ const warehouse=await expand('باربارکن');
+ assert.equal(await warehouse.getByRole('button',{name:'ارسال بار',exact:true}).count(),1);
+ assert.equal(await warehouse.getByRole('button',{name:'ثبت نتیجهٔ ارسال',exact:true}).count(),0);
  assert.deepEqual(errors,[]);
- console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion, overlay geometry and reduced-motion behavior; no external API.');
+ console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion, overlay geometry, grouped navigation and role-filtered actions; no external API.');
 }catch(e){console.error(errors);throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}

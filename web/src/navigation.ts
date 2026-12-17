@@ -1,0 +1,37 @@
+import {access,pages} from './config';
+import type {Page} from './config';
+
+export type MenuItem={page:Page;name:string;action?:string;preset?:Record<string,string>};
+export type MenuGroup={id:string;name:string;icon:string;items:MenuItem[]};
+const item=(id:string,name?:string,action?:string,preset?:Record<string,string>):MenuItem=>{
+ const page=pages.find(p=>p.id===id);
+ if(!page)throw Error('Unknown menu page: '+id);
+ return {page,name:name??page.name,action,preset};
+};
+export const overview=item('dashboard');
+export const menuGroups:MenuGroup[]=[
+ {id:'definitions',name:'تعاریف',icon:'◇',items:[item('parties'),item('products'),item('users')]},
+ {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
+ {id:'accounting',name:'حسابداری',icon:'▧',items:[
+  item('journal'),item('journal','سند افتتاحیه','manual',{opening:'yes'}),item('payments')
+ ]},
+ {id:'warehouse',name:'بخش سردخانه',icon:'▦',items:[item('warehouses'),item('movements')]},
+ {id:'bank',name:'بانک',icon:'▱',items:[
+  item('cheques'),item('cheques','ثبت چک','cheque'),item('cheques','تغییر وضعیت چک','chequeEvent')
+ ]},
+ {id:'shipper',name:'باربارکن',icon:'⇄',items:[
+  item('shipments','فهرست بارهای ارسالی'),item('shipments','ارسال بار','send'),item('shipments','ثبت نتیجهٔ ارسال','sentResult')
+ ]},
+ {id:'billing',name:'صافی و فاکتور',icon:'≋',items:[
+  item('settlements'),item('invoices','فهرست فاکتورها'),item('adjustments')
+ ]},
+ {id:'reports',name:'گزارشات حسابداری',icon:'▥',items:[item('balances')]},
+ {id:'tools',name:'امکانات',icon:'⚙',items:[item('settings')]}
+];
+export function canViewPage(page:Page,role:string){return role==='admin'||!page.roles||page.roles.includes(role);}
+export function canRun(action:string,role:string){return role==='admin'||!!access[action]?.includes(role);}
+export function groupsForRole(role:string):MenuGroup[]{
+ return menuGroups.map(group=>({...group,items:group.items.filter(entry=>canViewPage(entry.page,role)&&(!entry.action||canRun(entry.action,role)))}))
+  .filter(group=>group.items.length>0);
+}
+export function defaultGroup(pageId:string){return menuGroups.find(group=>group.items.some(entry=>entry.page.id===pageId&&!entry.action))?.id??'';}

@@ -17,22 +17,21 @@
 }
 @else{
  <div class="shell" [class.collapsed]="!navOpen">
- <aside class="nav" [attr.inert]="navOpen?null:''">
-  <div class="logo"><span class="brand-mark">م</span><div><b>میدان</b><small>حسابداری حجره</small></div></div>
+ <aside id="workspace-nav" class="nav" [attr.inert]="navOpen?null:''">
+  <div class="nav-head"><div class="logo"><span class="brand-mark">م</span><div><b>میدان</b><small>حسابداری حجره</small></div></div>
+   <button class="icon-btn inverse nav-close" type="button" aria-label="بستن منوی اصلی" (click)="hideNav()">×</button></div>
   <div class="nav-caption">فضای کاری</div>
-  <nav aria-label="منوی اصلی">
-  @for(menu of visible;track menu.id){<button class="nav-btn" type="button" [class.active]="page.id===menu.id" [attr.aria-current]="page.id===menu.id?'page':null" (click)="go(menu)"><span aria-hidden="true" class="nav-icon">{{menu.icon}}</span>{{menu.name}}</button>}
-  </nav>
+  <m-workspace-menu [groups]="menu" [pageId]="page.id" [activeGroup]="activeMenu" [(expanded)]="expandedMenu" (select)="selectMenu($event.entry,$event.group)" />
   <div class="nav-foot"><span class="avatar">{{me['username'].slice(0,1).toUpperCase()}}</span><div><b>{{me['username']}}</b><small>{{names[role]}}</small></div><button (click)="logout()" class="icon-btn inverse" type="button" title="خروج" aria-label="خروج">↪</button></div>
  </aside>
  <div class="workspace">
   <header class="topbar"><div class="top-left">
-   <button class="icon-btn" (click)="navOpen=!navOpen" aria-label="باز یا بسته کردن منو" type="button" [attr.aria-expanded]="navOpen">☰</button>
+   <button id="nav-toggle" class="icon-btn" (click)="navOpen=!navOpen" aria-controls="workspace-nav" aria-label="باز یا بسته کردن منو" type="button" [attr.aria-expanded]="navOpen">☰</button>
    <span>میز کار <span class="crumb">/</span> <b>{{page.name}}</b></span></div>
    <div class="top-meta"><span class="date">{{appDate}}</span><button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{demo?'محیط نمونه':connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
   </header>
   <main class="content" id="workspace-main">
-   <div class="page-head"><div><div class="kicker">عملیات حجره</div><h1>{{page.name}}</h1><p>{{page.blurb}}</p></div>
+   <div class="page-head"><div><div class="kicker">عملیات حجره</div><h1 id="workspace-title" tabindex="-1">{{page.name}}</h1><p>{{page.blurb}}</p></div>
     @if(actions.length){<button type="button" class="primary new-action" (click)="open(actions[0][0])"><span>＋</span> {{actions[0][1]}} <kbd>F2</kbd></button>}
    </div>
    @if(page.id==='dashboard'){
