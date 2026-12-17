@@ -1,0 +1,2 @@
+.preview-strip{display:flex;align-items:center;gap:.45rem 1rem;flex-wrap:wrap;padding:.55rem 1rem;color:#153a34;background:#dff5e8;border-bottom:1px solid #b7dcca;font-size:.93rem;line-height:1.55}.preview-strip strong{white-space:nowrap}.preview-strip span{font-size:.875rem}
+@media print{.preview-strip{display:none!important} #print-area::before{content:"سند نمونه • فاقد اعتبار";display:block;margin-bottom:12px;color:#333}}
