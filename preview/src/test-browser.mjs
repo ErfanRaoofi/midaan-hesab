@@ -57,9 +57,32 @@ try{
  await page.getByRole('button',{name:/فاکتور جدید/}).tap();
  const drawer=page.getByRole('region',{name:'فاکتور فروش جدید'});
  assert.deepEqual(await drawer.evaluate(motion),{name:'midaan-drawer-in',seconds:.18});
- await page.getByRole('button',{name:'فهرست خریدار'}).tap();
- assert.deepEqual(await page.getByRole('listbox',{name:'خریدار'}).evaluate(motion),{name:'midaan-pop-in',seconds:.12});
- await page.getByRole('listbox',{name:'خریدار'}).getByRole('option').first().tap();
+ await page.waitForFunction(()=>!document.querySelector('.drawer')?.getAnimations().some(a=>a.playState==='running'));
+ const buyerInput=page.getByRole('combobox',{name:'خریدار',exact:true});
+ const buyerToggle=page.getByRole('button',{name:'فهرست خریدار'});
+ const buyerList=page.getByRole('listbox',{name:'خریدار'});
+ const formLayout=()=>page.locator('.drawer-body').evaluate(el=>({
+  scrollHeight:el.scrollHeight,scrollTop:el.scrollTop,fields:[...el.querySelectorAll('.fields input')].map(i=>i.getBoundingClientRect().top)
+ }));
+ const beforeOpen=await formLayout();
+ await buyerToggle.tap();
+ assert.deepEqual(await buyerList.evaluate(motion),{name:'midaan-pop-in',seconds:.12});
+ await page.waitForFunction(()=>!document.querySelector('.options:popover-open')?.getAnimations().some(a=>a.playState==='running'));
+ assert.deepEqual(await formLayout(),beforeOpen,'overlay should not reflow or scroll the form');
+ assert(await buyerList.evaluate(el=>{
+  const option=el.querySelector('[role=option]');
+  if(!option)return false;
+  const r=option.getBoundingClientRect();
+  return el.matches(':popover-open')&&el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+ }),'first option must receive input above underlying fields');
+ await buyerList.getByRole('option').first().tap();
+ await buyerList.waitFor({state:'hidden'});
+ await buyerInput.focus();
+ await buyerInput.press('ArrowDown');
+ await buyerList.waitFor();
+ await buyerInput.press('Escape');
+ await buyerList.waitFor({state:'hidden'});
+ assert(await drawer.isVisible(),'Escape in the list must not dismiss the form');
  await page.getByRole('button',{name:'پر کردن فاکتور نمونه'}).tap();
  await page.waitForFunction(()=>document.querySelector('input[aria-label="نرخ ردیف 1"]')?.value==='۸۵٬۰۰۰');
  const price=page.getByRole('textbox',{name:'نرخ ردیف 1',exact:true});
@@ -108,12 +131,44 @@ try{
  await page.getByRole('button',{name:'بستن فرم'}).tap();
  await page.emulateMedia({reducedMotion:'reduce'});
  await go('فروش روزانه');
+ // Ensure the stock list is taller than the space below its anchor.
+ const inserted=await page.evaluate(async()=>{
+  const owners=await (await fetch('/api/data/parties')).json();
+  const products=await (await fetch('/api/data/products')).json();
+  const owner=owners.find(row=>row.name==='صاحب‌بار نمونهٔ سرو').id;
+  const product=products[0].id;
+  const results=[];
+  for(let i=0;i<4;i++)results.push((await fetch('/api/op/lot',{
+   method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
+   body:JSON.stringify({kind:'consignment',owner,product,warehouse:0,grams:100000,lotRef:'overlay-'+i})
+  })).status);
+  return results;
+ });
+ assert.deepEqual(inserted,[201,201,201,201]);
  const newInvoice=page.getByRole('button',{name:/فاکتور جدید/});
  await newInvoice.tap();
  assert.deepEqual(await drawer.evaluate(motion),{name:'none',seconds:0});
  assert.equal(await newInvoice.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
  await page.getByRole('button',{name:'فهرست خریدار'}).tap();
  assert.equal((await page.getByRole('listbox',{name:'خریدار'}).evaluate(motion)).name,'none');
+ await page.getByRole('button',{name:'فهرست خریدار'}).tap();
+ await page.setViewportSize({width:393,height:460});
+ // Place the stock field near the clipped bottom of the scrolling drawer.
+ const stock=page.getByRole('button',{name:'فهرست بار ردیف 1',exact:true});
+ await stock.evaluate(el=>{
+  const scroller=el.closest('.drawer-body');
+  scroller.scrollTop+=el.getBoundingClientRect().bottom-(scroller.getBoundingClientRect().bottom-5);
+ });
+ const stockList=page.getByRole('listbox',{name:'بار ردیف 1',exact:true});
+ await stock.tap();
+ const place=await stockList.evaluate(el=>{
+  const r=el.getBoundingClientRect();
+  return {top:r.top,bottom:r.bottom,viewport:visualViewport.height};
+ });
+ const stockAnchor=await stock.boundingBox();
+ assert(place.top>=0&&place.bottom<=place.viewport&&place.bottom<=stockAnchor.y,JSON.stringify({place,stockAnchor}));
+ await stockList.getByRole('option').first().tap();
+ await stockList.waitFor({state:'hidden'});
  assert.deepEqual(errors,[]);
- console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion and reduced-motion behavior; no external API.');
+ console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion, overlay geometry and reduced-motion behavior; no external API.');
 }catch(e){console.error(errors);throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}

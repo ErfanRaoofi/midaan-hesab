@@ -1,5 +1,6 @@
 import {ChangeDetectorRef, ElementRef, provideZonelessChangeDetection, Component, EventEmitter, HostListener, Input, Output, OnChanges} from '@angular/core';
 import {FaNumberInput} from './fa-number-input';
+import {OptionOverlay} from './option-overlay';
 import {FormsModule} from '@angular/forms';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {access,names,ops,pages} from './config';
@@ -21,13 +22,13 @@ async function api(url:string,body?:any,key?:string){let r:Response;try{r=await 
  const data=await r.json().catch(()=>({}));if(!r.ok)throw new ApiError(Array.isArray(data.message)?data.message.join('، '):data.message||'عملیات انجام نشد.',r.status);return data;}
 
 let comboId=0;
-@Component({selector:'m-combo',imports:[FormsModule,FaNumberInput],template:`
+@Component({selector:'m-combo',imports:[FormsModule,FaNumberInput,OptionOverlay],template:`
 <div class="combo" (focusout)="blur($event)">
-<div class="combo-control">
-<input #input faNumber="identifier" type="text" [id]="uid" role="combobox" autocomplete="off" [attr.aria-label]="label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" [attr.aria-activedescendant]="shown&&filtered.length?uid+'-'+index:null" [ngModel]="text" (ngModelChange)="type($event)" (click)="openFromInput($event)" (keydown)="key($event)" placeholder="جست‌وجو یا انتخاب…" />
+<div class="combo-control" #anchor>
+<input #input faNumber="identifier" type="text" [id]="uid" role="combobox" autocomplete="off" [attr.aria-label]="label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" [attr.aria-activedescendant]="shown&&filtered.length?uid+'-'+index:null" [ngModel]="text" (ngModelChange)="type($event)" (click)="openFromInput()" (keydown)="key($event)" placeholder="جست‌وجو یا انتخاب…" />
 <button type="button" class="combo-toggle" [attr.aria-label]="'فهرست '+label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" (mousedown)="$event.preventDefault()" (click)="toggle($event)"><span aria-hidden="true">{{shown?'▴':'▾'}}</span></button>
 </div>
-@if(shown){<ul class="options" [id]="uid+'-list'" role="listbox" [attr.aria-label]="label">
+@if(shown){<ul class="options" [optionOverlay]="anchor" [id]="uid+'-list'" role="listbox" [attr.aria-label]="label">
 @for(item of filtered;track item.value;let i=$index){<li role="presentation"><button type="button" tabindex="-1" role="option" [id]="uid+'-'+i" [attr.aria-selected]="i===index" (mousedown)="$event.preventDefault()" (click)="pick($event,item)">{{item.label}}</button></li>}
 @empty{<li class="muted options-empty" role="presentation">نتیجه‌ای نیست</li>}
 </ul>}
@@ -40,14 +41,14 @@ class Combo implements OnChanges{
  ngOnChanges(){if(!this.shown)this.text=this.options.find(x=>x.value===this.value)?.label??'';}
  get filtered(){const q=norm(this.query);return this.options.filter(x=>!q||norm(x.label).includes(q)||norm(x.value)===q).slice(0,12);}
  open(){if(this.shown)return;this.shown=true;this.query='';this.index=Math.max(0,this.filtered.findIndex(o=>o.value===this.value));}
- openFromInput(e:MouseEvent){e.stopPropagation();this.open();this.view.detectChanges();}
- toggle(e:MouseEvent){e.preventDefault();e.stopPropagation();if(this.shown)this.shown=false;else this.open();this.view.detectChanges();}
+ openFromInput(){this.open();this.view.detectChanges();}
+ toggle(e:MouseEvent){e.preventDefault();if(this.shown)this.shown=false;else this.open();this.view.detectChanges();}
  pick(e:MouseEvent,item:Option){e.preventDefault();e.stopPropagation();this.select(item);this.view.detectChanges();}
  type(x:string){this.text=x;this.query=x;this.shown=true;this.index=0;if(this.value){this.value='';this.valueChange.emit('');}}
  select(x:Option){this.value=x.value;this.text=x.label;this.valueChange.emit(x.value);this.shown=false;}
  blur(e:FocusEvent){const root=e.currentTarget as HTMLElement;if(e.relatedTarget&&root.contains(e.relatedTarget as Node))return;const exact=this.filtered.find(o=>norm(o.label)===norm(this.text));if(!this.value&&exact)this.select(exact);this.text=this.options.find(x=>x.value===this.value)?.label??'';this.shown=false;}
  key(e:KeyboardEvent){if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='Escape'&&this.shown){e.preventDefault();e.stopPropagation();this.shown=false;return;}
- if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(!this.shown){this.open();this.view.detectChanges();return;}this.index=Math.min(Math.max(0,this.index+(e.key==='ArrowDown'?1:-1)),Math.max(0,this.filtered.length-1));document.getElementById(this.uid+'-'+this.index)?.scrollIntoView({block:'nearest'});return;}
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(!this.shown){this.open();this.view.detectChanges();return;}this.index=Math.min(Math.max(0,this.index+(e.key==='ArrowDown'?1:-1)),Math.max(0,this.filtered.length-1));const option=document.getElementById(this.uid+'-'+this.index),list=option?.closest('.options');if(option&&list){const item=option.getBoundingClientRect(),box=list.getBoundingClientRect();if(item.top<box.top)list.scrollTop+=item.top-box.top;else if(item.bottom>box.bottom)list.scrollTop+=item.bottom-box.bottom;}return;}
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
