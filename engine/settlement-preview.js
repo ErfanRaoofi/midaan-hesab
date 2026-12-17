@@ -1,4 +1,4 @@
-import { fail, get, id, n, prorate, total } from './core.js?v=f01cb9e3f8a5';
+import { fail, get, id, n, prorate, total } from './core.js?v=9941030c81af';
 const candidates = `SELECT il.id::text,il.invoice_id::text,il.lot_id::text,
  COALESCE(NULLIF(il.product_label,''),p.name) AS product,COALESCE(NULLIF(i.buyer_label,''),b.name) AS buyer,
  il.grams::text,il.returned_g::text,(il.grams-il.returned_g)::text AS net_g,
@@ -8,6 +8,7 @@ const candidates = `SELECT il.id::text,il.invoice_id::text,il.lot_id::text,
  WHERE l.owner_id=$1 AND l.kind IN('consignment','partnership') AND il.amount>il.returned_amount
  AND ($2::bigint[] IS NULL OR il.id=ANY($2::bigint[]))
  AND ($3::bigint IS NULL OR l.id=$3)
+ AND ($4::bigint IS NULL OR EXISTS(SELECT 1 FROM consignment_manifest_lot cl WHERE cl.manifest_id=$4 AND cl.lot_id=l.id))
  AND NOT EXISTS(SELECT 1 FROM settlement_line sl WHERE sl.line_id=il.id)
  ORDER BY il.id LIMIT 501`;
 const stale = 'ردیف یا مبلغ صافی تغییر کرده است. پیش‌نمایش را دوباره بگیرید.';
@@ -37,7 +38,12 @@ export async function prepareSettlement(c, body, locking = false) {
     const lot = b.lot === undefined || b.lot === null ? null : id(b.lot);
     if (lot !== null)
         await get(c, "SELECT id FROM lot WHERE id=$1 AND owner_id=$2 AND kind='consignment'", [lot, owner], 'این بار حق‌العمل‌کاری برای صاحب‌بار انتخاب‌شده نیست.');
-    const values = [owner, selected, lot];
+    const manifest = b.manifest === undefined || b.manifest === null ? null : id(b.manifest);
+    if (lot !== null && manifest !== null)
+        fail('صافی را برای یک بار یا یک پرونده بگیرید.');
+    if (manifest !== null)
+        await get(c, 'SELECT id FROM intake_manifest WHERE id=$1 AND owner_id=$2', [manifest, owner], 'این پرونده برای صاحب‌بار انتخاب‌شده نیست.');
+    const values = [owner, selected, lot, manifest];
     const found = (await c.query(candidates + (locking ? ' FOR UPDATE OF il' : ''), values)).rows;
     const hasMore = found.length > 500, rows = found.slice(0, 500);
     if (selected && rows.length !== selected.length)
@@ -54,11 +60,11 @@ export async function prepareSettlement(c, body, locking = false) {
     const commission = prorate(gross, rate, 10000), net = gross - commission - charge;
     if (net < 0)
         fail('کسورات از فروش بیشتر است.');
-    const previewKey = await previewDigest(['settlement/v2', owner, lot, rate, charge, frozen]);
-    return { owner, lot, rate, charge, gross, commission, net, rows, previewKey, hasMore };
+    const previewKey = await previewDigest(['settlement/v3', owner, lot, manifest, rate, charge, frozen]);
+    return { owner, lot, manifest, rate, charge, gross, commission, net, rows, previewKey, hasMore };
 }
 export const settlementDetailQuery = `SELECT s.id::text,s.owner_id::text,p.name AS owner,s.gross::text,s.commission::text,
- s.charge::text,s.net::text,s.rate_bp,s.consignment_lot_id,s.note,s.created_at,r.label AS rule_label
+ s.charge::text,s.net::text,s.rate_bp,s.consignment_lot_id,s.consignment_manifest_id,s.note,s.created_at,r.label AS rule_label
  FROM settlement s JOIN party p ON p.id=s.owner_id LEFT JOIN commission_rule r ON r.id=s.commission_rule_id WHERE s.id=$1`;
 // For historical output, read the weight returned at settlement time and the
 // captured settlement amount exclusively. Legacy rows may not carry weight evidence.

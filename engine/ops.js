@@ -1,11 +1,11 @@
-import { BadRequestException } from './compat.js?v=f01cb9e3f8a5';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=f01cb9e3f8a5';
-import { executeIntakeManifest } from './intake-manifest.js?v=f01cb9e3f8a5';
-import { executeInventoryCount } from './inventory-count.js?v=f01cb9e3f8a5';
-import { executeStorageService } from './storage-service.js?v=f01cb9e3f8a5';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=f01cb9e3f8a5';
-import { prepareSettlement } from './settlement-preview.js?v=f01cb9e3f8a5';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=f01cb9e3f8a5';
+import { BadRequestException } from './compat.js?v=9941030c81af';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=9941030c81af';
+import { executeIntakeManifest } from './intake-manifest.js?v=9941030c81af';
+import { executeInventoryCount } from './inventory-count.js?v=9941030c81af';
+import { executeStorageService } from './storage-service.js?v=9941030c81af';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=9941030c81af';
+import { prepareSettlement } from './settlement-preview.js?v=9941030c81af';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=9941030c81af';
 const writes = { storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
@@ -100,12 +100,11 @@ async function recordSale(c, a, d, m, day, batch) {
 async function recordConsignmentBatch(c, a, d, day) {
     if (!Array.isArray(d.rows) || !d.rows.length || d.rows.length > 30)
         fail('بین ۱ تا ۳۰ فروش در یک نوبت وارد کنید.');
-    const lotId = id(d.lot);
-    // Follow the normal sale lock order. All rows use this one lot and one shift.
+    const hasLot = d.lot !== undefined, hasManifest = d.manifest !== undefined;
+    if (hasLot === hasManifest)
+        fail('یک بار یا یک پروندهٔ چندکالایی را انتخاب کنید.');
+    const lotId = hasLot ? id(d.lot) : null, manifestId = hasManifest ? id(d.manifest) : null;
     await shift(c, a);
-    const lot = await one(c, 'lot', lotId, true);
-    if (lot.kind !== 'consignment')
-        fail('ثبت گروهی فقط برای بار حق‌العمل‌کاری است.');
     const rowError = (i, error) => {
         if (error instanceof BadRequestException)
             fail('ردیف ' + new Intl.NumberFormat('fa-IR').format(i + 1) + ': ' + error.message);
@@ -118,18 +117,35 @@ async function recordConsignmentBatch(c, a, d, day) {
             const mode = choice(r.mode, ['cash', 'named'], 'روش فروش');
             if (mode === 'cash' && (r.buyer !== undefined || r.received !== undefined || r.bankReceived !== undefined))
                 fail('فروش نقدی بدون نام، خریدار یا دریافت جداگانه ندارد.');
-            const line = { lot: lotId, grams: n(r.grams, 'وزن خالص', 1, 1e12), price: n(r.price, 'نرخ', 1, 1e12) };
+            if (lotId !== null && r.lot !== undefined && id(r.lot) !== lotId)
+                fail('ردیف به بار دیگری تعلق دارد.');
+            const line = { lot: lotId ?? id(r.lot), grams: n(r.grams, 'وزن خالص', 1, 1e12), price: n(r.price, 'نرخ', 1, 1e12) };
             const payment = mode === 'cash' ? { anonymousCash: true } : { buyer: id(r.buyer), received: n(r.received ?? 0, 'دریافت نقدی'), bankReceived: n(r.bankReceived ?? 0, 'دریافت بانکی') };
-            return { note: string(r.note), sale: { ...payment, consignmentLot: lotId, lines: [line] } };
+            return { note: string(r.note), sale: { ...payment, consignmentLot: line.lot, lines: [line] } };
         }
         catch (e) {
             return rowError(i, e);
         }
     });
-    const weight = total(prepared.map(r => r.sale.lines[0].grams));
-    if (weight > n(lot.remaining_g, 'ماندهٔ بار'))
-        fail('جمع وزن ردیف‌ها بیشتر از ماندهٔ این بار است. هیچ فروشی ثبت نشد.');
-    const group = await get(c, 'INSERT INTO consignment_sale_batch(lot_id,actor,work_day)VALUES($1,$2,$3) RETURNING id', [lotId, a.id, day]);
+    const byLot = new Map();
+    for (const row of prepared) {
+        const l = row.sale.lines[0];
+        byLot.set(l.lot, total([byLot.get(l.lot) ?? 0, l.grams]));
+    }
+    const after = {};
+    // The shift is held first and all selected lots are acquired in ID order.
+    // This also coordinates with normal multi-lot sales from another till.
+    for (const lotKey of [...byLot.keys()].sort((x, y) => x - y)) {
+        const lot = await get(c, `SELECT l.id,l.remaining_g,p.name AS product FROM lot l JOIN product p ON p.id=l.product_id
+   WHERE l.id=$1 AND l.kind='consignment' AND ($2::bigint IS NULL OR EXISTS(
+    SELECT 1 FROM consignment_manifest_lot c WHERE c.manifest_id=$2 AND c.lot_id=l.id
+   )) FOR UPDATE OF l`, [lotKey, manifestId], 'بار حق‌العمل‌کاری به این پرونده تعلق ندارد.');
+        const available = n(lot.remaining_g, 'ماندهٔ بار'), needed = byLot.get(lotKey);
+        if (needed > available)
+            fail('موجودی «' + lot.product + '» برای وزن انتخاب‌شده کافی نیست. هیچ فروشی ثبت نشد.');
+        after[lotKey] = String(available - needed);
+    }
+    const group = await get(c, 'INSERT INTO consignment_sale_batch(lot_id,manifest_id,actor,work_day)VALUES($1,$2,$3,$4) RETURNING id', [lotId, manifestId, a.id, day]);
     const invoices = [];
     for (const [i, row] of prepared.entries()) {
         try {
@@ -140,7 +156,7 @@ async function recordConsignmentBatch(c, a, d, day) {
             rowError(i, e);
         }
     }
-    return { id: group.id, invoice_ids: invoices, remaining_g: String(n(lot.remaining_g) - weight) };
+    return { id: group.id, invoice_ids: invoices, ...(lotId !== null ? { remaining_g: after[lotId] } : { remaining_by_lot: after }) };
 }
 export async function execute(c, a, k, d) {
     if (fiscalActions.has(k))
@@ -269,10 +285,10 @@ export async function execute(c, a, k, d) {
         case 'settle': {
             if (typeof d.previewKey !== 'string' || !d.previewKey)
                 fail('ابتدا پیش‌نمایش صافی را بگیرید.');
-            const { owner, lot, rate, charge, gross, commission, net, rows, previewKey, rule } = await prepareSettlementForOwner(c, d, true);
+            const { owner, lot, manifest, rate, charge, gross, commission, net, rows, previewKey, rule } = await prepareSettlementForOwner(c, d, true);
             if (d.previewKey !== previewKey)
                 fail('ردیف، کارمزد یا مبلغ صافی تغییر کرده است. پیش‌نمایش را دوباره بگیرید.');
-            const v = await get(c, 'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id,consignment_lot_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *', [owner, gross, commission, charge, net, rate, m, who, rule?.id ?? null, lot]);
+            const v = await get(c, 'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id,consignment_lot_id,consignment_manifest_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *', [owner, gross, commission, charge, net, rate, m, who, rule?.id ?? null, lot, manifest]);
             for (const l of rows)
                 await c.query('INSERT INTO settlement_line(settlement_id,line_id,amount,settled_at_g) VALUES($1,$2,$3,$4)', [v.id, l.id, l.amount, l.returned_g]);
             await post(c, who, 'settlement', Number(v.id), [row('payable', commission + charge, owner), row('commission', -commission), row('cost_recovery', -charge)], m);

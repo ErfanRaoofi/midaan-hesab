@@ -1,4 +1,4 @@
-import { fail, get, id, n, string } from './core.js?v=f01cb9e3f8a5';
+import { fail, get, id, n, string } from './core.js?v=9941030c81af';
 const columns = 'r.id::text,r.owner_id::text,r.label,r.effective_on::text,r.rate_bp';
 const dateLabel = 'تاریخ شروع اعتبار الگوی کارمزد';
 const todayTehran = "(now() AT TIME ZONE 'Asia/Tehran')::date";

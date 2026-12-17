@@ -1,12 +1,12 @@
-import {PGlite} from './vendor/index.js?v=f01cb9e3f8a5';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=f01cb9e3f8a5';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=f01cb9e3f8a5';
-import {datasets,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=f01cb9e3f8a5';
-import {partyStatementQuery} from './engine/party-statement.js?v=f01cb9e3f8a5';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=f01cb9e3f8a5';
-import {choice,id,string,fail} from './engine/core.js?v=f01cb9e3f8a5';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=f01cb9e3f8a5';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=f01cb9e3f8a5';
+import {PGlite} from './vendor/index.js?v=9941030c81af';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=9941030c81af';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=9941030c81af';
+import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=9941030c81af';
+import {partyStatementQuery} from './engine/party-statement.js?v=9941030c81af';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=9941030c81af';
+import {choice,id,string,fail} from './engine/core.js?v=9941030c81af';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=9941030c81af';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=9941030c81af';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -92,6 +92,12 @@ export async function makeTraining(migrations,{empty=false}={}){
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
    }
+   if(path.startsWith('consignment-case/')){
+    const caseId=id(path.slice('consignment-case/'.length));
+    const item=(await db.query(consignmentCaseQuery,[caseId])).rows[0];if(!item)fail('پروندهٔ حق‌العمل‌کاری پیدا نشد.');
+    return json({...item,lots:(await db.query(consignmentCaseLotsQuery,[caseId])).rows,
+     sales:active.role==='warehouse'?[]:(await db.query(consignmentCaseSalesQuery,[caseId,active.role==='seller'?active.id:null])).rows});
+   }
    if(path.startsWith('consignment-lot/')){
     const lotId=id(path.slice('consignment-lot/'.length));
     const item=(await db.query(consignmentLotQuery,[lotId])).rows[0];if(!item)fail('بار حق‌العمل‌کاری پیدا نشد.');
@@ -101,7 +107,7 @@ export async function makeTraining(migrations,{empty=false}={}){
    if(path==='settlement-preview'){
     if(!['admin','accountant'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
     return db.transaction(async trx=>json(await prepareSettlementForOwner(wrap(trx),settlementPreviewFields({
-     owner:params.get('owner'),rateBp:params.get('rateBp'),charge:params.get('charge'),commissionRule:params.get('commissionRule'),lineIds:params.get('lineIds'),lot:params.get('lot')
+     owner:params.get('owner'),rateBp:params.get('rateBp'),charge:params.get('charge'),commissionRule:params.get('commissionRule'),lineIds:params.get('lineIds'),lot:params.get('lot'),manifest:params.get('manifest')
     }))));
    }
    if(path.startsWith('settlement/')){
