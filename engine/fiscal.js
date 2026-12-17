@@ -1,4 +1,4 @@
-import { fail, get, id, string } from './core.js?v=bfe965d9850f';
+import { fail, get, id, string } from './core.js?v=33651401cc1f';
 export const fiscalActions = new Set(['fiscalCreate', 'fiscalActivate', 'fiscalClose', 'fiscalReopen']);
 const exclusive = 'SELECT pg_advisory_xact_lock(790131)';
 const activeDay = "((now() AT TIME ZONE 'Asia/Tehran')::date)::text";
@@ -33,8 +33,8 @@ async function event(c, year, a, action, note = '', snapshot = null) {
 async function ledgerAt(c, through) {
     // One continuous ledger. For presentation, close the net of temporary accounts into opening equity.
     const { rows } = await c.query(`WITH live AS (
-  SELECT CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense') THEN 'opening' ELSE account END AS account,
-    CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense') THEN NULL ELSE party_id END AS party_id,
+  SELECT CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense','storage_revenue') THEN 'opening' ELSE account END AS account,
+    CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense','storage_revenue') THEN NULL ELSE party_id END AS party_id,
     debit,credit
   FROM journal_line l JOIN journal j ON j.id=l.journal_id
   WHERE j.created_at < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Tehran')

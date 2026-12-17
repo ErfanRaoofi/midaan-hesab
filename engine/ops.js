@@ -1,8 +1,11 @@
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=bfe965d9850f';
-import { executeIntakeManifest } from './intake-manifest.js?v=bfe965d9850f';
-import { executeInventoryCount } from './inventory-count.js?v=bfe965d9850f';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=bfe965d9850f';
-const writes = { intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=33651401cc1f';
+import { executeIntakeManifest } from './intake-manifest.js?v=33651401cc1f';
+import { executeInventoryCount } from './inventory-count.js?v=33651401cc1f';
+import { executeStorageService } from './storage-service.js?v=33651401cc1f';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=33651401cc1f';
+import { prepareSettlement } from './settlement-preview.js?v=33651401cc1f';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=33651401cc1f';
+const writes = { storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -32,6 +35,21 @@ async function stock(c, a, l, delta, why, ref, place) {
     await c.query('INSERT INTO stock_move(lot_id,delta_g,warehouse_id,reason,ref,actor)VALUES($1,$2,$3,$4,$5,$6)', [l.id, delta, place ?? l.warehouse_id, why, ref ?? null, a]);
     l.remaining_g = Number(l.remaining_g) + delta;
 }
+export async function prepareSettlementForOwner(c, b, locking = false) {
+    if (!b || typeof b !== 'object' || Array.isArray(b))
+        fail('اطلاعات صافی نامعتبر است.');
+    const owner = id(b.owner);
+    const day = (await get(c, "SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day", [])).day;
+    const rule = b.commissionRule ? await resolveCommissionRule(c, owner, b.commissionRule, day) : null;
+    const preview = await prepareSettlement(c, { ...b, rateBp: rule?.rate_bp ?? b.rateBp }, locking);
+    return { ...preview, rule, previewKey: (rule ? rule.id + ':' : '') + preview.previewKey };
+}
+export function settlementPreviewFields(params) {
+    const { lineIds, ...fields } = params;
+    if (typeof lineIds !== 'string' && lineIds !== undefined && lineIds !== null)
+        fail('فهرست اقلام صافی نامعتبر است.');
+    return { ...fields, ...(typeof lineIds === 'string' ? { lineIds: lineIds.split(',') } : {}) };
+}
 export async function execute(c, a, k, d) {
     if (fiscalActions.has(k))
         return executeFiscal(c, a, k, d);
@@ -47,6 +65,8 @@ export async function execute(c, a, k, d) {
     switch (k) {
         case 'intakeManifest': return executeIntakeManifest(c, who, d, lotBody => execute(c, a, 'lot', lotBody));
         case 'inventoryCount': return executeInventoryCount(c, who, d, (lotId, grams, note) => execute(c, a, 'loss', { lot: lotId, grams, note }));
+        case 'storageService': return executeStorageService(c, who, d);
+        case 'commissionRuleCreate': return executeCommissionRule(c, a, d);
         case 'party': return get(c, 'INSERT INTO party(name,phone)VALUES($1,$2)RETURNING id', [string(d.name, 'نام طرف حساب', true), string(d.phone, 'تلفن', false, 32)]);
         case 'product': return get(c, 'INSERT INTO product(code,name)VALUES($1,$2)RETURNING id', [string(d.code, 'کد کالا', true, 50), string(d.name, 'نام کالا', true)]);
         case 'warehouse': return get(c, 'INSERT INTO warehouse(name)VALUES($1)RETURNING id', [string(d.name, 'نام انبار', true)]);
@@ -184,16 +204,13 @@ export async function execute(c, a, k, d) {
             return { id: v.id, refund, commission };
         }
         case 'settle': {
-            const owner = id(d.owner), rate = n(d.rateBp, 'درصد (صدم درصد)', 0, 10000), charge = n(d.charge ?? 0, 'کسورات');
-            await one(c, 'party', owner, true);
-            const list = (await c.query(`SELECT il.id,il.returned_g,il.amount-il.returned_amount as amount FROM invoice_line il JOIN lot l ON l.id=il.lot_id WHERE l.owner_id=$1 AND l.kind IN('consignment','partnership') AND il.amount>il.returned_amount AND NOT EXISTS(SELECT 1 FROM settlement_line s WHERE s.line_id=il.id) ORDER BY il.id FOR UPDATE OF il`, [owner])).rows;
-            if (!list.length)
-                fail('برای این صاحب‌بار فروش صافی‌نشده وجود ندارد.');
-            const gross = total(list.map(x => Number(x.amount))), commission = prorate(gross, rate, 10000), net = gross - commission - charge;
-            if (net < 0)
-                fail('کسورات از فروش بیشتر است.');
-            const v = await get(c, 'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor)VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *', [owner, gross, commission, charge, net, rate, m, who]);
-            for (const l of list)
+            if (typeof d.previewKey !== 'string' || !d.previewKey)
+                fail('ابتدا پیش‌نمایش صافی را بگیرید.');
+            const { owner, rate, charge, gross, commission, net, rows, previewKey, rule } = await prepareSettlementForOwner(c, d, true);
+            if (d.previewKey !== previewKey)
+                fail('ردیف، کارمزد یا مبلغ صافی تغییر کرده است. پیش‌نمایش را دوباره بگیرید.');
+            const v = await get(c, 'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [owner, gross, commission, charge, net, rate, m, who, rule?.id ?? null]);
+            for (const l of rows)
                 await c.query('INSERT INTO settlement_line(settlement_id,line_id,amount,settled_at_g) VALUES($1,$2,$3,$4)', [v.id, l.id, l.amount, l.returned_g]);
             await post(c, who, 'settlement', Number(v.id), [row('payable', commission + charge, owner), row('commission', -commission), row('cost_recovery', -charge)], m);
             return v;

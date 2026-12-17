@@ -1,0 +1,25 @@
+CREATE TABLE storage_service_bill(
+ id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+ ref text NOT NULL CHECK(char_length(btrim(ref)) BETWEEN 1 AND 64),
+ ref_key text NOT NULL UNIQUE CHECK(char_length(btrim(ref_key)) BETWEEN 1 AND 64),
+ lot_id bigint NOT NULL REFERENCES lot,
+ owner_id bigint NOT NULL REFERENCES party,
+ warehouse_id bigint NOT NULL REFERENCES warehouse,
+ product_id bigint NOT NULL REFERENCES product,
+ lot_ref text NOT NULL,
+ owner_label text NOT NULL,
+ warehouse_label text NOT NULL,
+ product_label text NOT NULL,
+ actor bigint NOT NULL REFERENCES app_user,
+ starts_on date NOT NULL,
+ ends_on date NOT NULL,
+ days integer GENERATED ALWAYS AS (ends_on-starts_on+1) STORED,
+ rate bigint NOT NULL CHECK(rate BETWEEN 1 AND 9007199254740991),
+ total bigint NOT NULL CHECK(total BETWEEN 1 AND 9007199254740991),
+ note text NOT NULL CHECK(char_length(btrim(note)) BETWEEN 1 AND 250),
+ work_day date NOT NULL DEFAULT ((now() AT TIME ZONE 'Asia/Tehran')::date),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ CHECK(ends_on-starts_on BETWEEN 0 AND 365 AND ends_on<=work_day),
+ CHECK(total::numeric=rate::numeric*(ends_on-starts_on+1))
+);
+CREATE INDEX storage_service_bill_lot_dates ON storage_service_bill(lot_id,starts_on,ends_on);

@@ -1,8 +1,12 @@
-import { intakeManifestDataset } from './intake-manifest.js?v=bfe965d9850f';
-import { inventoryCountsSql } from './inventory-count.js?v=bfe965d9850f';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=bfe965d9850f';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=bfe965d9850f';
+import { storageServiceDataset } from './storage-service.js?v=33651401cc1f';
+import { commissionRulesDataset } from './commission-rules.js?v=33651401cc1f';
+import { intakeManifestDataset } from './intake-manifest.js?v=33651401cc1f';
+import { inventoryCountsSql } from './inventory-count.js?v=33651401cc1f';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=33651401cc1f';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=33651401cc1f';
 export const datasets = {
+    storageServices: storageServiceDataset,
+    commissionRules: commissionRulesDataset,
     intakeManifests: intakeManifestDataset,
     inventoryCounts: { sql: inventoryCountsSql, roles: ['warehouse', 'accountant'] },
     nearDueCheques, nearDueChequeTotals,
