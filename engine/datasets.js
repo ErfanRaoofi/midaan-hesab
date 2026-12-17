@@ -1,17 +1,37 @@
 export const datasets = {
     dashboard: { sql: `WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Tehran')::date AS d),
- sales AS (
+ scoped AS (
+  SELECT i.* FROM invoice i,today WHERE $2::text<>'warehouse'
+   AND i.work_day BETWEEN today.d-6 AND today.d
+   AND ($2::text<>'seller' OR i.actor=$1::bigint)
+ ), sales AS (
    SELECT count(*) AS invoices,COALESCE(sum(i.total),0) AS gross,
     COALESCE(sum(GREATEST(0,i.total-i.received-i.bank_received
      -COALESCE((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)
      -COALESCE((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0))),0) AS due
-   FROM invoice i,today WHERE $2::text<>'warehouse' AND i.work_day=today.d
-    AND ($2::text<>'seller' OR i.actor=$1::bigint)
- ), stock AS (SELECT count(*) AS open_lots,COALESCE(sum(remaining_g),0) AS stock_g FROM lot WHERE remaining_g>0)
+   FROM scoped i,today WHERE i.work_day=today.d
+ ), dates AS (SELECT today.d-n AS d FROM today CROSS JOIN generate_series(0,6) n),
+ daily AS (SELECT work_day, sum(total) AS amount FROM scoped GROUP BY work_day),
+ latest AS (
+  SELECT i.id,i.created_at,i.total,COALESCE(NULLIF(i.buyer_label,left(p.name,0)),p.name) buyer
+  FROM scoped i JOIN party p ON p.id=i.buyer_id ORDER BY i.created_at DESC,i.id DESC LIMIT 4
+ ), stock AS (SELECT count(*) AS open_lots,COALESCE(sum(remaining_g),0) AS stock_g FROM lot WHERE remaining_g>0),
+ top_stock AS (
+  SELECT p.id,p.name,SUM(l.remaining_g) AS grams FROM lot l JOIN product p ON p.id=l.product_id
+  WHERE l.remaining_g>0 GROUP BY p.id,p.name ORDER BY grams DESC,p.id LIMIT 5
+ )
  SELECT today.d::text AS day,
  CASE WHEN $2::text='warehouse' THEN NULL ELSE sales.invoices::text END AS invoices,
  CASE WHEN $2::text='warehouse' THEN NULL ELSE sales.gross::text END AS gross,
  CASE WHEN $2::text='warehouse' THEN NULL ELSE sales.due::text END AS due,
+ CASE WHEN $2::text='warehouse' THEN NULL ELSE (
+   SELECT jsonb_agg(jsonb_build_object('day',dates.d::text,'amount',COALESCE(daily.amount,0)::text) ORDER BY dates.d)
+   FROM dates LEFT JOIN daily ON daily.work_day=dates.d
+ ) END AS trend,
+ CASE WHEN $2::text='warehouse' THEN NULL ELSE COALESCE((
+   SELECT jsonb_agg(jsonb_build_object('id',id::text,'buyer',buyer,'total',total::text,'at',created_at) ORDER BY created_at DESC,id DESC) FROM latest
+ ),'[]'::jsonb) END AS recent,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id::text,'name',name,'grams',grams::text) ORDER BY grams DESC,id) FROM top_stock),'[]'::jsonb) AS products,
  stock.open_lots::text,stock.stock_g::text,
  EXISTS (SELECT 1 FROM shift_state WHERE actor=$1 AND closed_at IS NULL) AS shift_open,
  EXISTS (SELECT 1 FROM market_day WHERE day=today.d) AS day_closed
