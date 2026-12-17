@@ -37,8 +37,14 @@ try {
  await buyerPick.click();
  await page.getByRole('option',{name:'صاحب آموزش',exact:true}).click({timeout:1800});
  assert.equal(await buyerPick.inputValue(),'صاحب آموزش');
- page.once('dialog',d=>d.accept());
  await page.getByRole('button',{name:'بستن فرم'}).click();
+ const discard=page.getByRole('dialog',{name:'از این فرم خارج می‌شوید؟'});
+ await discard.getByRole('button',{name:'ادامهٔ ویرایش'}).click();
+ await discard.waitFor({state:'hidden'});
+ assert.equal(await buyerPick.inputValue(),'صاحب آموزش');
+ await page.getByRole('button',{name:'بستن فرم'}).click();
+ await discard.getByRole('button',{name:'خروج بدون ثبت'}).click();
+ await discard.waitFor({state:'hidden'});
  await page.getByLabel('جست‌وجو در فهرست').focus();
  await page.keyboard.press('F2');
  await page.getByRole('heading',{name:'فاکتور فروش جدید'}).waitFor();

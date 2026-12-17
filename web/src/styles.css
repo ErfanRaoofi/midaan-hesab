@@ -124,3 +124,40 @@ m-workspace-dashboard .dash-kpi .amount-spelling{font-size:11px}
 @media(max-width:1120px){m-workspace-dashboard .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.dash-panels{grid-template-columns:minmax(0,1fr)}.dash-hero{flex-direction:column;align-items:stretch;gap:16px}.dash-hero-meta{justify-items:start}.dash-status-list{justify-content:flex-start}}
 @media(max-width:420px){m-workspace-dashboard .dash-hero{padding:19px 15px;border-radius:15px}m-workspace-dashboard .dash-kpis{gap:7px;margin:11px 0}.dash-panel,m-workspace-dashboard .dash-kpi{padding:11px}.dash-kpi-label{gap:5px;font-size:12px}.dash-kpi-label .dash-symbol{width:25px;height:25px}.dash-panels{gap:10px}.dash-chart{gap:3px}.dash-chart-date{font-size:10px}.dash-invoices button{gap:6px}.dash-invoices strong{font-size:12px}}
+
+/* Edge-to-edge workspace and modal sheets: only the panel body scrolls. */
+@media screen {
+ html{scrollbar-gutter:stable}
+ html:has(.drawer[open]){overflow:hidden}
+ .shell{min-height:100dvh}
+ .workspace{display:flex;flex-direction:column;min-height:100dvh}
+ .content{flex:1;max-width:none;width:100%;margin:0}
+ .drawer{inset:0 auto 0 0;margin:0;width:min(760px,85vw);height:100dvh;max-height:none;max-width:none;padding:0;overflow:hidden;border:0;border-inline-start:1px solid #d5e4d8;border-radius:0 21px 21px 0;background:#f8faf7;color:var(--text);box-shadow:22px 0 56px #102e2450}
+ .drawer:not([open]){display:none}
+ .drawer::backdrop{background:#102b236c;backdrop-filter:blur(6px)}
+ .drawer-head{gap:14px;min-height:76px;padding:14px clamp(14px,3vw,25px);background:#f6faf1}
+ .drawer-head .kicker{color:#4a7759}
+ .drawer-head h2{color:#173c2b;line-height:1.35}
+ .drawer-body{padding:clamp(14px,3vw,23px);overscroll-behavior:contain}
+ .drawer-foot{padding:13px clamp(14px,3vw,25px) max(13px,env(safe-area-inset-bottom));background:#fcfdfb}
+ .drawer-foot .primary{min-height:44px}
+}
+@media screen and (max-width:580px){
+ .drawer{width:100%;border:0;border-radius:0}
+ .drawer-head{min-height:64px}
+}
+.confirm-dialog{max-width:min(420px,calc(100vw - 28px));width:100%;max-height:calc(100dvh - 26px);padding:0;border:1px solid #dbe7db;border-radius:18px;background:#fff;color:var(--text);box-shadow:0 18px 70px #112c2466}
+.confirm-dialog::backdrop{background:#172d295f;backdrop-filter:blur(3px)}
+.confirm-content{display:flex;gap:12px;padding:21px 19px 16px}
+.confirm-content h2{color:#193c2d;font-size:21px;margin:3px 0 6px}
+.confirm-content p:not(.kicker){color:#526a5c}
+.confirm-mark{display:grid;place-items:center;min-width:40px;height:40px;border-radius:11px;background:#f8ead8;color:#8b4a18;font-size:20px;font-weight:bold}
+.confirm-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding:12px 19px;background:#f5f8f3;border-top:1px solid #e0ebe0}
+.confirm-actions button{min-height:44px}
+.confirm-danger{border:1px solid #873b2a;border-radius:8px;background:#873b2a;color:#fff;padding:6px 12px;font-weight:bold}
+.confirm-danger:hover{background:#743020}
+@media screen and (prefers-reduced-motion:no-preference){.confirm-dialog[open]{animation:midaan-pop-in var(--motion-panel) var(--motion-ease)}}
+@media print{
+ .drawer{margin:0;border-radius:0;height:auto;max-height:none;max-width:none;color:#000}
+ .drawer::backdrop,.confirm-dialog,.confirm-dialog::backdrop{display:none!important}
+}

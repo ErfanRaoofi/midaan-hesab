@@ -8,6 +8,8 @@ import {canRun,canViewPage,defaultGroup,groupsForRole} from './navigation';
 import type {MenuItem} from './navigation';
 import {WorkspaceMenu} from './workspace-menu';
 import {WorkspaceDashboard} from './workspace-dashboard';
+import {ModalShell} from './modal-shell';
+import {DiscardDialog} from './discard-dialog';
 import type {DashboardData} from './workspace-dashboard';
 import type {Field,Option,Page} from './config';
 import {amountInRials,amountWords,asciiDigits,displayAmount,displayInteger,entryText,faDigits,unitName,ungroup} from './locale';
@@ -57,7 +59,7 @@ class Combo implements OnChanges{
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
-@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceDashboard],templateUrl:'./main.html'})
+@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceDashboard,ModalShell,DiscardDialog],templateUrl:'./main.html'})
 class App {
  demo=document.documentElement.hasAttribute('data-midaan-demo');
  train=document.documentElement.hasAttribute('data-midaan-training');
@@ -95,6 +97,7 @@ class App {
  lines:SaleLine[]=[];weighRow=-1;grossInput='';tareInput='';entries:{account:string;side:string;party:string;amount:string}[]=[];
  busy=false;error='';dirty=false;origin:HTMLElement|null=null;requestKey='';uncertain=false;payloadSnapshot='';lastInput:HTMLInputElement|null=null;
  filters:Record<string,string>={};payType='cash';prior=0;
+ leavePrompt:{resolve:(discard:boolean)=>void;trigger:HTMLElement|null}|null=null;
  constructor(private readonly cd:ChangeDetectorRef){this.readPrefs();void this.boot();}
  get role(){return this.me?.['role']??'';}
  get visible(){return pages.filter(p=>canViewPage(p,this.role));}
@@ -138,10 +141,10 @@ class App {
  async boot(){try{this.me=await api('me');await this.go(this.firstPage());await this.restoreDraft();}catch{}finally{this.booting=false;this.cd.detectChanges();void this.health();}}
  async health(){try{await api('health');this.connected=true;}catch{this.connected=false;}finally{this.cd.detectChanges();}}
  async login(){if(this.loginBusy)return;this.loginBusy=true;this.loginError='';try{this.me=await api('login',{username:this.username,password:this.password});this.password='';this.connected=true;await this.go(this.firstPage());await this.restoreDraft();}catch(e){this.loginError=this.msg(e);}finally{this.loginBusy=false;this.cd.detectChanges();}}
- async logout(){if(this.panel&&!this.close())return;try{await api('logout',{});this.me=null;this.refs={};this.rows=[];this.filters={};this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.password='';}catch(e){this.notice=this.msg(e);}finally{this.cd.detectChanges();}}
+ async logout(){if(this.panel&&!await this.close(false))return;try{await api('logout',{});this.me=null;this.refs={};this.rows=[];this.filters={};this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.password='';}catch(e){this.notice=this.msg(e);}finally{this.cd.detectChanges();}}
  msg(e:unknown){return e instanceof Error?e.message:'خطای ناشناخته.';}
  async go(p:Page,group=defaultGroup(p.id)){
-  if(!canViewPage(p,this.role)||(this.panel&&!this.close()))return false;
+  if(!canViewPage(p,this.role)||(this.panel&&!await this.close(false)))return false;
   this.filters[this.page.id]=this.query;this.page=p;this.activeMenu=group;this.expandedMenu=group;
   this.rows=[];this.query=this.filters[p.id]??'';this.cursor=0;
   if(this.onMobile)this.navOpen=false;
@@ -158,15 +161,32 @@ class App {
  change(k:string,v:string){if(this.uncertain)return;this.model[k]=v;this.dirty=true;}
  begin(op:string){this.origin=document.activeElement as HTMLElement;this.panel=op;this.error='';this.weighRow=-1;this.uncertain=false;this.requestKey=uuid();this.payloadSnapshot='';this.dirty=false;}
  async open(op:string,pre:Record<string,string>={}){
-  if(!this.can(op)||!ops[op])return;if(this.panel&&!this.close())return;
+  if(!this.can(op)||!ops[op])return;if(this.panel&&!await this.close(false))return;
   this.begin(op);this.model={...ops[op].initial,...pre};for(const f of ops[op].fields)if(['money','num','weight'].includes(f.kind??'')&&this.model[f.key])this.model[f.key]=this.tidy(this.model[f.key]);this.lines=[{lot:'',weight:'',price:'',discount:''}];this.entries=[{account:'',side:'debit',party:'',amount:''},{account:'',side:'credit',party:'',amount:''}];
   try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(op==='sale'?['lots']:op==='manual'?['parties']:[])]);}catch(e){this.error=this.msg(e);}
   this.cd.detectChanges();if(!window.matchMedia('(pointer: coarse)').matches)setTimeout(()=>this.focusForm(),0);
  }
  focusForm(){(document.querySelector('.drawer .fields input:not([disabled]),.drawer .data-grid input:not([disabled])') as HTMLElement|null)?.focus();}
- close(){if(this.busy)return false;if(this.uncertain){this.error='ابتدا نتیجهٔ ثبت نامعلوم را با دکمهٔ «بررسی دوباره» مشخص کنید.';return false;}
-  if(this.dirty&&!window.confirm('فرم ثبت قطعی نشده. از فرم خارج می‌شوید؟'))return false;
-  if(this.panel==='sale')this.forgetDraft();this.panel='';this.error='';this.dirty=false;this.cd.markForCheck();setTimeout(()=>this.origin?.focus(),0);return true;}
+ async close(restoreFocus=true){
+  if(this.busy||this.leavePrompt)return false;
+  if(this.uncertain){this.error='ابتدا نتیجهٔ ثبت نامعلوم را با دکمهٔ «بررسی دوباره» مشخص کنید.';return false;}
+  if(this.dirty){
+   const discard=await new Promise<boolean>(resolve=>{
+    this.leavePrompt={resolve,trigger:document.activeElement instanceof HTMLElement?document.activeElement:null};
+    this.cd.markForCheck();
+   });
+   if(!discard)return false;
+  }
+  const origin=this.origin;
+  if(this.panel==='sale')this.forgetDraft();this.panel='';this.error='';this.dirty=false;
+  this.cd.markForCheck();if(restoreFocus)setTimeout(()=>origin?.focus({preventScroll:true}),0);return true;
+ }
+ finishLeave(discard:boolean){
+  const next=this.leavePrompt;if(!next)return;
+  this.leavePrompt=null;next.resolve(discard);
+  if(!discard)setTimeout(()=>next.trigger?.focus({preventScroll:true}),0);
+ }
+ cancelPanel(event:Event){event.preventDefault();if(!this.leavePrompt)void this.close();}
  weightText(g:number){return (g/1000).toFixed(3).replace(/\.?0+$/,'');}
  setNet(l:SaleLine,v:string){l.weight=v;delete l.grossGrams;delete l.tareGrams;this.dirty=true;}
  beginWeigh(i:number){if(this.weighRow===i){this.weighRow=-1;return;}const l=this.lines[i];if(!l)return;this.weighRow=i;this.grossInput=l.grossGrams===undefined?'':this.weightText(l.grossGrams);this.tareInput=l.tareGrams===undefined?'':this.weightText(l.tareGrams);}
@@ -189,7 +209,7 @@ class App {
     else setTimeout(()=>this.origin?.focus(),0);
   }catch(e){if(e instanceof ApiError&&(e.status===0||e.status>=500)){this.uncertain=true;if(!e.status)this.connected=false;this.error='نتیجهٔ ثبت هنوز معلوم نیست. «بررسی دوباره» همان درخواست را بدون ساخت سند تکراری پیگیری می‌کند.';}else{this.uncertain=false;this.error=this.msg(e);}}finally{this.busy=false;this.cd.detectChanges();}}
  async detail(r:Row,source=this.page.id){
-  if(this.panel&&!this.close())return;try{
+  if(this.panel&&!await this.close(false))return;try{
    if(source==='invoices'){this.invoice=await api('invoice/'+r['id']);this.begin('receipt');}
    else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.begin('journalItem');}
    else if(source==='settlements'){this.settlement={...r,owner_name:r['owner']};this.begin('settlementItem');}
@@ -203,8 +223,8 @@ class App {
  exportCsv(){const safe=(v:any)=>{let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
  const text='\ufeff'+[this.page.columns.map(c=>safe(c[1])).join(','),...this.filtered.map(r=>this.page.columns.map(([k,_,mode])=>safe(mode==='weight'?Number(r[k]??0)/1000:mode==='label'?this.format(r[k],mode):r[k])).join(','))].join('\r\n');
  const u=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='midaan-'+this.page.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
- @HostListener('document:keydown',['$event']) key(e:KeyboardEvent){if(!this.me||e.isComposing||e.defaultPrevented)return;
-  if(e.key==='Escape'){if(this.weighRow>=0&&this.panel==='sale'){this.weighRow=-1;e.preventDefault();return;}if(this.help){this.help=false;return;}if(this.panel){e.preventDefault();this.close();return;}if(this.onMobile&&this.navOpen&&e.target instanceof Element&&e.target.closest('.nav')){e.preventDefault();this.hideNav();}return;}
+ @HostListener('document:keydown',['$event']) key(e:KeyboardEvent){if(!this.me||this.leavePrompt||e.isComposing||e.defaultPrevented)return;
+  if(e.key==='Escape'){if(this.weighRow>=0&&this.panel==='sale'){this.weighRow=-1;e.preventDefault();return;}if(this.help){this.help=false;return;}if(this.panel){e.preventDefault();void this.close();return;}if(this.onMobile&&this.navOpen&&e.target instanceof Element&&e.target.closest('.nav')){e.preventDefault();this.hideNav();}return;}
   if(e.key==='F2'&&!e.altKey&&this.actions.length&&!this.panel){e.preventDefault();void this.open(this.actions[0][0]);return;}
   if(e.key==='F4'&&!e.altKey){e.preventDefault();(this.panel?document.querySelector<HTMLElement>('.drawer m-combo input'):document.getElementById('list-search'))?.focus();return;}
   if(e.ctrlKey&&e.key==='Enter'&&this.cfg){e.preventDefault();if(!e.repeat)void this.save(e.shiftKey);return;}

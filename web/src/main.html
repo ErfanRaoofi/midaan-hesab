@@ -76,8 +76,8 @@
   </main>
  </div>
  @if(panel){
- <section class="drawer" role="region" [attr.aria-label]="currentTitle">
-  <header class="drawer-head"><div><div class="kicker">{{cfg?'فرم ثبت':'سند ثبت‌شده'}}</div><h2>{{currentTitle}}</h2></div><button id="panel-close" class="icon-btn" type="button" (click)="close()" aria-label="بستن فرم">×</button></header>
+ <dialog midaanModal class="drawer" aria-labelledby="sheet-title" (cancel)="cancelPanel($event)">
+  <header class="drawer-head"><div><div class="kicker">{{cfg?'فرم ثبت':'سند ثبت‌شده'}}</div><h2 id="sheet-title">{{currentTitle}}</h2></div><button id="panel-close" class="icon-btn" type="button" autofocus (click)="close()" aria-label="بستن فرم">×</button></header>
   <div class="drawer-body">
   @if(error){<div class="alert" role="alert">{{error}}</div>}
   @if(cfg){
@@ -158,7 +158,8 @@
    <button class="ghost" type="button" (click)="close()" [disabled]="busy||uncertain">بستن <kbd>Esc</kbd></button>
    </div>
   </footer>
- </section>
+ </dialog>
+ @if(leavePrompt){<m-discard-dialog (answer)="finishLeave($event)" />}
  }
  @if(help){
  <aside class="shortcuts" aria-label="راهنمای میانبرها"><div class="section-title"><h3>میانبرهای میز کار</h3><button class="icon-btn" type="button" aria-label="بستن راهنما" (click)="help=false">×</button></div>

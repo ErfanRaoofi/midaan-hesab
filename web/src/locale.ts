@@ -8,7 +8,41 @@ export function inputDigits(value:unknown,decimal=true):string{
  const text=faDigits(asciiDigits(value));
  return decimal?text.replace(/\./g,'٫'):text;
 }
-export const ungroup=(s:unknown)=>asciiDigits(s).replace(/[٬,\s\u200e\u200f]/g,'').replace(/٫/g,'.');
+const isGroupingSpace=(char:string)=>/[٬,\s\u200e\u200f]/.test(char);
+const withoutGrouping=(text:string)=>text.replace(/[٬,\s\u200e\u200f]/g,'');
+export const ungroup=(s:unknown)=>withoutGrouping(asciiDigits(s)).replace(/٫/g,'.');
+
+/** Format only numeric text. Keep drafts such as "۰٫", trailing zeroes and invalid text intact. */
+export function liveNumberEntry(raw:string,start=raw.length,end=start){
+ const localized=inputDigits(raw);
+ const plain=withoutGrouping(localized);
+ if(!/^[۰-۹]*(?:٫[۰-۹]*)?$/.test(plain))return {value:localized,start,end};
+ const [whole,fraction]=plain.split('٫');
+ const first=whole.length%3||3;
+ const groups=[whole.slice(0,first)];
+ for(let i=first;i<whole.length;i+=3)groups.push(whole.slice(i,i+3));
+ const value=groups.join('٬')+(fraction===undefined?'':'٫'+fraction);
+ if(value===localized)return {value,start,end};
+ const position=(offset:number)=>{
+  let seen=0,i=0;
+  const count=withoutGrouping(localized.slice(0,offset)).length;
+  while(i<value.length&&seen<count){if(value[i]!=='٬')seen++;i++;}
+  // If the original caret was past a separator, keep that side of the logical digit boundary.
+  if(offset>0&&isGroupingSpace(localized[offset-1])&&value[i]==='٬')i++;
+  return i;
+ };
+ return {value,start:position(start),end:position(end)};
+}
+
+/** If the caret touches a generated separator, delete the neighboring digit rather than restoring the separator forever. */
+export function deleteAtGrouping(value:string,caret:number,backward:boolean){
+ const plain=withoutGrouping(value);
+ if(!/^[۰-۹]+(?:٫[۰-۹]*)?$/.test(plain))return null;
+ const separator=backward?caret-1:caret;
+ const digit=backward?separator-1:separator+1;
+ if(value[separator]!=='٬'||!/[۰-۹]/.test(value[digit]??''))return null;
+ return liveNumberEntry(value.slice(0,digit)+value.slice(digit+1),backward?digit:caret);
+}
 export const unitName=(unit:CurrencyUnit)=>unit==='toman'?'تومان':'ریال';
 export function amountInRials(raw:unknown,unit:CurrencyUnit,label='مبلغ'):number{
  const s=ungroup(raw);const pattern=unit==='rial'?/^\d+$/:/^\d+(?:\.\d)?$/;

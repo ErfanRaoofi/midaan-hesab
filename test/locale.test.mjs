@@ -30,3 +30,25 @@ test('input digits convert in real time without grouping or altering identifier 
  assert.equal(l.inputDigits('AB٠12.4-5',false),'AB۰۱۲.۴-۵');
  assert.equal(l.inputDigits(''),'');
 });
+test('live numeric input groups just the whole part and preserves in-progress precision',()=>{
+ assert.deepEqual(l.liveNumberEntry('12345.'),{value:'۱۲٬۳۴۵٫',start:7,end:7});
+ assert.equal(l.liveNumberEntry('٠١,٢٣٤.۵۰۰').value,'۰۱٬۲۳۴٫۵۰۰');
+ assert.equal(l.liveNumberEntry('').value,'');
+ assert.equal(l.liveNumberEntry('0.000').value,'۰٫۰۰۰');
+ assert.equal(l.liveNumberEntry('۱۲۳۴.٥.۰').value,'۱۲۳۴٫۵٫۰');
+ assert.equal(l.liveNumberEntry('9'.repeat(65)).value.replaceAll('٬','').length,65);
+ assert.equal(l.amountInRials(l.liveNumberEntry('12345.6').value,'toman'),123456);
+});
+test('live grouping maps caret and ranges by meaningful digit boundaries',()=>{
+ assert.deepEqual(l.liveNumberEntry('۱۲۳۴۵',3),{value:'۱۲٬۳۴۵',start:4,end:4});
+ assert.deepEqual(l.liveNumberEntry('۱٬۹۲۳۴',3),{value:'۱۹٬۲۳۴',start:2,end:2});
+ assert.deepEqual(l.liveNumberEntry('۱۲٬۳۴۵۶',3,6),{value:'۱۲۳٬۴۵۶',start:2,end:6});
+ assert.deepEqual(l.liveNumberEntry('۱۲٬۳۴۵٫۶',3),{value:'۱۲٬۳۴۵٫۶',start:3,end:3});
+});
+test('Backspace and Delete at a generated separator remove the adjacent digit',()=>{
+ assert.deepEqual(l.deleteAtGrouping('۱۲٬۳۴۵',3,true),{value:'۱٬۳۴۵',start:1,end:1});
+ assert.deepEqual(l.deleteAtGrouping('۱۲٬۳۴۵',2,false),{value:'۱٬۲۴۵',start:3,end:3});
+ assert.deepEqual(l.deleteAtGrouping('۱٬۲۳۴٫۰',2,true),{value:'۲۳۴٫۰',start:0,end:0});
+ assert.equal(l.deleteAtGrouping('۱۲٬۳۴۵',3,false),null);
+ assert.equal(l.deleteAtGrouping('AB٬۱۲۳',3,true),null);
+});
