@@ -1,5 +1,5 @@
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=a454f1d3d84a';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=a454f1d3d84a';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=7927592ecb09';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=7927592ecb09';
 const writes = { party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')

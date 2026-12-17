@@ -1,5 +1,5 @@
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=a454f1d3d84a';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=a454f1d3d84a';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=7927592ecb09';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=7927592ecb09';
 export const datasets = {
     nearDueCheques, nearDueChequeTotals,
     partyStatementParties: { sql: 'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000', roles: ['accountant'] },
