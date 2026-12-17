@@ -33,14 +33,22 @@ for(const file of ['ops.js','core.js','datasets.js']){
 await writeFile(join(out,'engine','package.json'),'{"type":"module"}\n');
 await copyFile(join(here,'compat.js'),join(out,'engine','compat.js'));
 for(const f of ['bootstrap.mjs','training.mjs'])await writeFile(join(out,f),revisionize(await readFile(join(here,f),'utf8')));
-for(const f of ['training.css','guide.html'])await copyFile(join(here,f),join(out,f));
+for(const f of ['training.css','guide.html','landing.html'])await copyFile(join(here,f),join(out,f));
+const media=await readdir(join(web,'media'));
+let landingCss=await readFile(join(here,'landing.css'),'utf8');
+for(const weight of ['Regular','Bold']){
+ const actual=media.find(name=>name.startsWith('Vazir-'+weight+'-')&&name.endsWith('.woff2'));
+ if(!actual)throw Error('Missing local Vazir '+weight+' asset');
+ landingCss=landingCss.replace('Vazir-'+weight+'.woff2',actual);
+}
+await writeFile(join(out,'landing.css'),landingCss);
 const migrations=(await readdir(join(root,'sql'))).filter(x=>/^\d{3}.*\.sql$/.test(x)).sort();
 for(const f of migrations)await copyFile(join(root,'sql',f),join(out,'schema',f));
 let html=await readFile(join(web,'index.html'),'utf8');
 html=html.replace('<html lang="fa" dir="rtl">','<html lang="fa" dir="rtl" data-midaan-demo data-midaan-training>')
  .replace('<base href="/">','<base href="./">')
  .replace('</head>','<link rel="stylesheet" href="training.css"></head>')
- .replace('<midaan-app>','<aside class="training-banner"><strong>محیط تمرین میدان حساب</strong><span>فقط اطلاعات ساختگی وارد کنید؛ با تازه‌سازی صفحه، داده‌های تمرین پاک می‌شوند.</span><a href="guide.html" target="_blank" rel="noopener">راهنمای تست</a></aside><p id="training-status" role="status">در حال بارگیری پایگاه دادهٔ تمرین…</p><midaan-app>')
+ .replace('<midaan-app>','<aside class="training-banner"><strong>محیط تمرین میدان حساب</strong><span>فقط اطلاعات ساختگی وارد کنید؛ با تازه‌سازی صفحه، داده‌های تمرین پاک می‌شوند.</span><a href="guide.html" target="_blank" rel="noopener">راهنمای تست</a><a href="landing.html">معرفی میدان حساب</a></aside><p id="training-status" role="status">در حال بارگیری پایگاه دادهٔ تمرین…</p><midaan-app>')
  .replace(/<script src="main-[^"]+\.js" type="module"><\/script>/,`<script>window.midaanMigrations=${JSON.stringify(migrations)}</script><script type="module" src="bootstrap.mjs?v=${rev}" data-main-module="${main}"></script>`);
 if(!html.includes('data-main-module'))throw Error('Could not install training bootstrap.');
 await writeFile(join(out,'index.html'),html);

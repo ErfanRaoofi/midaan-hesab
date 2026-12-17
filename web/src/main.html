@@ -31,28 +31,15 @@
    <div class="top-meta"><span class="date">{{appDate}}</span><button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{demo?'محیط نمونه':connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
   </header>
   <main class="content" id="workspace-main">
+   @if(page.id!=='dashboard'){
    <div class="page-head"><div><div class="kicker">عملیات حجره</div><h1 id="workspace-title" tabindex="-1">{{page.name}}</h1><p>{{page.blurb}}</p></div>
     @if(actions.length){<button type="button" class="primary new-action" (click)="open(actions[0][0])"><span>＋</span> {{actions[0][1]}} <kbd>F2</kbd></button>}
    </div>
+   }
    @if(page.id==='dashboard'){
-    <div class="dash-toolbar flex flex-wrap">
-     @if(dashboard){<span>وضعیت {{format(dashboard['day'],'date')}}: <strong>{{dashboard['day_closed']?'روز کاری بسته است':'روز کاری باز است'}}</strong></span>}
-     <div><button class="ghost" type="button" (click)="showSettings()">تنظیمات نمایش</button> <button class="icon-btn" type="button" (click)="load()" aria-label="به‌روزرسانی داشبورد">↻</button></div>
-    </div>
-    @if(pageError){<div class="alert" role="alert">{{pageError}}</div>}
-    @else if(dashboard){
-     <section class="summary-grid grid" aria-label="خلاصهٔ امروز">
-      @if(dashboard['gross']!==null){
-       <article class="summary-card"><span>فروش امروز (پیش از برگشت)</span><strong>{{format(dashboard['gross'],'money')}} <small>{{currencyLabel}}</small></strong>@if(showWords){<span class="amount-spelling">{{words(dashboard['gross'])}}</span>}</article>
-       <article class="summary-card"><span>ماندهٔ فاکتورهای امروز</span><strong>{{format(dashboard['due'],'money')}} <small>{{currencyLabel}}</small></strong>@if(showWords){<span class="amount-spelling">{{words(dashboard['due'])}}</span>}</article>
-       <article class="summary-card"><span>تعداد فاکتور امروز</span><strong>{{asId(dashboard['invoices'])}}</strong></article>
-      }
-      <article class="summary-card"><span>ماندهٔ موجودی</span><strong>{{format(dashboard['stock_g'],'weight')}} <small>کیلوگرم</small></strong><span>{{asId(dashboard['open_lots'])}} بار دارای موجودی</span></article>
-      @if(role!=='warehouse'){<article class="summary-card"><span>شیفت صندوق شما</span><strong>{{dashboard['shift_open']?'باز':'بسته'}}</strong></article>}
-     </section>
-     @if(role==='seller'){<p class="muted dashboard-note">فروش و فاکتور فقط برای کاربر شما نمایش داده می‌شود.</p>}
-    }@else{<p class="muted" role="status">در حال دریافت خلاصهٔ روز…</p>}
-    @if(quickPages.length){<section class="quick-pages"><h2>دسترسی سریع</h2><div>@for(p of quickPages;track p.id){<button class="ghost" type="button" (click)="go(p)">{{p.name}}</button>}</div></section>}
+    <m-workspace-dashboard [data]="dashboard" [pages]="quickPages" [unit]="unit" [showWords]="showWords" [role]="role"
+     [loading]="loading" [error]="pageError" (settings)="showSettings()" (refresh)="load()" (navigate)="goFromDashboard($event)"
+     (sale)="newDashboardSale()" (invoice)="detail({id:$event},'invoices')" />
    }@else if(page.id==='settings'){
     <section class="settings-card" aria-label="تنظیمات نمایش">
      <h2>مبلغ و واحد</h2>

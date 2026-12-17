@@ -36,9 +36,22 @@ export async function makeTraining(migrations){
   const second=await op('product',{code:'P02',name:'پرتقال'});
   const cold=await op('warehouse',{name:'سردخانهٔ نمونه'});
   const till=await op('cashbox',{name:'صندوق نمونهٔ دوم'});
+  const owned=await op('lot',{kind:'owned',product:second.id,owner:owner.id,warehouse:cold.id,grams:156_500,cost:54_000_000});
+  // Synthetic history for the chart. Real writes/postings are used; only fixture dates are backdated.
+  await c.query("UPDATE lot SET created_at=created_at-interval '7 days' WHERE id=$1",[owned.id]);
+  await c.query("UPDATE stock_move SET created_at=created_at-interval '7 days' WHERE lot_id=$1 AND reason='intake'",[owned.id]);
+  await c.query("UPDATE journal SET created_at=created_at-interval '7 days' WHERE source='purchase' AND ref=$1",[owned.id]);
+  for(const [days,kg] of [[6,4],[5,7],[4,5],[3,12],[2,9],[1,11]]){
+   const oldShift=await op('open',{cashbox:0,opening:0});
+   const old=await op('sale',{buyer:buyer.id,bankReceived:kg*650_000,note:'فاکتور تاریخیِ نمونه',lines:[{lot:owned.id,grams:kg*1000,price:650_000}]});
+   await op('close',{counted:0});
+   await c.query("UPDATE invoice SET work_day=work_day-$2::int,created_at=created_at-$2::int*interval '1 day' WHERE id=$1",[old.id,days]);
+   await c.query("UPDATE shift_state SET opened_at=opened_at-$2::int*interval '1 day',closed_at=closed_at-$2::int*interval '1 day' WHERE id=$1",[oldShift.id,days]);
+   await c.query("UPDATE journal SET created_at=created_at-$2::int*interval '1 day' WHERE source='sale' AND ref=$1",[old.id,days]);
+   await c.query("UPDATE stock_move SET created_at=created_at-$2::int*interval '1 day' WHERE reason='sale' AND ref=$1",[old.id,days]);
+  }
   await op('open',{cashbox:0,opening:5_000_000});
   await op('open',{cashbox:till.id,opening:3_000_000},seller);
-  await op('lot',{kind:'owned',product:second.id,owner:owner.id,warehouse:cold.id,grams:156_500,cost:54_000_000});
   const lot=await op('lot',{kind:'consignment',product:first.id,owner:owner.id,warehouse:0,grams:285_000});
   const sale=await op('sale',{buyer:buyer.id,received:1_200_000,bankReceived:1_000_000,lines:[{lot:lot.id,grams:8_500,price:850_000}]});
   return {admin,buyer,owner,lot,sale,till,seller};

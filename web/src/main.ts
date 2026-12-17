@@ -7,6 +7,8 @@ import {names,ops,pages} from './config';
 import {canRun,canViewPage,defaultGroup,groupsForRole} from './navigation';
 import type {MenuItem} from './navigation';
 import {WorkspaceMenu} from './workspace-menu';
+import {WorkspaceDashboard} from './workspace-dashboard';
+import type {DashboardData} from './workspace-dashboard';
 import type {Field,Option,Page} from './config';
 import {amountInRials,amountWords,asciiDigits,displayAmount,displayInteger,entryText,faDigits,unitName,ungroup} from './locale';
 import type {CurrencyUnit} from './locale';
@@ -55,7 +57,7 @@ class Combo implements OnChanges{
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
-@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu],templateUrl:'./main.html'})
+@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceDashboard],templateUrl:'./main.html'})
 class App {
  demo=document.documentElement.hasAttribute('data-midaan-demo');
  train=document.documentElement.hasAttribute('data-midaan-training');
@@ -63,7 +65,13 @@ class App {
  get currencyLabel(){return unitName(this.unit);}
  get hasMoney(){return this.page.columns.some(c=>c[2]==='money');}
  showSettings(){const p=this.visible.find(p=>p.id==='settings');if(p)void this.go(p);}
- get dashboard(){return this.rows[0]??null;}
+ get dashboard(){return (this.rows[0] as DashboardData|undefined)??null;}
+ async goFromDashboard(id:string){const page=this.visible.find(p=>p.id===id);if(page)await this.go(page);}
+ async newDashboardSale(){
+  if(!this.can('sale')||this.dashboard?.day_closed)return;
+  const page=this.visible.find(p=>p.id==='invoices');
+  if(page)await this.selectMenu({page,name:page.name,action:'sale'},defaultGroup(page.id));
+ }
  get issuedDue(){try{return BigInt(this.invoice?.['total']??0)-BigInt(this.invoice?.['received']??0)-BigInt(this.invoice?.['bank_received']??0);}catch{return 0n;}}
  get quickPages(){return this.visible.filter(p=>['invoices','lots','settlements','payments','journal','cheques'].includes(p.id));}
  get prefsKey(){return (this.demo?'midaan-preview':'midaan-app')+'-display-v1';}

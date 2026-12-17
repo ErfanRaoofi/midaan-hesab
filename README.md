@@ -2,7 +2,7 @@
 
 «میدان» پروژه‌ای مستقل با Angular، NestJS و PostgreSQL است؛ نه نسخه‌ای از سیب و نه جایگزین مالی تأییدشده برای استفادهٔ واقعی. این مخزن سورس فرانت و API، فایل استقرار و آزمون‌ها را دارد. قبل از استفاده با پول و دادهٔ واقعی، به بخش «شرط ورود به کار واقعی» مراجعه کنید.
 
-**مستندات پروژه:** [دموی عمومی با دادهٔ ساختگی](https://erfanraoofi.github.io/midaan-hesab/) · [پلن کامل ۱۲ ماژول](docs/IMPLEMENTATION-PLAN.fa.md) · [راهنمای کاربر و نقشهٔ منوها](docs/TRAINING-AND-ACCEPTANCE.fa.md) · [تاریخچهٔ تغییرات](docs/CHANGELOG.fa.md) · [گزارش آزمون](docs/TESTED.fa.md).
+**مستندات پروژه:** [صفحهٔ معرفی میدان حساب](https://erfanraoofi.github.io/midaan-hesab/landing.html) · [دموی عمومی با دادهٔ ساختگی](https://erfanraoofi.github.io/midaan-hesab/) · [پلن کامل ۱۲ ماژول](docs/IMPLEMENTATION-PLAN.fa.md) · [راهنمای کاربر و نقشهٔ منوها](docs/TRAINING-AND-ACCEPTANCE.fa.md) · [تاریخچهٔ تغییرات](docs/CHANGELOG.fa.md) · [گزارش آزمون](docs/TESTED.fa.md).
 
 **برای توسعه و نگهداری:** [قوانین مخزن](AGENTS.md) و [اسکیل نگهداری پروژه](.agents/skills/midaan-maintenance/SKILL.md). هر تغییر معنادار همراه با نتیجهٔ تست در تاریخچه ثبت می‌شود.
 
@@ -93,4 +93,4 @@ node preview/src/test-training.mjs
 node preview/src/test-browser.mjs . preview/dist
 ```
 
-خروجی استاتیک در `preview/dist` ساخته می‌شود؛ برای اجرا آن را از یک وب‌سرور HTTPS یا localhost سرو کنید. آزمون مرورگر، دمو را زیر یک مسیر فرعی (مثل GitHub Pages) بالا می‌آورد. برای آزمون نسخهٔ اصلی با PostgreSQL و NestJS همچنان `node test-db/run.mjs` را از ریشهٔ پروژه اجرا کنید.
+خروجی استاتیک در `preview/dist` ساخته می‌شود (`landing.html` برای معرفی و `index.html` برای دموی تعاملی)؛ برای اجرا آن را از یک وب‌سرور HTTPS یا localhost سرو کنید. آزمون مرورگر، دمو را زیر یک مسیر فرعی (مثل GitHub Pages) بالا می‌آورد. برای آزمون نسخهٔ اصلی با PostgreSQL و NestJS همچنان `node test-db/run.mjs` را از ریشهٔ پروژه اجرا کنید.
