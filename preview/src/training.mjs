@@ -1,7 +1,7 @@
 import {PGlite} from './vendor/index.js';
 import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js';
 import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js';
-import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
+import {datasets,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
 import {partyStatementQuery} from './engine/party-statement.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js';
 import {choice,id,string,fail} from './engine/core.js';
@@ -92,10 +92,16 @@ export async function makeTraining(migrations,{empty=false}={}){
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
    }
+   if(path.startsWith('consignment-lot/')){
+    const lotId=id(path.slice('consignment-lot/'.length));
+    const item=(await db.query(consignmentLotQuery,[lotId])).rows[0];if(!item)fail('بار حق‌العمل‌کاری پیدا نشد.');
+    if(active.role==='warehouse')return json({...item,sales:[]});
+    return json({...item,sales:(await db.query(consignmentLotSalesQuery,[lotId,active.role==='seller'?active.id:null])).rows});
+   }
    if(path==='settlement-preview'){
     if(!['admin','accountant'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
     return db.transaction(async trx=>json(await prepareSettlementForOwner(wrap(trx),settlementPreviewFields({
-     owner:params.get('owner'),rateBp:params.get('rateBp'),charge:params.get('charge'),commissionRule:params.get('commissionRule'),lineIds:params.get('lineIds')
+     owner:params.get('owner'),rateBp:params.get('rateBp'),charge:params.get('charge'),commissionRule:params.get('commissionRule'),lineIds:params.get('lineIds'),lot:params.get('lot')
     }))));
    }
    if(path.startsWith('settlement/')){

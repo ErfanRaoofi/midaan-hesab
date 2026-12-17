@@ -17,7 +17,8 @@ async function cashExpected(c:PoolClient,s:any){
  coalesce((SELECT sum(received) FROM invoice WHERE shift_id=$1),0)
  +coalesce((SELECT sum(CASE WHEN kind='receive' THEN amount ELSE -amount END) FROM payment WHERE shift_id=$1 AND method='cash'),0)
  +coalesce((SELECT sum(amount) FROM cash_transfer WHERE to_shift=$1),0)
- -coalesce((SELECT sum(amount) FROM cash_transfer WHERE from_shift=$1),0) AS v`,[s.id]);
+ -coalesce((SELECT sum(amount) FROM cash_transfer WHERE from_shift=$1),0)
+ -coalesce((SELECT sum(gross) FROM adjustment WHERE refund_shift_id=$1),0) AS v`,[s.id]);
  const value=Number(s.opening)+Number(v.v);if(!Number.isSafeInteger(value))fail('ماندهٔ صندوق خارج از محدوده است.');return value;
 }
 async function stock(c:PoolClient,a:number,l:any,delta:number,why:string,ref?:number,place?:number) {
@@ -35,7 +36,7 @@ export async function prepareSettlementForOwner(c:PoolClient,b:any,locking=false
  const preview=await prepareSettlement(c,{...b,rateBp:rule?.rate_bp??b.rateBp},locking);
  return {...preview,rule,previewKey:(rule?rule.id+':':'')+preview.previewKey};
 }
-export function settlementPreviewFields(params:{owner:unknown;rateBp:unknown;charge:unknown;commissionRule:unknown;lineIds:unknown}){
+export function settlementPreviewFields(params:{owner:unknown;rateBp:unknown;charge:unknown;commissionRule:unknown;lineIds:unknown;lot?:unknown}){
  const {lineIds,...fields}=params;
  if(typeof lineIds!=='string'&&lineIds!==undefined&&lineIds!==null)fail('فهرست اقلام صافی نامعتبر است.');
  return {...fields,...(typeof lineIds==='string'?{lineIds:lineIds.split(',')}:{})};
@@ -106,7 +107,9 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     return get(c,'UPDATE shift_state SET closed_at=now(),counted=$2,expected=$3 WHERE id=$1 RETURNING *',[s.id,n(d.counted,'وجه شمارش‌شده'),expected]);
   }
   case 'sale':{
-    const s=await shift(c,a),buyer=id(d.buyer),party=await one(c,'party',buyer);
+    const s=await shift(c,a),anonymous=d.anonymousCash===true,scope=d.consignmentLot===undefined?null:id(d.consignmentLot);
+    if(anonymous&&(!scope||d.buyer!==undefined||d.received!==undefined||d.bankReceived!==undefined))
+      fail('فروش نقدی بدون نام برای یک بار حق‌العمل‌کاری است و کل مبلغ را نقد ثبت می‌کند.');
     if(!Array.isArray(d.lines)||d.lines.length<1||d.lines.length>80)fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
     const lines=d.lines.map((l:any)=>{
       const g=n(l.grams,'وزن خالص (گرم)',1,1e12),rate=n(l.price,'نرخ هر کیلو',1,1e12),grossValue=n(prorate(g,rate,1000),'مبلغ ردیف',1),discount=n(l.discount??0,'تخفیف ردیف',0,grossValue-1);
@@ -120,7 +123,11 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     const ids=[...new Set(lines.map(l=>l.lot))].sort((a,b)=>a-b);
     const lots=new Map<number,any>();
     for(const key of ids)lots.set(key,await get(c,'SELECT l.*,p.name product_label FROM lot l JOIN product p ON p.id=l.product_id WHERE l.id=$1 FOR UPDATE OF l',[key],'بار پیدا نشد.'));
-    const t=total(lines.map(l=>l.value)),received=n(d.received??0,'مبلغ نقدی',0,t),bank=n(d.bankReceived??0,'مبلغ کارت/حوالهٔ تأییدشده',0,t-received);
+    if(scope&&(lines.some(line=>line.lot!==scope)||lots.get(scope)?.kind!=='consignment'))fail('همهٔ اقلام باید از همین بار حق‌العمل‌کاری باشند.');
+    const t=total(lines.map(l=>l.value)),received=anonymous?t:n(d.received??0,'مبلغ نقدی',0,t),bank=n(d.bankReceived??0,'مبلغ کارت/حوالهٔ تأییدشده',0,t-received);
+    if(anonymous)await c.query("INSERT INTO party(name,active,is_cash_customer) VALUES('نقدی بدون نام',false,true) ON CONFLICT (is_cash_customer) WHERE is_cash_customer DO NOTHING");
+    const party=anonymous?await get(c,'SELECT id,name FROM party WHERE is_cash_customer',[]):await get(c,'SELECT id,name FROM party WHERE id=$1 AND active AND NOT is_cash_customer',[id(d.buyer)],'خریدار فعال را انتخاب کنید.');
+    const buyer=id(party.id);
     const inv=await get(c,'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)RETURNING id',[buyer,who,s.id,t,received,m,bank,party.name,day.day]);
     const e:Entry[]=[row('cash',received),row('bank',bank),row('receivable',t-received-bank,buyer)];
     for(const line of lines){
@@ -133,16 +140,20 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     await post(c,who,'sale',Number(inv.id),e,m);return inv;
   }
   case 'return':{
-    const beforeLine=await one(c,'invoice_line',id(d.line));
+    const beforeLine=await get(c,`SELECT il.invoice_id,p.is_cash_customer FROM invoice_line il
+      JOIN invoice i ON i.id=il.invoice_id JOIN party p ON p.id=i.buyer_id WHERE il.id=$1`,[id(d.line)]);
+    // Keep the lock order consistent with sale: active till, invoice, and stock.
+    const refundShift=beforeLine.is_cash_customer?await shift(c,a):null;
     await one(c,'invoice',Number(beforeLine.invoice_id),true);
     const l=await get(c,'SELECT l.*,i.buyer_id FROM invoice_line l JOIN invoice i ON i.id=l.invoice_id WHERE l.id=$1 FOR UPDATE OF l',[id(d.line)]);
     const previous=(await c.query('SELECT s.id,s.rate_bp,s.gross,sl.amount,sl.settled_at_g FROM settlement_line sl JOIN settlement s ON s.id=sl.settlement_id WHERE sl.line_id=$1',[l.id])).rows[0];
     const g=n(d.grams,'وزن برگشتی',1,Number(l.grams)-Number(l.returned_g));
     const aNext=prorate(Number(l.amount),Number(l.returned_g)+g,Number(l.grams)),refund=aNext-Number(l.returned_amount);
     const cNext=prorate(Number(l.cost_basis),Number(l.returned_g)+g,Number(l.grams)),basis=cNext-Number(l.returned_cost);
+    if(refundShift&&await cashExpected(c,refundShift)<refund)fail('موجودی صندوق برای بازپرداخت نقدی کافی نیست.');
     const lot=await one(c,'lot',Number(l.lot_id),true);await stock(c,who,lot,g,'return',Number(l.id));
     await c.query('UPDATE invoice_line SET returned_g=returned_g+$2,returned_amount=$3,returned_cost=$4 WHERE id=$1',[l.id,g,aNext,cNext]);
-    const buyer=Number(l.buyer_id),entries=[row('receivable',-refund,buyer)];
+    const buyer=Number(l.buyer_id),entries=[refundShift?row('cash',-refund):row('receivable',-refund,buyer)];
     if(lot.kind==='owned')entries.push(row('sales',refund),row('inventory',basis),row('cogs',-basis));
     else entries.push(row('payable',refund,Number(lot.owner_id)));
     let commission=0;
@@ -153,20 +164,21 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
       commission=prorate(before,Number(previous.rate_bp),10000)-prorate(before-refund,Number(previous.rate_bp),10000);
       entries.push(row('commission',commission),row('payable',-commission,Number(lot.owner_id)));
     }
-    const v=await get(c,'INSERT INTO adjustment(return_line_id,actor,settlement_id,grams,gross,commission)VALUES($1,$2,$3,$4,$5,$6) RETURNING id',[l.id,who,previous?.id??null,g,refund,commission]);
+    const v=await get(c,'INSERT INTO adjustment(return_line_id,actor,settlement_id,grams,gross,commission,refund_shift_id)VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id',[l.id,who,previous?.id??null,g,refund,commission,refundShift?.id??null]);
     await post(c,who,'return',Number(v.id),entries,m);return {id:v.id,refund,commission};
   }
   case 'settle':{
     if(typeof d.previewKey!=='string'||!d.previewKey)fail('ابتدا پیش‌نمایش صافی را بگیرید.');
-    const {owner,rate,charge,gross,commission,net,rows,previewKey,rule}=await prepareSettlementForOwner(c,d,true);
+    const {owner,lot,rate,charge,gross,commission,net,rows,previewKey,rule}=await prepareSettlementForOwner(c,d,true);
     if(d.previewKey!==previewKey)fail('ردیف، کارمزد یا مبلغ صافی تغییر کرده است. پیش‌نمایش را دوباره بگیرید.');
-    const v=await get(c,'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
-     [owner,gross,commission,charge,net,rate,m,who,rule?.id??null]);
+    const v=await get(c,'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id,consignment_lot_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
+     [owner,gross,commission,charge,net,rate,m,who,rule?.id??null,lot]);
     for(const l of rows)await c.query('INSERT INTO settlement_line(settlement_id,line_id,amount,settled_at_g) VALUES($1,$2,$3,$4)',[v.id,l.id,l.amount,l.returned_g]);
     await post(c,who,'settlement',Number(v.id),[row('payable',commission+charge,owner),row('commission',-commission),row('cost_recovery',-charge)],m);return v;
   }
   case 'payment':{
     const party=id(d.party),amount=n(d.amount,'مبلغ',1),kind=choice(d.kind,['receive','pay']),method=choice(d.method,['cash','bank']);if(a.role==='seller'&&(kind!=='receive'||method!=='cash'))fail('این عملیات فقط برای حسابدار است.');
+    await get(c,'SELECT id FROM party WHERE id=$1 AND NOT is_cash_customer',[party],'برای فروش نقدی کامل دریافت جدا ثبت نمی‌شود.');
     const s=method==='cash'?await shift(c,a):null;
     const invoice=d.invoice?id(d.invoice):null;
     if(invoice){

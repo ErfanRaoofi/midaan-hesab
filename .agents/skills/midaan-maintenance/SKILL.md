@@ -20,6 +20,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For the consignment case, exercise anonymous cash and distinct named credit buyers against the same lot, refund through an open till, and review exact commission with a decimal percent. Verify that another lot for the same owner is excluded from a lot-specific settlement, and explain separately whether multi-buyer input is batched.
 - For shipment results, test the 10 → 6 → 0 kg scenario in PostgreSQL and Chromium. Verify role denial, a stale parallel report, retry with the same key, only one return to stock, and no new ledger amount for a pure non-owned loss. Review migration 008 and retain the historical one-shot shipment totals.
 - For consignment intake, verify «دفتر روزانه ← بار حق‌العمل‌کاری», tap the dedicated registration button as warehouse, confirm the posted record reaches the filtered list and the general inventory, and check F2 and unchanged mixed-intake defaults.
 

@@ -443,6 +443,57 @@ try{
  await report(true,/مانده صفر و ارسال بسته می‌شود/);
  await go('سوابق نتیجهٔ ارسال','باربارکن');
  await page.getByRole('cell',{name:'۶',exact:true}).waitFor();
+ const conLot=await page.evaluate(async ()=>{
+  const parties=await (await window.__demoScoped('/api/data/parties')).json();
+  const products=await (await window.__demoScoped('/api/data/products')).json();
+  const owner=parties.find(x=>x.name==='صاحب‌بار نمونهٔ سرو'),product=products.find(x=>x.name==='سیب قرمز');
+  const r=await window.__demoScoped('/api/op/lot',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({kind:'consignment',warehouse:0,product:product.id,owner:owner.id,grams:12000,lotRef:'CASE-FLOW-17'})});
+  if(!r.ok)throw Error(await r.text());
+  return (await r.json()).id;
+ });
+ await go('بار حق‌العمل‌کاری','دفتر روزانه');
+ await page.getByRole('row').filter({hasText:'CASE-FLOW-17'}).getByRole('button',{name:/مشاهده/}).tap();
+ const workbench=page.getByRole('dialog',{name:'پروندهٔ بار حق‌العمل‌کاری',exact:true});
+ const sell=async(cash,weight,name)=>{
+  await workbench.getByRole('button',{name:cash?'فروش نقدی بدون نام':'فروش به شخص',exact:true}).tap();
+  const sellForm=page.getByRole('dialog',{name:'فروش همین بار',exact:true});
+  if(name){
+   await sellForm.getByRole('button',{name:'فهرست خریدار',exact:true}).tap();
+   await page.getByRole('option',{name,exact:true}).tap();
+  }else assert.equal(await sellForm.getByRole('button',{name:'فهرست خریدار',exact:true}).count(),0);
+  await sellForm.getByRole('textbox',{name:'وزن ردیف 1'}).fill(weight);
+  await sellForm.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۱۰۰٬۰۰۰');
+  await sellForm.getByRole('button',{name:/ثبت قطعی/}).tap();
+  const receipt=page.getByRole('dialog',{name:'فاکتور فروش',exact:true});
+  await receipt.getByText('خریدار: '+(name??'نقدی بدون نام'),{exact:true}).waitFor();
+  await receipt.getByRole('button',{name:'بازگشت به پروندهٔ بار'}).tap();
+ };
+ await sell(true,'۳',null);
+ await sell(false,'۴','خریدار نمونهٔ بهار');
+ await sell(false,'۳','خریدار آزمایشی مرورگر');
+ const history=workbench.getByRole('table',{name:'فروش‌های همین بار'});
+ await history.getByRole('cell',{name:'نقدی بدون نام',exact:true}).waitFor();
+ assert.equal(await history.getByRole('cell',{name:'نسیه',exact:true}).count(),2);
+ await workbench.getByRole('button',{name:'صافی همین بار',exact:true}).tap();
+ const lotSettle=page.getByRole('dialog',{name:'صافی همین بار',exact:true});
+ const compute=lotSettle.getByRole('button',{name:'محاسبهٔ پیش‌نمایش',exact:true});
+ await compute.tap();
+ await lotSettle.getByRole('alert').filter({hasText:/درصد کارمزد را مشخص کنید/}).waitFor();
+ await lotSettle.getByRole('textbox',{name:'درصد کارمزد',exact:true}).fill('۷٫۵');
+ await compute.tap();
+ const lotTotals=lotSettle.locator('[aria-label="جمع پیش‌نمایش صافی"]');
+ await lotTotals.getByText('کارمزد · ۷٫۵٪',{exact:true}).waitFor();
+ assert.equal(await lotSettle.getByRole('checkbox',{name:/انتخاب قلم/}).count(),3);
+ await lotSettle.getByRole('button',{name:/ثبت قطعی/}).tap();
+ const settlementReceipt=page.getByRole('dialog',{name:'برگهٔ صافی',exact:true});
+ await settlementReceipt.getByText(/کارمزد ۷٫۵٪/).waitFor();
+ assert.equal(await settlementReceipt.getByRole('table',{name:'اقلام صافی قطعی'}).getByRole('row').count(),4);
+ await settlementReceipt.getByRole('button',{name:'بستن فرم'}).tap();
+ await settlementReceipt.waitFor({state:'hidden'});
+ const scopedLook=await page.evaluate(async lotId=>(await window.__demoScoped('/api/consignment-lot/'+lotId)).json(),conLot);
+ assert.equal(String(scopedLook.remaining_g),'2000');
+ assert(scopedLook.sales.every(row=>row.settlement_id));
+
  await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();
  await page.getByRole('textbox',{name:'نام کاربری'}).fill('demo-warehouse');

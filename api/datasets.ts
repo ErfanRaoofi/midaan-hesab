@@ -4,7 +4,8 @@ import {intakeManifestDataset} from './intake-manifest.js';
 import {inventoryCountsSql} from './inventory-count.js';
 import {nearDueCheques,nearDueChequeTotals} from './cheque-report.js';
 import {fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
-const lotList=(onlyConsignment=false)=>`SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id${onlyConsignment?" WHERE l.kind='consignment'":''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
+const lotProjection=`SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
+const lotList=(onlyConsignment=false)=>lotProjection+`${onlyConsignment?" WHERE l.kind='consignment'":''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
  storageServices:storageServiceDataset,
  commissionRules:commissionRulesDataset,
@@ -57,7 +58,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  warehouses:{sql:'SELECT id,name FROM warehouse ORDER BY id'},
  lots:{sql:lotList()},
  consignmentLots:{sql:lotList(true)},
- invoices:{sql:'SELECT i.id,i.total,i.received,i.bank_received,i.total-i.received-i.bank_received-coalesce((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)-coalesce((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0) AS due,i.created_at,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE ($1::bigint IS NULL OR i.actor=$1) ORDER BY i.id DESC LIMIT 500',roles:['seller','accountant']},
+ invoices:{sql:'SELECT i.id,i.total,i.received,i.bank_received,i.total-i.received-i.bank_received-coalesce((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)-coalesce((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0)+coalesce((SELECT sum(a.gross) FROM adjustment a JOIN invoice_line il ON il.id=a.return_line_id WHERE il.invoice_id=i.id AND a.refund_shift_id IS NOT NULL),0) AS due,i.created_at,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE ($1::bigint IS NULL OR i.actor=$1) ORDER BY i.id DESC LIMIT 500',roles:['seller','accountant']},
  movements:{sql:'SELECT sm.*, p.name product,w.name warehouse FROM stock_move sm JOIN lot l ON l.id=sm.lot_id JOIN product p ON p.id=l.product_id JOIN warehouse w ON w.id=sm.warehouse_id ORDER BY sm.id DESC LIMIT 500',roles:['warehouse','accountant']},
  settlements:{sql:'SELECT s.*,p.name owner FROM settlement s JOIN party p ON p.id=s.owner_id ORDER BY s.id DESC LIMIT 500',roles:['accountant']},
  shifts:{sql:'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200',roles:['seller','accountant']},
@@ -78,6 +79,17 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  users:{sql:'SELECT id,username,role,active FROM app_user ORDER BY id',roles:[]}
 };
 
-export const invoiceHeaderQuery='SELECT i.*,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)';
+export const consignmentLotQuery=lotProjection+" WHERE l.kind='consignment' AND l.id=$1";
+export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
+ (il.grams-il.returned_g)::text net_g,(il.amount-il.returned_amount)::text net_amount,sl.settlement_id,
+ CASE WHEN b.is_cash_customer OR i.received=i.total THEN 'full_cash'
+ WHEN i.received+i.bank_received=0 THEN 'on_credit'
+ WHEN i.received+i.bank_received<i.total THEN 'part_paid' ELSE 'full_non_cash' END AS payment_type
+ FROM invoice_line il JOIN invoice i ON i.id=il.invoice_id JOIN party b ON b.id=i.buyer_id
+ LEFT JOIN settlement_line sl ON sl.line_id=il.id
+ WHERE il.lot_id=$1 AND ($2::bigint IS NULL OR i.actor=$2)
+ ORDER BY il.id DESC LIMIT 100`;
+
+export const invoiceHeaderQuery='SELECT i.*,p.is_cash_customer,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)';
 export const invoiceLinesQuery='SELECT id,product_label,lot_id,grams,price,amount,discount,returned_g,returned_amount,weight_mode,gross_g,tare_g FROM invoice_line WHERE invoice_id=$1 ORDER BY id';
 export const journalDetailQuery='SELECT j.*,p.name party FROM journal_line j LEFT JOIN party p ON p.id=j.party_id WHERE j.journal_id=$1 ORDER BY j.id';

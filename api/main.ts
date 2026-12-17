@@ -13,7 +13,7 @@ import {settlementDetailQuery,settlementDetailLinesQuery} from './settlement-pre
 import {storageServiceDetailQuery} from './storage-service.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
-import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
+import {datasets,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
 const pool=new pg.Pool({connectionString:env.DATABASE_URL,connectionTimeoutMillis:4000,max:12});
@@ -69,10 +69,18 @@ class Api {
    const lines=a.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;return {...header,lines};
   });
  }
+ @Get('consignment-lot/:id')consignmentLot(@Req() r:Request,@Param('id') raw:string){
+  return tenant.work(r,'read',async ({c,a})=>{
+   const lotId=id(raw);
+   const item=(await c.query(consignmentLotQuery,[lotId])).rows[0];if(!item)fail('بار حق‌العمل‌کاری پیدا نشد.');
+   if(a.role==='warehouse')return {...item,sales:[]};
+   return {...item,sales:(await c.query(consignmentLotSalesQuery,[lotId,a.role==='seller'?a.id:null])).rows};
+  });
+ }
  @Get('settlement-preview')async previewSettlement(@Req() r:Request,@Query() query:Record<string,unknown>){
   try{return await tenant.work(r,'read',async ({c,a})=>{
    allow('settle',a);
-   return prepareSettlementForOwner(c,settlementPreviewFields({owner:query.owner,rateBp:query.rateBp,charge:query.charge,commissionRule:query.commissionRule,lineIds:query.lineIds}));
+   return prepareSettlementForOwner(c,settlementPreviewFields({owner:query.owner,rateBp:query.rateBp,charge:query.charge,commissionRule:query.commissionRule,lineIds:query.lineIds,lot:query.lot}));
   });}catch(e){safeError(e);}
  }
  @Get('settlement/:id')settlement(@Req() r:Request,@Param('id') raw:string){
