@@ -493,6 +493,36 @@ try{
  const scopedLook=await page.evaluate(async lotId=>(await window.__demoScoped('/api/consignment-lot/'+lotId)).json(),conLot);
  assert.equal(String(scopedLook.remaining_g),'2000');
  assert(scopedLook.sales.every(row=>row.settlement_id));
+ await page.getByRole('row').filter({hasText:'CASE-FLOW-17'}).getByRole('button',{name:/مشاهده/}).tap();
+ await workbench.getByRole('button',{name:'جدول فروش چندخریدار',exact:true}).tap();
+ const bulkSheet=page.getByRole('dialog',{name:'جدول فروش چندخریدار',exact:true});
+ await bulkSheet.getByRole('button',{name:/افزودن فروش/}).tap();
+ const rows=['۱','۲','۳'].map(n=>bulkSheet.getByRole('region',{name:'ردیف فروش '+n,exact:true}));
+ const names=[null,'خریدار نمونهٔ بهار','خریدار آزمایشی مرورگر'];
+ for(const [i,row] of rows.entries()){
+  if(names[i]){
+   await row.getByLabel('نوع فروش').selectOption('named');
+   await row.getByRole('button',{name:'فهرست خریدار',exact:true}).tap();
+   await page.getByRole('option',{name:names[i],exact:true}).tap();
+  }
+  await row.getByLabel('وزن (کیلوگرم)').fill('۰٫۵');
+  await row.getByLabel(/نرخ/).fill('۱۰۰٬۰۰۰');
+ }
+ await rows[2].getByLabel(/دریافت نقدی/).fill('۲۰٬۰۰۰');
+ await rows[2].getByLabel(/کارت یا حواله/).fill('۱۰٬۰۰۰');
+ const totals=bulkSheet.locator('[aria-label="جمع فروش‌های جدول"]');
+ await totals.getByText(/جمع.*۱۵۰٬۰۰۰/).waitFor();
+ await totals.getByText(/نسیه.*۷۰٬۰۰۰/).waitFor();
+ assert(await bulkSheet.locator('.drawer-body').evaluate(el=>el.scrollWidth<=el.clientWidth));
+ await bulkSheet.getByRole('button',{name:/ثبت قطعی همهٔ فروش‌ها/}).tap();
+ await workbench.getByRole('status').filter({hasText:/۳ فاکتور در نوبت/}).waitFor();
+ assert.equal(await workbench.getByRole('table',{name:'فروش‌های همین بار'}).getByRole('row').count(),7);
+ const batchLook=await page.evaluate(async lotId=>(await window.__demoScoped('/api/consignment-lot/'+lotId)).json(),conLot);
+ assert.equal(String(batchLook.remaining_g),'500');
+ assert.equal(new Set(batchLook.sales.slice(0,3).map(row=>row.consignment_batch_id)).size,1);
+ assert(batchLook.sales.slice(0,3).every(row=>row.consignment_batch_id));
+ await workbench.getByRole('button',{name:'بستن فرم'}).tap();
+ await workbench.waitFor({state:'hidden'});
 
  await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();
@@ -598,6 +628,21 @@ try{
  await keyboardConsignment.waitFor();
  await wide.keyboard.press('Escape');
  await keyboardConsignment.waitFor({state:'hidden'});
+ await wide.getByRole('row').getByRole('button',{name:/مشاهده/}).last().click();
+ await wide.getByRole('button',{name:'جدول فروش چندخریدار',exact:true}).click();
+ const wideBatch=wide.getByRole('dialog',{name:'جدول فروش چندخریدار',exact:true});
+ await wideBatch.waitFor();
+ assert.equal(await wideBatch.locator('.batch-head').evaluate(el=>getComputedStyle(el).display),'grid');
+ await wide.keyboard.press('Alt+Insert');
+ const third=wideBatch.getByRole('region',{name:'ردیف فروش ۳'});
+ await third.getByLabel('وزن (کیلوگرم)').fill('۱');
+ await wide.keyboard.press('Enter');
+ assert.equal(await third.getByLabel(/نرخ/).evaluate(el=>el===document.activeElement),true);
+ await wideBatch.waitFor();
+ await wide.keyboard.press('Escape');
+ await wide.getByRole('button',{name:'خروج بدون ثبت',exact:true}).click();
+ await wideBatch.waitFor({state:'hidden'});
+ await wide.getByRole('heading',{name:'بار حق‌العمل‌کاری',exact:true}).waitFor();
  await wide.getByRole('button',{name:'تغییر سازمان یا سال مالی'}).click();
  await wide.getByRole('button',{name:'بازگشت به فهرست حجره‌ها'}).click();
  await wide.getByLabel('نام حجره',{exact:true}).fill('حجرهٔ مستقل تهران');

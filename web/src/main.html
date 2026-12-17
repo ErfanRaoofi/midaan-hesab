@@ -85,7 +85,7 @@
   </main>
  </div>
  @if(panel){
- <dialog midaanModal class="drawer" aria-labelledby="sheet-title" (cancel)="cancelPanel($event)">
+ <dialog midaanModal class="drawer" [class.batch-drawer]="panel==='consignmentBatch'" aria-labelledby="sheet-title" (cancel)="cancelPanel($event)">
   <header class="drawer-head"><div><div class="kicker">{{cfg?'فرم ثبت':'سند ثبت‌شده'}}</div><h2 id="sheet-title">{{currentTitle}}</h2></div><button id="panel-close" class="icon-btn" type="button" autofocus (click)="close()" aria-label="بستن فرم">×</button></header>
   <div class="drawer-body">
   @if(error){<div class="alert" role="alert">{{error}}</div>}
@@ -168,6 +168,32 @@
       </section>
      }
     }
+    @if(panel==='consignmentBatch'){
+     <section aria-label="جدول فروش همین بار" class="batch-entry data-grid">
+      <div class="section-title"><h3>بار شمارهٔ {{asId(model['consignmentLot'])}}</h3>
+       <button class="ghost" type="button" aria-keyshortcuts="Alt+Insert" [disabled]="batchLines.length>=30" (click)="addBatchLine()">＋ افزودن فروش <kbd>Alt+Ins</kbd></button>
+      </div>
+      <p class="muted">هر ردیف یک فاکتور است. برای نسیه، خریدار را انتخاب کنید و دریافت‌ها را صفر بگذارید. ثبت قطعی، همهٔ ردیف‌ها را با هم ثبت می‌کند.</p>
+      @if(consignmentCase;as cargo){<div class="info-bar"><div><b>{{cargo['product']}} · {{cargo['owner']}}</b><p>موجودی: {{format(cargo['remaining_g'],'weight')}} کیلوگرم؛ وزن ردیف‌های معتبر: {{format(batchTotals.weight,'weight')}} کیلوگرم.</p></div></div>}
+      <div class="batch-head" aria-hidden="true"><span>ردیف</span><span>نوع فروش</span><span>خریدار</span><span>وزن (کیلو)</span><span>نرخ ({{currencyLabel}})</span><span>دریافت نقدی</span><span>دریافت بانکی</span><span>مبلغ ({{currencyLabel}})</span><span></span></div>
+      @for(line of batchLines;track line;let i=$index){
+       <section class="fiscal-review-block batch-row" [attr.aria-label]="'ردیف فروش '+asId(i+1)">
+        <div class="section-title batch-row-title"><b><span>فروش </span>{{asId(i+1)}}</b><button type="button" class="icon-btn batch-remove" [disabled]="batchLines.length===1" (click)="removeBatchLine(i)" [attr.aria-label]="'حذف فروش '+asId(i+1)">×</button></div>
+        <div class="fields">
+         <label class="batch-mode"><span class="batch-label">نوع فروش</span><select [ngModel]="line.mode" (ngModelChange)="setBatchMode(line,$event)"><option value="cash">نقدی بدون نام</option><option value="named">فروش به شخص</option></select></label>
+         @if(line.mode==='named'){<div class="form-field batch-buyer"><span class="batch-label">خریدار</span> <m-combo label="خریدار" [value]="line.buyer" [options]="parties" (valueChange)="line.buyer=$event;dirty=true" /></div>}
+         <label class="batch-weight"><span class="batch-label">وزن (کیلوگرم)</span><input faNumber inputmode="decimal" [id]="'batch-weight-'+i" [(ngModel)]="line.weight" (ngModelChange)="dirty=true"></label>
+         <label class="batch-price"><span class="batch-label">نرخ ({{currencyLabel}}/کیلو)</span><input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="line.price" (ngModelChange)="dirty=true"></label>
+         @if(line.mode==='named'){
+          <label class="batch-cash"><span class="batch-label">دریافت نقدی ({{currencyLabel}})</span><input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="line.received" (ngModelChange)="dirty=true" placeholder="۰"></label>
+          <label class="batch-bank"><span class="batch-label">کارت یا حوالهٔ تأییدشده ({{currencyLabel}})</span><input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="line.bankReceived" (ngModelChange)="dirty=true" placeholder="۰"></label>
+         }
+        </div>
+        <div class="batch-row-total"><span>مبلغ فروش:</span> <b>{{format(batchRowAmount(line),'money')}} {{currencyLabel}}</b></div>
+       </section>
+      }
+     </section>
+    }
     @if(panel==='sale'){
       <div class="section-title"><h3>اقلام فروش</h3>@if(!scopedSale){<button class="ghost" type="button" (click)="addLine()">＋ ردیف</button>}</div>
       <div class="sale-rows data-grid">
@@ -205,15 +231,21 @@
    </section>
    <div class="tools">
     @if(can('sale')&&+cargo['remaining_g']>0){
-     <button class="primary" type="button" (click)="saleForConsignment(cargo,true)">فروش نقدی بدون نام</button>
+     <button class="primary" type="button" (click)="batchForConsignment(cargo)">جدول فروش چندخریدار</button>
+     <button class="ghost" type="button" (click)="saleForConsignment(cargo,true)">فروش نقدی بدون نام</button>
      <button class="ghost" type="button" (click)="saleForConsignment(cargo)">فروش به شخص</button>
     }
     @if(can('settle')){<button class="ghost" type="button" (click)="settleConsignment(cargo)">صافی همین بار</button>}
    </div>
+   @if(batchReceipt&&batchReceipt.lot===''+cargo['id']){
+    <div class="info-bar" role="status"><div><b>{{asId(batchReceipt.invoices.length)}} فاکتور در نوبت {{asId(batchReceipt.id)}} ثبت شد.</b><p>برای باز کردن هر فاکتور روی شمارهٔ آن بزنید.</p>
+     <div class="tools">@for(id of batchReceipt.invoices;track id){<button class="link-btn" type="button" (click)="detail({id:id},'invoices',''+cargo['id'])">فاکتور {{asId(id)}}</button>}</div>
+    </div></div>
+   }
    @if(role!=='warehouse'){
-    <div class="table-area fiscal-review-block"><table aria-label="فروش‌های همین بار"><thead><tr><th>فاکتور</th><th>خریدار</th><th>وضعیت هنگام صدور</th><th>وزن پس از برگشت</th><th>مبلغ پس از برگشت ({{currencyLabel}})</th><th>صافی</th></tr></thead>
-     <tbody>@for(s of cargo['sales'];track s.id){<tr><td><button class="link-btn" type="button" (click)="detail({id:s.invoice_id},'invoices',''+cargo['id'])">{{asId(s.invoice_id)}}</button></td><td>{{s.buyer}}</td><td>{{format(s.payment_type,'label')}}</td><td>{{format(s.net_g,'weight')}}</td><td>{{format(s.net_amount,'money')}}</td><td>{{s.settlement_id?asId(s.settlement_id):'باز'}}</td></tr>}
-      @empty{<tr><td colspan="6">هنوز فروشی برای این بار ثبت نشده است.</td></tr>}
+    <div class="table-area fiscal-review-block"><table aria-label="فروش‌های همین بار"><thead><tr><th>فاکتور</th><th>نوبت</th><th>خریدار</th><th>وضعیت هنگام صدور</th><th>وزن پس از برگشت</th><th>مبلغ پس از برگشت ({{currencyLabel}})</th><th>صافی</th></tr></thead>
+     <tbody>@for(s of cargo['sales'];track s.id){<tr><td><button class="link-btn" type="button" (click)="detail({id:s.invoice_id},'invoices',''+cargo['id'])">{{asId(s.invoice_id)}}</button></td><td>{{s.consignment_batch_id?asId(s.consignment_batch_id):'—'}}</td><td>{{s.buyer}}</td><td>{{format(s.payment_type,'label')}}</td><td>{{format(s.net_g,'weight')}}</td><td>{{format(s.net_amount,'money')}}</td><td>{{s.settlement_id?asId(s.settlement_id):'باز'}}</td></tr>}
+      @empty{<tr><td colspan="7">هنوز فروشی برای این بار ثبت نشده است.</td></tr>}
      </tbody></table></div>
     @if(cargo['sales'].length===100){<p class="muted">آخرین ۱۰۰ قلم فروش مجاز نمایش داده شده‌اند.</p>}
    }
@@ -281,9 +313,12 @@
   }
   </div>
   <footer class="drawer-foot">
+   @if(panel==='consignmentBatch'){
+    <div class="live-total" aria-label="جمع فروش‌های جدول"><span>جمع <b>{{format(batchTotals.total,'money')}} {{currencyLabel}}</b></span><span>نقدی <b>{{format(batchTotals.cash,'money')}}</b></span><span>بانکی <b>{{format(batchTotals.bank,'money')}}</b></span><span>نسیه <b>{{format(batchTotals.due,'money')}}</b></span></div>
+   }
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    <div class="foot-actions">
-   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{panel==='partyReport'?(busy?'در حال دریافت…':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{panel==='partyReport'?(busy?'در حال دریافت…':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'||panel==='storageItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}

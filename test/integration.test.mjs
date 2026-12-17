@@ -204,6 +204,34 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(dueCash.due,'0');
  assert.equal((await op('close',{counted:210000})).expected,'210000');
  assert.equal((await other('consignment-lot/'+cn)).data.sales.length,0);
+ await op('open',{opening:10000});
+ const batchLot=(await op('lot',{product,owner:ownerCon,kind:'consignment',grams:10000})).id;
+ const groupBody={lot:batchLot,rows:[
+  {mode:'cash',grams:3000,price:100000},
+  {mode:'named',buyer,grams:4000,price:100000},
+  {mode:'named',buyer:holder,grams:1000,price:100000,received:10000,bankReceived:20000}
+ ]};
+ // Row 1 would post successfully on its own. A late row 2 validation error rolls back each write.
+ const broken={...groupBody,rows:[groupBody.rows[0],{...groupBody.rows[1],buyer:987654321},groupBody.rows[2]]};
+ const groupsBefore=await countDocuments(), badGroup=await c('op/consignmentBatch',broken,id());
+ assert.equal(badGroup.status,400);assert.match(badGroup.data.message,/ردیف ۲/);
+ assert.equal((await c('consignment-lot/'+batchLot)).data.remaining_g,'10000');
+ assert.deepEqual(await countDocuments(),groupsBefore);
+ assert.equal((await pg.query('SELECT 1 FROM consignment_sale_batch WHERE lot_id=$1',[batchLot])).rowCount,0);
+ const tooHeavy={...groupBody,rows:[...groupBody.rows,{mode:'cash',grams:3000,price:100000}]};
+ assert.equal((await c('op/consignmentBatch',tooHeavy,id())).status,400);
+ const oneKey=id(),shots=await Promise.all([op('consignmentBatch',groupBody,oneKey),op('consignmentBatch',groupBody,oneKey)]);
+ assert.deepEqual(shots[0],shots[1]);const batch=shots[0];
+ assert.equal(batch.remaining_g,'2000');assert.equal(batch.invoice_ids.length,3);
+ assert.equal((await c('op/consignmentBatch',tooHeavy,oneKey)).status,409);
+ const batchSales=(await c('consignment-lot/'+batchLot)).data.sales;
+ assert.deepEqual(batchSales.map(x=>[x.consignment_batch_id,x.payment_type]),[[batch.id,'part_paid'],[batch.id,'on_credit'],[batch.id,'full_cash']]);
+ const grouping=await pg.query('SELECT buyer_id,received,bank_received,total,consignment_batch_row FROM invoice WHERE consignment_batch_id=$1 ORDER BY consignment_batch_row',[batch.id]);
+ assert.deepEqual(grouping.rows.map(x=>[x.consignment_batch_row,x.received,x.bank_received,x.total]),[[1,'300000','0','300000'],[2,'0','0','400000'],[3,'10000','20000','100000']]);
+ assert.equal(grouping.rows[1].buyer_id,buyer);assert.equal(grouping.rows[2].buyer_id,holder);
+ assert.equal((await op('close',{counted:320000})).expected,'320000');
+ const batchPreview=(await c('settlement-preview?owner='+ownerCon+'&lot='+batchLot+'&rateBp=750')).data;
+ assert.deepEqual([batchPreview.rows.length,batchPreview.gross,batchPreview.net],[3,800000,740000]);
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);

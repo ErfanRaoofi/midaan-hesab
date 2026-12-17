@@ -80,7 +80,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
 };
 
 export const consignmentLotQuery=lotProjection+" WHERE l.kind='consignment' AND l.id=$1";
-export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
+export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,i.consignment_batch_id,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
  (il.grams-il.returned_g)::text net_g,(il.amount-il.returned_amount)::text net_amount,sl.settlement_id,
  CASE WHEN b.is_cash_customer OR i.received=i.total THEN 'full_cash'
  WHEN i.received+i.bank_received=0 THEN 'on_credit'
