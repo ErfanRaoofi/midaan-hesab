@@ -1,12 +1,13 @@
-import {PGlite} from './vendor/index.js?v=9941030c81af';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=9941030c81af';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=9941030c81af';
-import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=9941030c81af';
-import {partyStatementQuery} from './engine/party-statement.js?v=9941030c81af';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=9941030c81af';
-import {choice,id,string,fail} from './engine/core.js?v=9941030c81af';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=9941030c81af';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=9941030c81af';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=de5d8267c0d4';
+import {PGlite} from './vendor/index.js?v=de5d8267c0d4';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=de5d8267c0d4';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=de5d8267c0d4';
+import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=de5d8267c0d4';
+import {partyStatementQuery} from './engine/party-statement.js?v=de5d8267c0d4';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=de5d8267c0d4';
+import {choice,id,string,fail} from './engine/core.js?v=de5d8267c0d4';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=de5d8267c0d4';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=de5d8267c0d4';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -91,6 +92,9 @@ export async function makeTraining(migrations,{empty=false}={}){
     const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
+   }
+   if(path==='bank-reconciliation'){
+    return db.transaction(async trx=>json(await prepareBankReconciliation(wrap(trx),active.role,JSON.parse(opts.body??'null'))));
    }
    if(path.startsWith('consignment-case/')){
     const caseId=id(path.slice('consignment-case/'.length));

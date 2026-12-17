@@ -1,0 +1,113 @@
+import { fail, get } from './core.js?v=de5d8267c0d4';
+export const bankReconciliationRoles = ['admin', 'accountant'];
+export const bankReconciliationScope = 'aggregate_bank';
+export const aggregateStatementBasis = 'aggregate_all_accounts';
+const maxRangeDays = 366;
+const allowed = ['scope', 'statementBasis', 'from', 'through', 'statementOpening', 'statementDeposits', 'statementWithdrawals', 'statementClosing'];
+const isoPattern = /^[1-9]\d{3}-\d{2}-\d{2}$/;
+function dateOnly(value, label) {
+    if (typeof value !== 'string' || !isoPattern.test(value))
+        fail(label + ' نامعتبر است.');
+    const dt = new Date(value + 'T00:00:00Z');
+    if (!Number.isFinite(dt.valueOf()) || dt.toISOString().slice(0, 10) !== value)
+        fail(label + ' نامعتبر است.');
+    return value;
+}
+function exactRials(value, label, signed = false) {
+    const text = typeof value === 'number' && Number.isSafeInteger(value) ? String(value) : value;
+    if (typeof text !== 'string' || !(signed ? /^-?\d{1,30}$/ : /^\d{1,30}$/).test(text))
+        fail(label + ' باید مبلغ صحیح به ریال باشد.');
+    return BigInt(text);
+}
+export function bankReconciliationInput(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !allowed.includes(k)))
+        fail('اطلاعات مقایسهٔ بانک نامعتبر است.');
+    const b = body;
+    if (b.scope !== bankReconciliationScope || b.statementBasis !== aggregateStatementBasis)
+        fail('دفتر فعلاً بانک را تجمیعی ثبت می‌کند. فقط جمع صورت‌حساب‌های همان مجموعه قابل مقایسه است.');
+    const from = dateOnly(b.from, 'تاریخ شروع'), through = dateOnly(b.through, 'تاریخ پایان');
+    if (from > through)
+        fail('تاریخ پایان نباید پیش از شروع باشد.');
+    if ((Date.parse(through) - Date.parse(from)) / 86_400_000 >= maxRangeDays)
+        fail('بازهٔ مقایسه باید حداکثر ۳۶۶ روز باشد.');
+    return { from, through,
+        statement: {
+            opening: exactRials(b.statementOpening, 'ماندهٔ ابتدای صورت‌حساب', true),
+            deposits: exactRials(b.statementDeposits, 'جمع واریزهای صورت‌حساب'),
+            withdrawals: exactRials(b.statementWithdrawals, 'جمع برداشت‌های صورت‌حساب'),
+            closing: exactRials(b.statementClosing, 'ماندهٔ پایان صورت‌حساب', true)
+        }
+    };
+}
+// Posting date is Tehran civil date derived from journal.created_at. No bank
+// account identifier is present on legacy lines; do not infer one from cheque
+// bank names, bank transaction notes, or payment origin. The whole calculation
+// reads in one SQL snapshot: opening before from, movement through midnight
+// after through, and separate totals for posted bank debits and credits.
+export const bankReconciliationQuery = `WITH bounds AS (
+ SELECT ($1::date::timestamp AT TIME ZONE 'Asia/Tehran') AS starts_at,
+  (($2::date+1)::timestamp AT TIME ZONE 'Asia/Tehran') AS ends_before
+), book AS (
+ SELECT j.id,j.created_at,l.debit::numeric,l.credit::numeric
+ FROM journal_line l JOIN journal j ON j.id=l.journal_id CROSS JOIN bounds b
+ WHERE l.account='bank' AND j.created_at<b.ends_before
+), opening AS (
+ SELECT COALESCE(sum(debit-credit),0) AS balance FROM book CROSS JOIN bounds b WHERE book.created_at<b.starts_at
+), daily AS (
+ SELECT (book.created_at AT TIME ZONE 'Asia/Tehran')::date AS day,
+  sum(debit) AS deposits,sum(credit) AS withdrawals,count(DISTINCT id) AS count
+ FROM book CROSS JOIN bounds b WHERE book.created_at>=b.starts_at
+ GROUP BY 1
+), rollup AS (
+ SELECT COALESCE(sum(deposits),0) AS deposits,COALESCE(sum(withdrawals),0) AS withdrawals,
+  COALESCE(sum(count),0) AS count FROM daily
+)
+SELECT opening.balance::text AS opening,rollup.deposits::text,rollup.withdrawals::text,
+ (opening.balance+rollup.deposits-rollup.withdrawals)::text AS closing,rollup.count::text,
+ (now() AT TIME ZONE 'Asia/Tehran')::date::text AS report_day,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('day',daily.day::text,'deposits',daily.deposits::text,
+  'withdrawals',daily.withdrawals::text,'count',daily.count::text) ORDER BY daily.day) FROM daily),'[]'::jsonb) AS daily
+FROM opening CROSS JOIN rollup`;
+const strings = (v) => ({
+    opening: v.opening.toString(), deposits: v.deposits.toString(), withdrawals: v.withdrawals.toString(), closing: v.closing.toString()
+});
+// All differences are ledger/book minus entered statement, except the arithmetic
+// check: entered statement close minus the close implied by its own subtotals.
+export function compareBankTotals(book, statement) {
+    const calculatedClosing = statement.opening + statement.deposits - statement.withdrawals;
+    const differences = {
+        opening: book.opening - statement.opening,
+        deposits: book.deposits - statement.deposits,
+        withdrawals: book.withdrawals - statement.withdrawals,
+        closing: book.closing - statement.closing
+    };
+    const arithmetic = statement.closing - calculatedClosing;
+    const status = arithmetic !== 0n ? 'statement_inconsistent' :
+        Object.values(differences).some(v => v !== 0n) ? 'differences_found' : 'aggregate_totals_match';
+    return {
+        status,
+        statement: { ...strings(statement), computedClosing: calculatedClosing.toString(), arithmeticConsistent: arithmetic === 0n },
+        differences: { ...strings(differences), statementArithmetic: arithmetic.toString() }
+    };
+}
+export async function prepareBankReconciliation(c, role, body) {
+    if (!bankReconciliationRoles.some(r => r === role))
+        fail('دسترسی ندارید.');
+    const { from, through, statement } = bankReconciliationInput(body);
+    const raw = await get(c, bankReconciliationQuery, [from, through]);
+    if (through > raw.report_day)
+        fail('تاریخ پایان نباید بعد از امروز تهران باشد.');
+    const book = {
+        opening: BigInt(raw.opening), deposits: BigInt(raw.deposits),
+        withdrawals: BigInt(raw.withdrawals), closing: BigInt(raw.closing)
+    };
+    return {
+        scope: bankReconciliationScope,
+        statementBasis: aggregateStatementBasis,
+        label: 'دفتر تجمیعی بانک (بدون تفکیک حساب بانکی)',
+        limitations: ['aggregate_no_account_attribution', 'totals_only_not_transaction_matching'],
+        from, through, reportDay: raw.report_day, postedDayBasis: 'journal_posted_at_asia_tehran', unit: 'rial',
+        book: { ...strings(book), count: raw.count, daily: raw.daily },
+        ...compareBankTotals(book, statement)
+    };
+}

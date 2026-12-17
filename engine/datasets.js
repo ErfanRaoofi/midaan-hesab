@@ -1,9 +1,10 @@
-import { storageServiceDataset } from './storage-service.js?v=9941030c81af';
-import { commissionRulesDataset } from './commission-rules.js?v=9941030c81af';
-import { intakeManifestDataset } from './intake-manifest.js?v=9941030c81af';
-import { inventoryCountsSql } from './inventory-count.js?v=9941030c81af';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=9941030c81af';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=9941030c81af';
+import { partnershipTermsDataset } from './partnership-terms.js?v=de5d8267c0d4';
+import { storageServiceDataset } from './storage-service.js?v=de5d8267c0d4';
+import { commissionRulesDataset } from './commission-rules.js?v=de5d8267c0d4';
+import { intakeManifestDataset } from './intake-manifest.js?v=de5d8267c0d4';
+import { inventoryCountsSql } from './inventory-count.js?v=de5d8267c0d4';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=de5d8267c0d4';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=de5d8267c0d4';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,
@@ -12,6 +13,7 @@ const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_
    JOIN lot l ON l.id=c.lot_id WHERE c.manifest_id=h.id
   ) v WHERE v.items>0`;
 export const datasets = {
+    partnershipTerms: partnershipTermsDataset,
     storageServices: storageServiceDataset,
     commissionRules: commissionRulesDataset,
     intakeManifests: intakeManifestDataset,
