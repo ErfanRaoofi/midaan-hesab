@@ -1,0 +1,19 @@
+# Midaan Hesab project rules
+
+These rules apply to this repository. Developer coordination is in this file; task-specific maintenance procedure is in [midaan-maintenance](.agents/skills/midaan-maintenance/SKILL.md).
+
+## Keep the record current
+
+- For each meaningful change, update [the project change history](docs/CHANGELOG.fa.md) in the same commit: what changed, what was tested, and any relevant gap. Keep [README](README.md) current when setup or the public workflow changes. Update the [training guide](docs/TRAINING-AND-ACCEPTANCE.fa.md) for user-facing workflows and [the test report](docs/TESTED.fa.md) when coverage changes.
+- Update the maintenance skill when a repeatable procedure changes. Update this file when a durable project rule changes; do not copy routine commit history into agent instructions. Do not record private credentials, real accounting data, or session details.
+
+## Preserve accounting and interface behavior
+
+- Keep money as exact integer rials and weight as integer grams at the API and database boundaries. Rial/toman conversion is a display and input concern. Never change historical postings or rounding implicitly in a UI change.
+- Keep role enforcement and idempotent writes on the server. Hiding an action or a menu is not an authorization check. Menu entries must lead to an implemented page or action and respect both page and action permissions. Refer to the SiB training as evidence for structure, not proof of feature parity.
+- Keep Persian RTL, the left-hand entry drawer, Persian numeric input, and the existing keyboard flow. Ordinary Enter must not finalize a transaction. Keep selection lists over the form rather than reflowing it. Use local Tailwind builds and bundled font assets; preserve reduced-motion and print behavior; do not add a runtime CDN dependency.
+
+## Verify and release
+
+- Use the test matrix in the maintenance skill. Tests use synthetic records. Clearly distinguish local verification, a published GitHub Pages training demo, and a production installation. Never imply that hardware, Portainer, or a real accounting workflow was validated by the browser demo.
+- Version source and docs on `main`; publish only the generated training output to `gh-pages` when a demo release is in scope. Do not publish production data or secrets, or overwrite unrelated repository changes.

@@ -1,0 +1,21 @@
+---
+name: midaan-maintenance
+description: Maintain Midaan Hesab features, navigation, accounting workflows and its browser training demo. Use when changing or verifying this repository or preparing a demo release.
+---
+
+# Midaan maintenance
+
+Read the root `AGENTS.md`. Start with [README](../../../README.md) for build setup and [the training guide](../../../docs/TRAINING-AND-ACCEPTANCE.fa.md) for the corresponding real user workflow. Use [the change history](../../../docs/CHANGELOG.fa.md) to identify previous decisions and known limits.
+
+## Choose the right change surface
+
+- **Navigation:** define groups and aliases in `web/src/navigation.ts`; the reusable accordion is `web/src/workspace-menu.ts`. Page metadata and operations live in `web/src/config.ts`. Check a privileged role and a restricted role. New actions must also be authorized in the server code.
+- **Forms and display:** use `FaNumberInput` and `locale.ts` for amounts, and `OptionOverlay` for choices. Build Tailwind through PostCSS without Preflight; keep local assets, reduced motion, and the print path. Exercise typing, paste, selection and Esc without delaying keyboard work.
+- **Financial operations:** look at `api/ops.ts`, `api/datasets.ts` and `sql/` before editing. The demo and production share the operations and dataset definitions. Verify exact inputs, valid/invalid paths, affected balances, and retry behavior rather than adding separate demo math.
+
+## Pick tests that match the change
+
+- Start from the root with `npm run build` and `npm test` (the default unit run does not replace the real database test).
+- For PostgreSQL or end-to-end entry/printing/permissions, install the `test-db` dependencies and run `node test-db/run.mjs`, which uses a temporary database.
+- For the public demo, install `preview` and `test-db` dependencies as described in README. Run `node preview/src/manifest.mjs`, then `node preview/src/test-training.mjs` and `node preview/src/test-browser.mjs . preview/dist`. The latter checks a subpath and blocks external requests; it does not certify Portainer, hardware, or production accounting.
+- After an authorized GitHub Pages publish, check that the live HTML points to the exact new asset hashes and serve a versioned link. Update docs in the same source change; record what was not tested when relevant.
