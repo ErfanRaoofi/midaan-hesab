@@ -1,0 +1,88 @@
+import {Component,EventEmitter,Input,Output} from '@angular/core';
+import {FormsModule} from '@angular/forms';
+
+export type WorkspaceIdentity={
+ id:number;username:string;platformAdmin:boolean;
+ organization:null|{id:string;name:string;role:string};
+ period:null|{id:string|null;mode:'work'|'archive';name:string};
+ contextToken:string|null;
+};
+export type OrganizationChoice={id:string;name:string;role:string};
+export type YearCatalog={
+ years:{id:string;name:string;starts_on:string;ends_on:string;state:string}[];
+ status:{usable:boolean;id:string|null;enforced:boolean};
+ canSetup:boolean;
+};
+export type WorkspaceMember={username:string;role:string};
+type Credentials={mode:'login'|'register';username:string;password:string};
+type Year=YearCatalog['years'][number];
+type YearMode='work'|'archive'|'unavailable';
+
+@Component({
+ selector:'m-workspace-entry',imports:[FormsModule],templateUrl:'./workspace-entry.html',styleUrl:'./workspace-entry.css'
+})
+export class WorkspaceEntry{
+ @Input() user:WorkspaceIdentity|null=null;
+ @Input() organizations:OrganizationChoice[]=[];
+ @Input() catalog:YearCatalog|null=null;
+ @Input() members:WorkspaceMember[]=[];
+ @Input() busy=false;
+ @Input() error='';
+ @Output() authenticate=new EventEmitter<Credentials>();
+ @Output() pickOrganization=new EventEmitter<string>();
+ @Output() pickYear=new EventEmitter<string|null>();
+ @Output() createOrganization=new EventEmitter<string>();
+ @Output() assignMember=new EventEmitter<WorkspaceMember>();
+ @Output() back=new EventEmitter<void>();
+ @Output() signOut=new EventEmitter<void>();
+ mode:Credentials['mode']='login';
+ username='';
+ password='';
+ organizationName='';
+ memberName='';
+ memberRole='seller';
+
+ readonly roles=[
+  {id:'admin',label:'مدیر'},
+  {id:'accountant',label:'حسابدار'},
+  {id:'seller',label:'فروشنده'},
+  {id:'warehouse',label:'انباردار'}
+ ];
+ private readonly dateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+
+ get step(){return !this.user?1:!this.user.organization?2:3;}
+ get canAssign(){return this.user?.organization?.role==='admin';}
+ roleLabel(role:string){return this.roles.find(x=>x.id===role)?.label??role;}
+ yearMode(year:Year):YearMode{
+  if(this.catalog?.status.usable&&String(this.catalog.status.id)===String(year.id))return 'work';
+  const role=this.user?.organization?.role;
+  if((role==='admin'||role==='accountant')&&['fiscal_closed','closed'].includes(year.state))return 'archive';
+  return 'unavailable';
+ }
+ stateLabel(year:Year){
+  if(this.yearMode(year)==='work')return 'فعال برای ثبت';
+  if(['fiscal_closed','closed'].includes(year.state))return 'بسته‌شده';
+  if(['fiscal_active','active'].includes(year.state))return 'خارج از بازهٔ ثبت';
+  return 'در انتظار فعال‌سازی';
+ }
+ date(value:string){
+  const date=new Date(value+'T12:00:00Z');
+  return Number.isNaN(date.valueOf())?value:this.dateFormat.format(date);
+ }
+ toggleMode(){if(!this.busy){this.mode=this.mode==='login'?'register':'login';this.password='';}}
+ sendCredentials(){
+  const username=this.username.trim();
+  if(this.busy||!username||!this.password)return;
+  this.authenticate.emit({mode:this.mode,username,password:this.password});
+ }
+ sendOrganization(){
+  const name=this.organizationName.trim();
+  if(this.busy||!this.user?.platformAdmin||!name)return;
+  this.createOrganization.emit(name);
+ }
+ sendMember(){
+  const username=this.memberName.trim();
+  if(this.busy||!this.canAssign||!username)return;
+  this.assignMember.emit({username,role:this.memberRole});
+ }
+}

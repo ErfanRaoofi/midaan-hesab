@@ -7,6 +7,8 @@ import {names,ops,pages} from './config';
 import {canRun,canViewPage,defaultGroup,groupsForRole} from './navigation';
 import type {MenuItem} from './navigation';
 import {WorkspaceMenu} from './workspace-menu';
+import {WorkspaceEntry} from './workspace-entry';
+import type {OrganizationChoice,WorkspaceIdentity,WorkspaceMember,YearCatalog} from './workspace-entry';
 import {WorkspaceDashboard} from './workspace-dashboard';
 import {FiscalReview} from './fiscal-review';
 import {ModalShell} from './modal-shell';
@@ -28,7 +30,8 @@ function integer(s:string,label:string){if(!/^\d+$/.test(numberText(s)))throw Er
 function grams(s:string,label='وزن'){const v=numberText(s);if(!/^\d+(?:\.\d{1,3})?$/.test(v))throw Error(label+' را تا سه رقم اعشار وارد کنید.');const [a,b='']=v.split('.');return integer(a+b.padEnd(3,'0'),label);}
 function uuid(){const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;const x=Array.from(b,v=>v.toString(16).padStart(2,'0')).join('');return x.slice(0,8)+'-'+x.slice(8,12)+'-'+x.slice(12,16)+'-'+x.slice(16,20)+'-'+x.slice(20);}
 class ApiError extends Error{constructor(message:string,readonly status:number){super(message);}}
-async function api(url:string,body?:any,key?:string){let r:Response;try{r=await fetch('/api/'+url,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});}catch{throw new ApiError('ارتباط با سرور حجره برقرار نیست. وضعیت شبکهٔ داخلی را بررسی کنید.',0);}
+let requestContext:string|null=null,requestOrganization:string|null=null;
+async function api(url:string,body?:any,key?:string){let r:Response;try{r=await fetch('/api/'+url,{method:body===undefined?'GET':'POST',cache:'no-store',headers:{...(requestContext?{'X-Midaan-Context':requestContext}:{}),...(requestOrganization?{'X-Midaan-Organization':requestOrganization}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(10000)});}catch{throw new ApiError('ارتباط با سرور حجره برقرار نیست. وضعیت شبکهٔ داخلی را بررسی کنید.',0);}
  const data=await r.json().catch(()=>({}));if(!r.ok)throw new ApiError(Array.isArray(data.message)?data.message.join('، '):data.message||'عملیات انجام نشد.',r.status);return data;}
 
 let comboId=0;
@@ -62,7 +65,7 @@ class Combo implements OnChanges{
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
-@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceDashboard,FiscalReview,ModalShell,DiscardDialog,PersianDatePicker],templateUrl:'./main.html'})
+@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceEntry,WorkspaceDashboard,FiscalReview,ModalShell,DiscardDialog,PersianDatePicker],templateUrl:'./main.html'})
 class App {
  demo=document.documentElement.hasAttribute('data-midaan-demo');
  train=document.documentElement.hasAttribute('data-midaan-training');
@@ -93,7 +96,11 @@ class App {
  money(raw:string,label='مبلغ'){return amountInRials(raw,this.unit,label);}
 
  ops=ops;names=names;accounts=['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'].map(value=>({value,label:names[value]}));
- me:Row|null=null;booting=true;username='';password='';loginBusy=false;loginError='';connected:boolean|null=null;navOpen=!this.onMobile;help=false;
+ identity:WorkspaceIdentity|null=null;organizations:OrganizationChoice[]=[];yearCatalog:YearCatalog|null=null;members:WorkspaceMember[]=[];
+ me:Row|null=null;booting=true;onboardingBusy=false;onboardingError='';connected:boolean|null=null;navOpen=!this.onMobile;help=false;
+ archiveRecord:Row|null=null;
+ get archiveMode(){return this.identity?.period?.mode==='archive';}
+ get setupOnly(){const u=this.identity;return !!u?.organization&&u.period?.id===null&&!['local','demo-market'].includes(u.organization.id);}
  expandedMenu='';activeMenu='';
  page=pages[0];rows:Row[]=[];query='';cursor=0;loading=false;pageError='';notice='';panel='';model:Record<string,string>={};
  refs:Record<string,Row[]>={};invoice:Row|null=null;journal:Row[]=[];settlement:Row|null=null;fiscal:Row|null=null;fiscalStatus:Row|null=null;partyStatement:Row|null=null;
@@ -104,8 +111,8 @@ class App {
  leavePrompt:{resolve:(discard:boolean)=>void;trigger:HTMLElement|null}|null=null;
  constructor(private readonly cd:ChangeDetectorRef){this.readPrefs();void this.boot();}
  get role(){return this.me?.['role']??'';}
- get visible(){return pages.filter(p=>canViewPage(p,this.role));}
- get menu(){return groupsForRole(this.role);}
+ get visible(){return pages.filter(p=>canViewPage(p,this.role)&&(!this.setupOnly||['fiscalYears','settings'].includes(p.id)));}
+ get menu(){const allowed=new Set(this.visible.map(p=>p.id));return groupsForRole(this.role).map(g=>({...g,items:g.items.filter(i=>allowed.has(i.page.id))})).filter(g=>g.items.length);}
  get onMobile(){return window.matchMedia('(max-width:900px)').matches;}
  hideNav(){this.navOpen=false;document.getElementById('nav-toggle')?.focus();}
  async selectMenu(item:MenuItem,group:string){
@@ -131,7 +138,7 @@ class App {
  get demoReadOnly(){return this.demo&&!this.train&&this.panel!=='sale';}
  fillSample(){this.weighRow=-1;if(!this.demo||this.panel!=='sale'||this.busy||this.uncertain)return;const buyer=this.parties.find(p=>p.label.includes('خریدار نمونه'))??this.parties[0],lot=this.lots[0];if(!buyer||!lot)return;this.model={...this.model,buyer:buyer.value,received:'0',bankReceived:'0'};this.lines=[{lot:lot.value,weight:'2.5',price:this.format(850000,'money'),discount:'۰'}];this.dirty=true;this.error='';}
  get owing(){try{const d=this.draftTotal-BigInt(this.money(this.model['received']||'0','دریافت'))-BigInt(this.money(this.model['bankReceived']||'0','بانکی'));return d>0n?d:0n;}catch{return this.draftTotal;}}
- get draftKey(){return 'midaan-sale-'+this.me?.['id'];}
+ get draftKey(){return 'midaan-sale-'+this.identity?.id+'-'+this.identity?.organization?.id+'-'+(this.identity?.period?.id??'setup');}
  @HostListener('window:pagehide') rememberDraft(){
   if(!this.me||this.panel!=='sale'||(!this.dirty&&!this.uncertain&&!this.busy))return;
   try{sessionStorage.setItem(this.draftKey,JSON.stringify({model:this.model,lines:this.lines,key:this.requestKey,unit:this.unit,payload:this.payloadSnapshot,uncertain:this.uncertain||this.busy}));}catch{}
@@ -147,10 +154,48 @@ class App {
  }
  get appDate(){return dateFa.format(new Date());}
  can(op:string){return canRun(op,this.role);}
- async boot(){try{this.me=await api('me');await this.go(this.firstPage());await this.restoreDraft();}catch{}finally{this.booting=false;this.cd.detectChanges();void this.health();void this.loadFiscal();}}
+ private async onboarding(action:()=>Promise<void>){
+  if(this.onboardingBusy)return;this.onboardingBusy=true;this.onboardingError='';
+  try{await action();}catch(e){this.onboardingError=this.msg(e);}finally{this.onboardingBusy=false;this.cd.detectChanges();}
+ }
+ private async setIdentity(value:WorkspaceIdentity|null){
+  this.identity=value;requestContext=value?.contextToken??null;requestOrganization=value?.organization?.id??null;
+  this.me=null;this.refs={};this.rows=[];this.filters={};this.query='';this.panel='';this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.fiscal=null;this.fiscalStatus=null;this.partyStatement=null;this.archiveRecord=null;this.help=false;
+  this.organizations=[];this.yearCatalog=null;this.members=[];
+  if(!value)return;
+  if(!value.organization){this.organizations=await api('organizations');return;}
+  if(!value.period){
+   this.yearCatalog=await api('context/years');
+   if(value.organization.role==='admin')this.members=await api('organizations/members');
+   return;
+  }
+  if(value.period.mode==='archive'){this.archiveRecord=await api('fiscal-year/'+value.period.id);return;}
+  const offered:YearCatalog=await api('context/years');
+  if(value.period.id?(!offered.status.usable||String(offered.status.id)!==String(value.period.id)):!offered.canSetup){
+   await this.setIdentity(await api('context/organization',{id:value.organization.id}));return;
+  }
+  this.me={id:value.id,username:value.username,role:value.organization.role};
+  const page=this.setupOnly?this.visible.find(p=>p.id==='fiscalYears')??this.firstPage():this.firstPage();
+  if(page)await this.go(page);
+  if(!this.setupOnly)await this.restoreDraft();
+  void this.loadFiscal();
+ }
+ async boot(){
+  try{await this.setIdentity(await api('me'));}
+  catch(e){if(!(e instanceof ApiError&&e.status===401))this.onboardingError=this.msg(e);}
+  finally{this.booting=false;this.cd.detectChanges();void this.health();}
+ }
  async health(){try{await api('health');this.connected=true;}catch{this.connected=false;}finally{this.cd.detectChanges();}}
- async login(){if(this.loginBusy)return;this.loginBusy=true;this.loginError='';try{this.me=await api('login',{username:this.username,password:this.password});this.password='';this.connected=true;await this.go(this.firstPage());await this.restoreDraft();void this.loadFiscal();}catch(e){this.loginError=this.msg(e);}finally{this.loginBusy=false;this.cd.detectChanges();}}
- async logout(){if(this.panel&&!await this.close(false))return;try{await api('logout',{});this.me=null;this.refs={};this.rows=[];this.filters={};this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.fiscal=null;this.fiscalStatus=null;this.partyStatement=null;this.password='';}catch(e){this.notice=this.msg(e);}finally{this.cd.detectChanges();}}
+ auth(b:{mode:'login'|'register';username:string;password:string}){
+  return this.onboarding(async()=>{await this.setIdentity(await api(b.mode,{username:b.username,password:b.password}));this.connected=true;});
+ }
+ chooseOrg(id:string|null){return this.onboarding(async()=>this.setIdentity(await api('context/organization',{id})));}
+ chooseYear(id:string|null){return this.onboarding(async()=>this.setIdentity(await api('context/year',{id})));}
+ createOrg(name:string){return this.onboarding(async()=>{await api('organizations',{name});this.organizations=await api('organizations');});}
+ assignMember(member:WorkspaceMember){return this.onboarding(async()=>{await api('organizations/members',member);this.members=await api('organizations/members');});}
+ backToOrganizations(){return this.chooseOrg(null);}
+ async changeWorkspace(){if(this.panel&&!await this.close(false))return;const org=this.identity?.organization?.id;if(org)await this.chooseOrg(org);}
+ async logout(){if(this.panel&&!await this.close(false))return;await this.onboarding(async()=>{await api('logout',{});await this.setIdentity(null);});}
  msg(e:unknown){return e instanceof Error?e.message:'خطای ناشناخته.';}
  async go(p:Page,group=defaultGroup(p.id)){
   if(!canViewPage(p,this.role)||(this.panel&&!await this.close(false)))return false;
@@ -159,9 +204,9 @@ class App {
   if(this.onMobile)this.navOpen=false;
   await this.load();return true;
  }
- async loadFiscal(){if(!this.me)return;try{const fiscal=await api('data/fiscalStatus');if(this.me)this.fiscalStatus=fiscal[0]??null;}catch{}finally{this.cd.markForCheck();}}
- async load(){const name=this.page.id;this.loading=true;this.pageError='';if(name==='settings'){this.loading=false;return;}try{const rows=await api('data/'+name);if(this.page.id!==name)return;this.rows=rows;this.connected=true;}catch(e){if(this.page.id!==name)return;this.rows=[];this.pageError=this.msg(e);if(e instanceof ApiError&&!e.status)this.connected=false;}finally{if(this.page.id===name)this.loading=false;this.cd.detectChanges();}}
- async lookup(keys:string[]){const toLoad=[...new Set(keys)].filter(k=>k!=='invoiceLines'); await Promise.all(toLoad.map(async k=>{this.refs[k]=await api('data/'+k); }));}
+ async loadFiscal(){if(!this.me)return;const context=requestContext;try{const fiscal=await api('data/fiscalStatus');if(this.me&&context===requestContext)this.fiscalStatus=fiscal[0]??null;}catch{}finally{this.cd.markForCheck();}}
+ async load(){const name=this.page.id,context=requestContext;this.loading=true;this.pageError='';if(name==='settings'){this.loading=false;return;}try{const rows=await api('data/'+name);if(this.page.id!==name||context!==requestContext)return;this.rows=rows;this.connected=true;}catch(e){if(this.page.id!==name||context!==requestContext)return;this.rows=[];this.pageError=this.msg(e);if(e instanceof ApiError&&!e.status)this.connected=false;}finally{if(this.page.id===name&&context===requestContext)this.loading=false;this.cd.detectChanges();}}
+ async lookup(keys:string[]){const context=requestContext;const toLoad=[...new Set(keys)].filter(k=>k!=='invoiceLines'); await Promise.all(toLoad.map(async k=>{const value=await api('data/'+k);if(context===requestContext)this.refs[k]=value; }));}
  options(f:Field){if(f.options){if(this.role==='seller'&&this.panel==='payment'){if(f.key==='kind')return f.options.filter(o=>o.value==='receive');if(f.key==='method')return f.options.filter(o=>o.value==='cash');}return f.options;}
  const key=f.source??'';let rows=key==='invoiceLines'?this.invoice?.['lines']??[]:this.refs[key]??[];
  if(key==='fiscalYears')rows=rows.filter((r:Row)=>this.panel==='fiscalActivate'?r['state']==='fiscal_planned':this.panel==='fiscalClose'?r['state']==='fiscal_active':this.panel==='fiscalReopen'?r['state']==='fiscal_closed':true);
@@ -225,7 +270,12 @@ class App {
   try{body=this.uncertain?JSON.parse(this.payloadSnapshot):this.body();}catch(e){this.error=this.msg(e);return;}
   const op=this.panel;this.busy=true;const snapshot=JSON.stringify(body);if(!this.uncertain&&this.payloadSnapshot&&this.payloadSnapshot!==snapshot)this.requestKey=uuid();this.payloadSnapshot=snapshot;
   try{const r=await api('op/'+op,body,this.requestKey);this.connected=true;this.uncertain=false;this.dirty=false;if(op==='sale')this.forgetDraft();const savedOrigin=this.origin;this.panel='';this.notice='ثبت شد'+(r.id?' · شماره '+fa.format(Number(r.id)):'')+'.';await this.load();
-    if(op.startsWith('fiscal'))await this.loadFiscal();
+    if(op.startsWith('fiscal')){
+     await this.loadFiscal();
+     if(op!=='fiscalCreate'&&this.identity?.organization){
+      await this.chooseOrg(this.identity.organization.id);return;
+     }
+    }
     if(op==='sale'){await this.detail({id:r.id},'invoices');this.origin=savedOrigin;if(print&&this.invoice)setTimeout(()=>window.print(),75);}
     else if(op==='settle'){this.begin('settlementItem');this.settlement={...r,owner_name:this.parties.find(x=>x.value===String(body.owner))?.label};}
     else setTimeout(()=>this.origin?.focus(),0);

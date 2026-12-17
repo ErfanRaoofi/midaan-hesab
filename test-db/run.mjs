@@ -16,7 +16,7 @@ try{
  if(!ready)throw Error('health check failed');
  console.log('API and PostgreSQL running');
  for (const command of (process.env.MIDAAN_ONLY_DB_TEST==='1'?['test']:['test','browser'])){
-  const sub=spawn(process.execPath,command==='test'?['--test','test/core.test.mjs','test/integration.test.mjs']:['test-db/browser.mjs'],{env,stdio:'inherit'});
+  const sub=spawn(process.execPath,command==='test'?['--test','test/core.test.mjs','test/integration.test.mjs','test/organizations.integration.test.mjs']:['test-db/browser.mjs'],{env,stdio:'inherit'});
   const result=await new Promise(r=>sub.once('close',r));if(result!==0){process.exitCode=Number(result)||1;break;}
  }
 }finally{serve?.kill();await db.stop().catch(()=>{});await rm(parent,{recursive:true,force:true});}

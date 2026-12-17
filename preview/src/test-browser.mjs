@@ -24,6 +24,16 @@ const errors=[];
 try{
  const ctx=await browser.newContext({viewport:{width:393,height:820},hasTouch:true,isMobile:true});
  const page=await ctx.newPage();page.setDefaultTimeout(20000);
+ const chooseDemo=async p=>{
+  await p.locator('[data-org="demo-market"]').click();
+  await p.getByRole('button',{name:'ورود برای تنظیم سال مالی'}).click();
+ };
+ await page.addInitScript(()=>{
+  window.__demoScoped=async(url,opts={})=>{
+   const identity=await (await window.fetch('/api/me')).json();
+   return window.fetch(url,{...opts,headers:{...opts.headers,'X-Midaan-Context':identity.contextToken}});
+  };
+ });
  const nativeDialogs=[];page.on('dialog',d=>{nativeDialogs.push(d.type());void d.dismiss();});
  page.on('pageerror',e=>errors.push(e.message));
  page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});
@@ -37,6 +47,7 @@ try{
  if(process.env.MIDAAN_DASH_SHOTS)await page.screenshot({path:'/tmp/midaan-landing-mobile.png',fullPage:true});
  await page.getByRole('link',{name:/دموی تعاملی را باز کنید/}).tap();
  await page.waitForURL(/training\/index\.html$/);
+ await chooseDemo(page);
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  const motion=el=>({name:getComputedStyle(el).animationName,seconds:parseFloat(getComputedStyle(el).animationDuration)});
  const grid=page.getByRole('region',{name:'خلاصهٔ امروز'});
@@ -71,6 +82,7 @@ try{
  await page.getByRole('checkbox',{name:'نمایش مبلغ به حروف'}).check();
  await page.locator('.currency-example .amount-spelling').waitFor();
  await page.reload();
+ await chooseDemo(page);
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  await page.getByText('۷۲۲٬۵۰۰',{exact:false}).first().waitFor();
  if(process.env.MIDAAN_DASH_SHOTS)await page.screenshot({path:'/tmp/midaan-dashboard-mobile.png',fullPage:true});
@@ -224,12 +236,12 @@ try{
  await go('فروش روزانه','دفتر روزانه');
  // Ensure the stock list is taller than the space below its anchor.
  const inserted=await page.evaluate(async()=>{
-  const owners=await (await fetch('/api/data/parties')).json();
-  const products=await (await fetch('/api/data/products')).json();
+  const owners=await (await window.__demoScoped('/api/data/parties')).json();
+  const products=await (await window.__demoScoped('/api/data/products')).json();
   const owner=owners.find(row=>row.name==='صاحب‌بار نمونهٔ سرو').id;
   const product=products[0].id;
   const results=[];
-  for(let i=0;i<4;i++)results.push((await fetch('/api/op/lot',{
+  for(let i=0;i<4;i++)results.push((await window.__demoScoped('/api/op/lot',{
    method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
    body:JSON.stringify({kind:'consignment',owner,product,warehouse:0,grams:100000,lotRef:'overlay-'+i})
   })).status);
@@ -296,7 +308,7 @@ try{
  assert.equal(await due.inputValue(),'۱۴۰۴/۱۲/۳۰');
  await chequeForm.getByRole('button',{name:/ثبت قطعی/}).tap();
  assert.match(await chequeForm.getByRole('alert').innerText(),/تاریخ شمسی معتبر/);
- assert.equal(await page.evaluate(async()=>(await (await fetch('/api/data/cheques')).json()).length),0);
+ assert.equal(await page.evaluate(async()=>(await (await window.__demoScoped('/api/data/cheques')).json()).length),0);
  await launch.tap();
  await calendar.getByRole('combobox',{name:'سال شمسی'}).selectOption('1403');
  await calendar.getByRole('combobox',{name:'ماه شمسی'}).selectOption('12');
@@ -320,7 +332,7 @@ try{
  await chequeForm.getByRole('button',{name:/ثبت قطعی/}).tap();
  await chequeForm.waitFor({state:'hidden'});
  await page.getByRole('row').filter({hasText:'CAL-01'}).waitFor();
- const savedDate=await page.evaluate(async()=>(await (await fetch('/api/data/cheques')).json()).find(x=>x.ref==='CAL-01').due);
+ const savedDate=await page.evaluate(async()=>(await (await window.__demoScoped('/api/data/cheques')).json()).find(x=>x.ref==='CAL-01').due);
  assert.equal(String(savedDate).slice(0,10),'2025-03-20');
  await go('سررسید چک‌ها','گزارشات حسابداری');
  await page.getByRole('row').filter({hasText:'CAL-01'}).waitFor();
@@ -333,7 +345,7 @@ try{
  await go('سال مالی','تعاریف');
  await page.getByRole('button',{name:/تعریف سال مالی/}).tap();
  const fiscalForm=page.getByRole('dialog',{name:'تعریف سال مالی',exact:true});
- const tehran=await page.evaluate(async()=>(await (await fetch('/api/data/fiscalStatus')).json())[0].today);
+ const tehran=await page.evaluate(async()=>(await (await window.__demoScoped('/api/data/fiscalStatus')).json())[0].today);
  const example=day=>{
   const format=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Tehran'});
   const parts=Object.fromEntries(format.formatToParts(new Date(Date.parse(tehran+'T12:00:00Z')+day*86400000)).map(p=>[p.type,p.value]));
@@ -359,8 +371,8 @@ try{
  await statement.getByRole('table',{name:'مانده ابتدا و پایان'}).waitFor();
  await statement.getByRole('table',{name:'ریز گردش'}).waitFor();
  const statementData=await page.evaluate(async day=>{
-  const party=(await (await fetch('/api/data/parties')).json()).find(p=>p.name==='خریدار نمونهٔ بهار');
-  return (await fetch('/api/party-statement/'+party.id+'?from='+day+'&through='+day)).json();
+  const party=(await (await window.__demoScoped('/api/data/parties')).json()).find(p=>p.name==='خریدار نمونهٔ بهار');
+  return (await window.__demoScoped('/api/party-statement/'+party.id+'?from='+day+'&through='+day)).json();
  },tehran);
  assert.equal(statementData.from_day,tehran);assert(statementData.entries.length>0);
  assert(statementData.entries.every(row=>row.work_date===tehran));
@@ -371,6 +383,7 @@ try{
  await page.getByRole('textbox',{name:'نام کاربری'}).fill('demo-warehouse');
  await page.getByLabel('رمز عبور',{exact:true}).fill('Demo-Midaan-1405');
  await page.getByRole('button',{name:'ورود به میز کار'}).tap();
+ await chooseDemo(page);
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  await page.getByRole('heading',{name:'پرموجودی‌ترین کالاها'}).waitFor();
  assert.equal(await page.locator('.dash-trend,.dash-recent,.dash-sales').count(),0,'warehouse sees stock only');
@@ -391,6 +404,7 @@ try{
  assert(await wide.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
  if(process.env.MIDAAN_DASH_SHOTS)await wide.screenshot({path:'/tmp/midaan-landing-desktop.png',fullPage:true});
  await wide.getByRole('link',{name:'ورود به دمو'}).click();
+ await chooseDemo(wide);
  await wide.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  await wide.getByRole('heading',{name:'پرموجودی‌ترین کالاها'}).waitFor();
  assert(await wide.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
@@ -402,6 +416,68 @@ try{
  const widePanel=await wideSheet.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,screen:innerHeight,canvas:innerWidth,blur:getComputedStyle(el,'::backdrop').backdropFilter}));
  assert.equal(widePanel.height,widePanel.screen);assert(widePanel.width<widePanel.canvas);assert.equal(widePanel.blur,'blur(6px)');
  if(process.env.MIDAAN_SHEET_SHOTS)await wide.screenshot({path:'/tmp/midaan-sheet-desktop.png'});
+ await wide.getByRole('button',{name:'بستن فرم'}).click();
+ await wideSheet.waitFor({state:'hidden'});
+ await wide.getByRole('button',{name:'تغییر سازمان یا سال مالی'}).click();
+ await wide.getByRole('button',{name:'بازگشت به فهرست حجره‌ها'}).click();
+ await wide.getByLabel('نام حجره',{exact:true}).fill('حجرهٔ مستقل تهران');
+ await wide.getByRole('button',{name:'ساخت حجره'}).click();
+ const newOrg=wide.getByRole('button',{name:/حجرهٔ مستقل تهران/});
+ await newOrg.click();
+ await wide.getByRole('heading',{name:'انتخاب سال مالی'}).waitFor();
+ await wide.getByRole('button',{name:'ورود برای تنظیم سال مالی'}).click();
+ await wide.getByRole('heading',{name:'سال مالی',exact:true}).waitFor();
+ const today=await wide.evaluate(async ()=>(await (await fetch('/api/context/years')).json()).status.today);
+ const dateLabel=n=>{
+  const format=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Tehran'});
+  const parts=Object.fromEntries(format.formatToParts(new Date(Date.parse(today+'T12:00:00Z')+n*86400000)).map(p=>[p.type,p.value]));
+  return parts.year+'/'+parts.month+'/'+parts.day;
+ };
+ await wide.getByRole('button',{name:/تعریف سال مالی/}).click();
+ await wide.getByRole('textbox',{name:'عنوان سال مالی'}).fill('سال حجرهٔ مستقل');
+ await wide.getByRole('textbox',{name:'تاریخ شروع (شمسی)'}).fill(dateLabel(-10));
+ await wide.getByRole('textbox',{name:'تاریخ پایان (شمسی)'}).fill(dateLabel(60));
+ await wide.getByRole('button',{name:/ثبت قطعی/}).click();
+ await wide.getByRole('row').filter({hasText:'سال حجرهٔ مستقل'}).waitFor();
+ await wide.getByRole('button',{name:'فعال‌سازی',exact:true}).click();
+ await wide.getByRole('button',{name:'فهرست سال مالی'}).click();
+ await wide.getByRole('option',{name:'سال حجرهٔ مستقل',exact:true}).click();
+ await wide.getByRole('button',{name:/ثبت قطعی/}).click();
+ await wide.getByRole('heading',{name:'انتخاب سال مالی'}).waitFor();
+ await wide.getByRole('button',{name:/سال حجرهٔ مستقل/}).click();
+ await wide.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ await wide.getByText('هنوز کالایی با موجودی مثبت ثبت نشده است.',{exact:true}).waitFor();
+ await wide.getByRole('button',{name:'خروج',exact:true}).click();
+ await wide.getByRole('button',{name:'ثبت‌نام',exact:true}).click();
+ await wide.getByLabel('نام کاربری',{exact:true}).fill('ui-member');
+ await wide.getByLabel('رمز عبور',{exact:true}).fill('A-Demo-Password-123');
+ await wide.getByRole('button',{name:'ایجاد حساب',exact:true}).click();
+ await wide.getByText(/هنوز به هیچ حجره‌ای دسترسی ندارید/).waitFor();
+ await wide.getByRole('button',{name:'خروج',exact:true}).click();
+ const signIn=async(username,pass)=>{
+  const mode=wide.getByRole('button',{name:'ورود',exact:true});
+  if(await mode.count())await mode.click();
+  await wide.getByLabel('نام کاربری',{exact:true}).fill(username);
+  await wide.getByLabel('رمز عبور',{exact:true}).fill(pass);
+  await wide.getByRole('button',{name:'ورود به میز کار',exact:true}).click();
+  await wide.getByRole('heading',{name:'انتخاب حجره'}).waitFor();
+ };
+ await wide.getByRole('heading',{name:/ورود به میدان|ایجاد حساب کاربری/}).waitFor();
+ await signIn('demo-admin','Demo-Midaan-1405');
+ await newOrg.click();
+ await wide.getByLabel('نام کاربری عضو').fill('ui-member');
+ await wide.getByLabel('نقش عضو').selectOption('warehouse');
+ await wide.getByRole('button',{name:'ثبت عضویت'}).click();
+ await wide.getByRole('list',{name:'فهرست اعضای حجره'}).getByText('ui-member',{exact:true}).waitFor();
+ await wide.getByRole('button',{name:'خروج',exact:true}).click();
+ await wide.getByRole('heading',{name:/ورود به میدان|ایجاد حساب کاربری/}).waitFor();
+ await signIn('ui-member','A-Demo-Password-123');
+ await newOrg.waitFor();
+ assert.equal(await wide.locator('[data-org="demo-market"]').count(),0);
+ await newOrg.click();
+ await wide.getByRole('button',{name:/سال حجرهٔ مستقل/}).click();
+ await wide.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ await wide.getByText('هنوز کالایی با موجودی مثبت ثبت نشده است.',{exact:true}).waitFor();
  await desktop.close();
  assert.deepEqual(errors,[]);
  console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, landing → dashboard, charts and recent invoice drill-down, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion, overlay geometry, grouped navigation and role-filtered actions; no external API.');

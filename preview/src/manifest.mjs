@@ -13,7 +13,7 @@ const entries=await readdir(web);
 const main=entries.find(x=>/^main-.+\.js$/.test(x));
 const sum=createHash('sha256').update(main??'');
 for(const f of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.js','party-statement.js'])sum.update(await readFile(join(root,'dist','api',f)));
-for(const f of ['bootstrap.mjs','training.mjs','compat.js'])sum.update(await readFile(join(here,f)));
+for(const f of ['bootstrap.mjs','training.mjs','organization-demo.mjs','compat.js'])sum.update(await readFile(join(here,f)));
 const rev=sum.digest('hex').slice(0,12);
 const revisionize=code=>code.replace(/(['"])(\.\/[^'"]+?\.(?:mjs|js))\1/g,(_,q,spec)=>q+spec+'?v='+rev+q);
 
@@ -32,7 +32,7 @@ for(const file of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.j
 }
 await writeFile(join(out,'engine','package.json'),'{"type":"module"}\n');
 await copyFile(join(here,'compat.js'),join(out,'engine','compat.js'));
-for(const f of ['bootstrap.mjs','training.mjs'])await writeFile(join(out,f),revisionize(await readFile(join(here,f),'utf8')));
+for(const f of ['bootstrap.mjs','training.mjs','organization-demo.mjs'])await writeFile(join(out,f),revisionize(await readFile(join(here,f),'utf8')));
 for(const f of ['training.css','guide.html','landing.html'])await copyFile(join(here,f),join(out,f));
 const media=await readdir(join(web,'media'));
 let landingCss=await readFile(join(here,'landing.css'),'utf8');

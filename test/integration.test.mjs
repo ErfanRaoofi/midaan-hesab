@@ -7,17 +7,19 @@ const secret=process.env.MIDAAN_TEST_PASSWORD;
 const db=process.env.MIDAAN_TEST_DATABASE_URL;
 const id=()=>randomUUID();
 function client(){
- let session='';
+ let session='',scope='';
  return async(path,body,key)=>{
- const r=await fetch(url+'/api/'+path,{method:body!==undefined?'POST':'GET',headers:{...(session?{Cookie:session}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body!==undefined?JSON.stringify(body):undefined});
+ const r=await fetch(url+'/api/'+path,{method:body!==undefined?'POST':'GET',headers:{...(session?{Cookie:session}:{}),...(scope?{'X-Midaan-Context':scope}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body!==undefined?JSON.stringify(body):undefined});
  if(r.headers.get('Set-Cookie'))session=r.headers.get('Set-Cookie').split(';')[0];
- return {status:r.status,data:await r.json()};
+ const data=await r.json();if(path==='context/year'&&r.ok)scope=data.contextToken;return {status:r.status,data};
  };
 }
 test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, settlement and roles',{skip:!url||!secret||!db},async(t)=>{
  const pg=new Pool({connectionString:db});t.after(()=>pg.end());
  const c=client(),alien=client();assert.equal((await alien('data/invoices')).status,401);
  const login=await c('login',{username:'admin',password:secret});assert.equal(login.status,201,JSON.stringify(login.data));const actor=login.data.id;
+ assert.equal((await c('context/organization',{id:'local'})).status,201);
+ assert.equal((await c('context/year',{id:null})).status,201);
  const op=async(k,b,key=id())=>{const r=await c('op/'+k,b,key);assert.equal(r.status,201,k+': '+JSON.stringify(r.data));return r.data;};
  await pg.query('UPDATE shift_state SET closed_at=now() WHERE actor=$1 AND closed_at IS NULL',[actor]);
  const suffix=id().slice(0,8), owner=(await op('party',{name:'صاحب تست '+suffix})).id,buyer=(await op('party',{name:'خریدار تست '+suffix})).id,holder=(await op('party',{name:'بارکن تست '+suffix})).id;
@@ -41,6 +43,8 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  const other=client();const seller='pos-'+suffix;
  await op('user',{username:seller,password:secret+'-op',role:'seller'});
  assert.equal((await other('login',{username:seller,password:secret+'-op'})).status,201);
+ assert.equal((await other('context/organization',{id:'local'})).status,201);
+ assert.equal((await other('context/year',{id:null})).status,201);
  const otherBox=(await op('cashbox',{name:'صندوق '+suffix})).id;
  assert.equal((await other('op/open',{opening:0,cashbox:otherBox},id())).status,201);
  const twin={buyer,received:0,lines:[{lot:tiny,grams:20000,price:50000}]};
@@ -79,6 +83,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
    const next=await op('fiscalCreate',{name:'دورهٔ بعدی',starts:offset(1),ends:offset(350)});
    assert.equal((await c('op/fiscalActivate',{year:next.id},id())).status,400);
    const live=await op('fiscalActivate',{year:year.id});
+   assert.equal((await c('context/year',{id:String(year.id)})).status,201);
    const pending=await op('cheque',{party:buyer,ref:'DUE-'+suffix,amount:900000,due:status.today});
    const report=(await c('data/nearDueCheques')).data;
    assert.equal(report.find(x=>x.ref==='DUE-'+suffix).due_band,'today');
@@ -90,7 +95,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
    const closeKey=id(),closeBody={year:year.id,reason:'پایان دورهٔ آزمایشی'};
    const close=await op('fiscalClose',closeBody,closeKey);
    assert.deepEqual(await op('fiscalClose',closeBody,closeKey),close);
-   assert.equal((await c('op/open',{opening:0},id())).status,400);
+   assert.equal((await c('op/open',{opening:0},id())).status,403);
    const closed=(await c('fiscal-year/'+year.id)).data;
    const projected=(await c('fiscal-year/'+next.id)).data;
    const snap=closed.year.close_snapshot;

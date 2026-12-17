@@ -16,11 +16,14 @@ try {
  await page.getByLabel('نام کاربری').fill('admin');
  await page.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
  await page.getByRole('button',{name:'ورود به میز کار'}).click();
+ await page.locator('[data-org="local"]').click();
+ await page.getByRole('button',{name:'ورود برای تنظیم سال مالی'}).click();
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  await page.locator('.quick-pages').getByRole('button',{name:'فروش روزانه',exact:true}).click();
  await page.getByRole('heading',{name:'فروش روزانه'}).waitFor();
+ const context=async context=>({'X-Midaan-Context':(await (await context.request.get(base+'/api/me')).json()).contextToken});
  const op=async(action,data)=>{
-  const response=await ctx.request.post(base+'/api/op/'+action,{data,headers:{'Idempotency-Key':randomUUID()}});
+  const response=await ctx.request.post(base+'/api/op/'+action,{data,headers:{...await context(ctx),'Idempotency-Key':randomUUID()}});
   assert.equal(response.status(),201,await response.text());return response.json();
  };
  const owner=await op('party',{name:'صاحب آموزش'});
@@ -74,7 +77,7 @@ try {
  if(process.env.MIDAAN_PDF)await page.pdf({path:process.env.MIDAAN_PDF,format:'A5',printBackground:true});
  await page.getByRole('button',{name:'چاپ سند',exact:true}).click();
  await page.waitForFunction(()=>window.__printCount===2);
- const res=await ctx.request.get(base+'/api/data/invoices');const inv=(await res.json()).filter(x=>x.buyer==='خریدار آموزش');assert.equal(inv.length,1);assert.equal(inv[0].total,'3600000');
+ const res=await ctx.request.get(base+'/api/data/invoices',{headers:await context(ctx)});const inv=(await res.json()).filter(x=>x.buyer==='خریدار آموزش');assert.equal(inv.length,1);assert.equal(inv[0].total,'3600000');
  await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'mobile width should fit');
  assert.deepEqual(external,[],'no WAN requests');assert.deepEqual(errors,[]);
@@ -85,6 +88,8 @@ try {
  await phone.getByLabel('نام کاربری').fill('admin');
  await phone.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
  await phone.getByRole('button',{name:'ورود به میز کار'}).tap();
+ await phone.locator('[data-org="local"]').tap();
+ await phone.getByRole('button',{name:'ورود برای تنظیم سال مالی'}).tap();
  await phone.locator('.quick-pages').getByRole('button',{name:'فروش روزانه',exact:true}).tap();
  await phone.getByRole('button',{name:/فاکتور جدید/}).tap();
  await phone.getByRole('button',{name:'فهرست خریدار',exact:true}).tap();
@@ -104,8 +109,8 @@ try {
  await phone.getByRole('button',{name:/ثبت قطعی/}).tap();
  await phone.getByRole('heading',{name:'فاکتور فروش',exact:true,level:2}).waitFor();
  assert.match(await phone.locator('#print-area').innerText(),/۳۰۰٬۰۰۰/);
- const last=(await (await mobile.request.get(base+'/api/data/invoices')).json())[0];
- const recorded=(await (await mobile.request.get(base+'/api/invoice/'+last.id)).json()).lines[0];
+ const last=(await (await mobile.request.get(base+'/api/data/invoices',{headers:await context(mobile)})).json())[0];
+ const recorded=(await (await mobile.request.get(base+'/api/invoice/'+last.id,{headers:await context(mobile)})).json()).lines[0];
  assert.equal(recorded.weight_mode,'gross_tare');
  assert.deepEqual([recorded.grams,recorded.gross_g,recorded.tare_g],['2500','3250','750']);
  await mobile.close();

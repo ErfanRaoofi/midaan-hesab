@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile,readdir} from 'node:fs/promises';
+
+test('training organizations keep scoped databases, membership and context separate',async()=>{
+ const root=new URL('../dist/',import.meta.url);
+ const {makeOrganizationDemo}=await import(new URL('organization-demo.mjs',root));
+ const migrations=await Promise.all((await readdir(new URL('schema/',root))).filter(x=>/^\d{3}.*\.sql$/.test(x)).sort()
+  .map(name=>readFile(new URL('schema/'+name,root),'utf8')));
+ const demo=await makeOrganizationDemo(migrations);
+ try{
+  let context=null;
+  async function call(path,{body,status=200,token=context,key,organization}={}){
+   const headers={...(token?{'X-Midaan-Context':token}:{}),...(key?{'Idempotency-Key':key}:{}),...(organization?{'X-Midaan-Organization':organization}:{})};
+   const res=await demo.api(path,body===undefined?{headers}:{headers,method:'POST',body:JSON.stringify(body)});
+   const value=await res.json();
+   assert.equal(res.status,status,path+': '+JSON.stringify(value));return value;
+  }
+  const created=(path,body,status=201)=>call(path,{body,status});
+  const initial=await call('me');
+  assert.equal(initial.username,'demo-admin');
+  assert.equal(initial.organization,null);
+  assert.deepEqual((await call('organizations')).map(o=>o.id),['demo-market']);
+  await call('data/parties',{status:403});
+  const alternate=await created('organizations',{name:'سازمان مستقل تمرینی'});
+  const switchTo=async org=>{
+   await created('context/organization',{id:org});
+   const catalog=await call('context/years');
+   assert.equal(catalog.canSetup,true);
+   const selection=await created('context/year',{id:null});
+   context=selection.contextToken;
+   return context;
+  };
+  const old=await switchTo('demo-market');
+  const existing=await call('data/parties');
+  assert(existing.length>0);
+  await switchTo(alternate.id);
+  await call('data/parties',{status:409,token:old});
+  assert.deepEqual(await call('data/parties'),[]);
+  const newParty='طرف‌حساب فقط سازمان مستقل';
+  const b={name:newParty};
+  await call('op/party',{status:409,body:b,key:crypto.randomUUID()});
+  const management=(path,body,status=201)=>call('op/'+path,{status,body,key:crypto.randomUUID()});
+  const dates=await call('context/years');
+  const end=dates.status.today;
+  const {id:year}=await management('fiscalCreate',{name:'سال آزمایشی سازمان مستقل',starts:end,ends:end});
+  await management('fiscalActivate',{year});
+  await management('party',{name:'نباید با انتخاب قبلی ثبت شود'},409);
+  const yearPick=await created('context/year',{id:String(year)});
+  assert.equal(yearPick.period.mode,'work');
+  context=yearPick.contextToken;
+  await management('party',b);
+  assert.deepEqual((await call('data/parties')).map(p=>p.name),[newParty]);
+  await switchTo('demo-market');
+  assert(!(await call('data/parties')).some(p=>p.name===newParty));
+  await created('context/organization',{id:alternate.id});
+  const reentered=await created('context/year',{id:String(year)});
+  context=reentered.contextToken;
+  await management('closeDay',{note:'پایان روز محیط تمرین'});
+  await management('fiscalClose',{year,reason:'پایان سال محیط تمرین'});
+  const archived=await created('context/year',{id:String(year)});
+  assert.equal(archived.period.mode,'archive');
+  context=archived.contextToken;
+  const archive=await call('fiscal-year/'+year);
+  assert.equal(archive.year.name,'سال آزمایشی سازمان مستقل');
+  await call('data/parties',{status:403});
+  await management('party',{name:'نباید در بایگانی ثبت شود'},403);
+  const signup={username:'new-demo-member',password:'Example-Only-1405'};
+  await created('register',signup);
+  assert.deepEqual(await call('organizations'),[]);
+  await created('context/organization',{id:alternate.id},403);
+  await created('login',{username:'demo-admin',password:'Demo-Midaan-1405'});
+  await created('context/organization',{id:alternate.id});
+  await created('organizations/members',{username:signup.username,role:'warehouse'},409);
+  await call('organizations/members',{status:201,body:{username:signup.username,role:'warehouse'},organization:alternate.id});
+  await created('login',signup);
+  assert.deepEqual((await call('organizations')).map(o=>[o.id,o.role]),[[alternate.id,'warehouse']]);
+  await created('context/organization',{id:alternate.id});
+  await created('context/year',{id:null},403);
+  await created('context/year',{id:String(year)},403);
+ }finally{await demo.close();}
+});

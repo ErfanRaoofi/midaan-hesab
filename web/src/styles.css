@@ -200,3 +200,7 @@ m-persian-date{display:block;min-width:0}
 .due-filters{display:flex;flex-wrap:wrap;gap:8px;margin-block-end:12px}
 .due-filters label{display:grid;min-width:125px;gap:3px}
 @media(max-width:580px){.fiscal-chip{display:none}}
+.context-switch{max-inline-size:min(26vw,200px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.archive-shell{max-width:1080px;margin:auto;padding:clamp(15px,4vw,36px);min-height:100dvh}
+.archive-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+@media(max-width:580px){.context-switch{max-inline-size:32vw;padding-inline:5px;font-size:12px}.top-meta .status{display:none}}

@@ -1,6 +1,6 @@
 import {PGlite} from './vendor/index.js';
 import {allow,execute} from './engine/ops.js';
-import {fiscalActions,fiscalReview,statementParams} from './engine/fiscal.js';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js';
 import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
 import {partyStatementQuery} from './engine/party-statement.js';
 import {choice,id,string,fail} from './engine/core.js';
@@ -22,7 +22,7 @@ function formatError(error){
  console.error('Midaan training error',error?.code??error?.name,error?.message);
  return json({message:'عملیات در محیط تمرین انجام نشد.'},503);
 }
-export async function makeTraining(migrations){
+export async function makeTraining(migrations,{empty=false}={}){
  const db=new PGlite();
  for(const sql of migrations)await db.exec(sql);
  const seed=await db.transaction(async trx=>{
@@ -30,6 +30,7 @@ export async function makeTraining(migrations){
   const admin={...(await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'admin') RETURNING id,username,role",['demo-admin',digest])).rows[0]};
   const seller={...(await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'seller') RETURNING id,username,role",['demo-seller',digest])).rows[0]};
   await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'accountant'),($3,$2,'warehouse')",['demo-accountant',digest,'demo-warehouse']);
+  if(empty)return {admin,seller};
   const op=(k,d={},a=admin)=>execute(c,a,k,d);
   const buyer=await op('party',{name:'خریدار نمونهٔ بهار'});
   const owner=await op('party',{name:'صاحب‌بار نمونهٔ سرو'});
@@ -124,5 +125,11 @@ export async function makeTraining(migrations){
    return json({message:'مسیر آزمایشی پیدا نشد.'},404);
   }catch(e){return formatError(e);}
  };
- return {api,close:()=>db.close(),seed};
+ const createActor=async(username,role)=>{
+  const digest=await demoDigest(demoPassword);
+  const r=await db.query('INSERT INTO app_user(username,digest,role) VALUES($1,$2,$3) ON CONFLICT(username) DO UPDATE SET role=EXCLUDED.role,active=true RETURNING id,username,role',[username,digest,role]);
+  return r.rows[0];
+ };
+ const listYears=async()=>({years:(await db.query(fiscalYearsSql)).rows,status:(await db.query(fiscalStatusSql)).rows[0]});
+ return {api,close:()=>db.close(),seed,createActor,listYears,setActor:value=>{actor=value;}};
 }
