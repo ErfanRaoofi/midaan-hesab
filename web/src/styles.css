@@ -190,3 +190,13 @@ m-persian-date{display:block;min-width:0}
 .date-footer button{min-height:42px}
 .date-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media print{.date-dialog,.date-dialog::backdrop{display:none!important}}
+
+.fiscal-chip{padding:4px 8px;border-radius:20px;background:#edf5eb;color:#315d42;font-size:12px;white-space:nowrap}
+.fiscal-chip-blocked{background:#fff1df;color:#8b5427}
+.fiscal-summary,.fiscal-review-block{display:block;margin:0 0 12px;padding:13px;border:1px solid var(--line);border-radius:11px;background:#fff}
+.fiscal-summary{background:#eef6eb}.fiscal-review-block summary{cursor:pointer;font-weight:bold}
+.fiscal-review-block details{padding-block:7px}.fiscal-review-block .table-area{margin-block:8px}
+.fiscal-history{padding-inline-start:18px;margin-block:7px}
+.due-filters{display:flex;flex-wrap:wrap;gap:8px;margin-block-end:12px}
+.due-filters label{display:grid;min-width:125px;gap:3px}
+@media(max-width:580px){.fiscal-chip{display:none}}

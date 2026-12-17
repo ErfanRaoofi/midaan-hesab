@@ -1,9 +1,10 @@
 import type {PoolClient} from 'pg';
+import {executeFiscal,fiscalActions,fiscalGate} from './fiscal.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
 const writes:Record<string,string[]>={party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
-export function allow(action:string,a:Actor){if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
+export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
 async function cashExpected(c:PoolClient,s:any){
@@ -22,12 +23,14 @@ async function stock(c:PoolClient,a:number,l:any,delta:number,why:string,ref?:nu
   l.remaining_g=Number(l.remaining_g)+delta;
 }
 export async function execute(c:PoolClient,a:Actor,k:string,d:any) {
+  if(fiscalActions.has(k))return executeFiscal(c,a,k,d);
   const who=a.id,m=string(d.note);
   // Serialize closing against financial operations; parallel operations acquire a shared lock.
   const day=await get(c,"SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day",[]);
   if(!['party','product','warehouse','cashbox'].includes(k)){
     await c.query(k==='closeDay'?'SELECT pg_advisory_xact_lock(790131)':'SELECT pg_advisory_xact_lock_shared(790131)');
-    if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
+    await fiscalGate(c,day.day);
+    if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
   }
   switch(k){
   case 'party': return get(c,'INSERT INTO party(name,phone)VALUES($1,$2)RETURNING id',[string(d.name,'نام طرف حساب',true),string(d.phone,'تلفن',false,32)]);
@@ -60,7 +63,9 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any) {
   case 'closeDay':{
     if(!m)fail('علت بستن روز کاری الزامی است.');
     if((await c.query('SELECT 1 FROM shift_state WHERE closed_at IS NULL LIMIT 1')).rowCount)fail('ابتدا همهٔ شیفت‌های باز را ببندید.');
-    return get(c,'INSERT INTO market_day(day,actor,reason)VALUES($1,$2,$3)RETURNING day',[day.day,who,m]);
+    return get(c,`INSERT INTO market_day(day,actor,reason)VALUES($1,$2,$3) ON CONFLICT(day) DO UPDATE
+     SET actor=EXCLUDED.actor,reason=EXCLUDED.reason,closed_at=now(),reopened_at=NULL,reopened_by=NULL
+     WHERE market_day.reopened_at IS NOT NULL RETURNING day`,[day.day,who,m],'روز کاری قبلاً بسته شده است.');
   }
   case 'cashbox':return get(c,'INSERT INTO cashbox(name)VALUES($1) RETURNING id',[string(d.name,'نام صندوق',true)]);
   case 'open':return get(c,'INSERT INTO shift_state(actor,opening,cashbox_id)VALUES($1,$2,$3)RETURNING id',[who,n(d.opening??0,'وجه آغاز شیفت'),n(d.cashbox??0,'صندوق')]);

@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import {Body, Controller, Get, Post, Param, Req, Res, Module, UnauthorizedException, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
+import {Body, Controller, Get, Post, Param, Query, Req, Res, Module, UnauthorizedException, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
 import {NestFactory} from '@nestjs/core';
 import express from 'express';
 import type {Request,Response,NextFunction} from 'express';
@@ -10,6 +10,8 @@ import {createHash,randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {accounts,choice,fail,id,string} from './core.js';
 import {allow,execute} from './ops.js';
+import {partyStatementQuery} from './party-statement.js';
+import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
 import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 import type {Actor} from './ops.js';
 const env=process.env;
@@ -68,6 +70,17 @@ class Api {
   const a=await actor(req);if(!['accountant','admin'].includes(a.role))fail('دسترسی ندارید.');
   return (await pool.query(journalDetailQuery,[id(raw)])).rows;
  }
+ @Get('party-statement/:id')async partyStatement(@Req() req:Request,@Param('id') raw:string,@Query('from') from:unknown,@Query('through') through:unknown){
+  const a=await actor(req);if(!['accountant','admin'].includes(a.role))fail('دسترسی ندارید.');
+  const r=(await pool.query(partyStatementQuery,statementParams(raw,from,through))).rows[0];
+  return r??fail('طرف حساب پیدا نشد.');
+ }
+ @Get('fiscal-year/:id')async fiscalYear(@Req() req:Request,@Param('id') raw:string){
+  const a=await actor(req);const c=await pool.connect();try{
+   await c.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
+   const result=await fiscalReview(c,a,raw);await c.query('COMMIT');return result;
+  }catch(e){try{await c.query('ROLLBACK');}catch{}safeError(e);}finally{c.release();}
+ }
  @Post('op/:op')async operation(@Req() req:Request,@Param('op') op:string,@Body() b:any){
   const a=await actor(req);allow(op,a);
   const key=req.get('Idempotency-Key');if(!key||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key))fail('شناسهٔ ثبت نامعتبر است.');
@@ -80,7 +93,8 @@ class Api {
    let result:any;
    if(op==='user'){const u=cleanUser(b.username);const role=choice(b.role,['admin','seller','accountant','warehouse']);const encrypted=await digest(password(b.password));result=(await c.query('INSERT INTO app_user(username,digest,role)VALUES($1,$2,$3)RETURNING id,username,role',[u,encrypted,role])).rows[0];}
    else result=await execute(c,a,op,b);
-   await c.query('UPDATE request_log SET result=$3 WHERE actor=$1 AND key=$2',[a.id,key,JSON.stringify(result)]);await c.query('COMMIT');return result;
+   await c.query('UPDATE request_log SET result=$3,fiscal_year_id=COALESCE($4,(SELECT id FROM fiscal_year WHERE active)) WHERE actor=$1 AND key=$2',
+    [a.id,key,JSON.stringify(result),fiscalActions.has(op)?result.id:null]);await c.query('COMMIT');return result;
   }catch(e){try{await c.query('ROLLBACK');}catch{}safeError(e);}finally{c.release();}
  }
 }

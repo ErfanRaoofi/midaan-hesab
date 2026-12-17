@@ -11,7 +11,7 @@ try{
  const training=await makeTraining(migrations);
  window.fetch=(input,opts)=>{
   const url=new URL(typeof input==='object'?(input.url??input.href):input,location.href);
-  if(url.origin===location.origin&&url.pathname.startsWith('/api/'))return training.api(url.pathname.slice(5),opts);
+  if(url.origin===location.origin&&url.pathname.startsWith('/api/'))return training.api(url.pathname.slice(5),opts,url.searchParams);
   return request(input,opts);
  };
  await import(new URL(css.dataset.mainModule,document.baseURI).href);

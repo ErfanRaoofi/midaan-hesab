@@ -1,4 +1,10 @@
+import {nearDueCheques,nearDueChequeTotals} from './cheque-report.js';
+import {fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
+ nearDueCheques,nearDueChequeTotals,
+ partyStatementParties:{sql:'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000',roles:['accountant']},
+ fiscalYears:{sql:fiscalYearsSql,roles:['accountant']},
+ fiscalStatus:{sql:fiscalStatusSql},
  dashboard:{sql:`WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Tehran')::date AS d),
  scoped AS (
   SELECT i.* FROM invoice i,today WHERE $2::text<>'warehouse'
@@ -34,7 +40,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id::text,'name',name,'grams',grams::text) ORDER BY grams DESC,id) FROM top_stock),'[]'::jsonb) AS products,
  stock.open_lots::text,stock.stock_g::text,
  EXISTS (SELECT 1 FROM shift_state WHERE actor=$1 AND closed_at IS NULL) AS shift_open,
- EXISTS (SELECT 1 FROM market_day WHERE day=today.d) AS day_closed
+ EXISTS (SELECT 1 FROM market_day WHERE day=today.d AND reopened_at IS NULL) AS day_closed
  FROM today,sales,stock`},
 
  parties:{sql:'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000'},
@@ -53,7 +59,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  adjustments:{sql:"SELECT a.*, il.invoice_id,p.name buyer FROM adjustment a JOIN invoice_line il ON il.id=a.return_line_id JOIN invoice i ON i.id=il.invoice_id JOIN party p ON p.id=i.buyer_id ORDER BY a.id DESC LIMIT 500",roles:['accountant']},
  cashboxes:{sql:'SELECT c.id,c.name,s.id shift_id,s.opened_at FROM cashbox c LEFT JOIN shift_state s ON s.cashbox_id=c.id AND s.closed_at IS NULL ORDER BY c.name',roles:['accountant','seller']},
  transfers:{sql:'SELECT t.*,f.name from_box,d.name to_box FROM cash_transfer t JOIN shift_state sf ON sf.id=t.from_shift JOIN shift_state st ON st.id=t.to_shift JOIN cashbox f ON f.id=sf.cashbox_id JOIN cashbox d ON d.id=st.cashbox_id ORDER BY t.id DESC LIMIT 500',roles:['accountant']},
- days:{sql:"SELECT d.*,u.username FROM market_day d JOIN app_user u ON u.id=d.actor ORDER BY day DESC LIMIT 500",roles:['accountant']},
+ days:{sql:"SELECT d.*,u.username FROM market_day d JOIN app_user u ON u.id=d.actor WHERE d.reopened_at IS NULL ORDER BY day DESC LIMIT 500",roles:['accountant']},
  users:{sql:'SELECT id,username,role,active FROM app_user ORDER BY id',roles:[]}
 };
 

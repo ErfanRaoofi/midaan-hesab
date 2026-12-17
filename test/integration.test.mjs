@@ -73,6 +73,36 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  const closing=await op('close',{counted:118000000});assert.equal(closing.expected,'118000000');
  const finishOther=await other('op/close',{counted:2000000},id());assert.equal(finishOther.status,201);assert.equal(finishOther.data.expected,'2000000');
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
-   await op('closeDay',{note:'پایان روز آزمایشی'});assert.equal((await c('op/open',{opening:0},id())).status,400);
+   const status=(await c('data/fiscalStatus')).data[0];
+   const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+   const year=await op('fiscalCreate',{name:'سال تست',starts:offset(-35),ends:status.today});
+   const next=await op('fiscalCreate',{name:'دورهٔ بعدی',starts:offset(1),ends:offset(350)});
+   assert.equal((await c('op/fiscalActivate',{year:next.id},id())).status,400);
+   const live=await op('fiscalActivate',{year:year.id});
+   const pending=await op('cheque',{party:buyer,ref:'DUE-'+suffix,amount:900000,due:status.today});
+   const report=(await c('data/nearDueCheques')).data;
+   assert.equal(report.find(x=>x.ref==='DUE-'+suffix).due_band,'today');
+   const todayTotal=(await c('data/nearDueChequeTotals')).data.find(x=>x.due_band==='today'&&x.direction==='in');
+   assert.equal(todayTotal.amount,'900000');
+   assert.equal(live.active,true);
+   await op('closeDay',{note:'پایان روز آزمایشی'});
+   assert.equal((await c('op/open',{opening:0},id())).status,400);
+   const closeKey=id(),closeBody={year:year.id,reason:'پایان دورهٔ آزمایشی'};
+   const close=await op('fiscalClose',closeBody,closeKey);
+   assert.deepEqual(await op('fiscalClose',closeBody,closeKey),close);
+   assert.equal((await c('op/open',{opening:0},id())).status,400);
+   const closed=(await c('fiscal-year/'+year.id)).data;
+   const projected=(await c('fiscal-year/'+next.id)).data;
+   const snap=closed.year.close_snapshot;
+   assert.equal(projected.opening.through,status.today);
+   assert.deepEqual(projected.opening.carry,snap.carry);
+   assert.deepEqual(projected.opening.stock,snap.stock);
+   assert.deepEqual(projected.opening.cheques,snap.cheques);
+   assert(snap.cheques.some(q=>q.id===String(pending.id)));
+   assert.equal(snap.carry.reduce((sum,row)=>sum+BigInt(row.debit)-BigInt(row.credit),0n),0n);
+   await op('fiscalReopen',{year:year.id,reason:'کنترل دوباره'});
+   assert.equal((await c('data/fiscalStatus')).data[0].usable,true);
+   await op('open',{opening:0});
+   await op('close',{counted:0});
  }
 });

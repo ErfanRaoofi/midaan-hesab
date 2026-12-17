@@ -10,7 +10,7 @@ const item=(id:string,name?:string,action?:string,preset?:Record<string,string>)
 };
 export const overview=item('dashboard');
 export const menuGroups:MenuGroup[]=[
- {id:'definitions',name:'تعاریف',icon:'◇',items:[item('parties'),item('products'),item('users')]},
+ {id:'definitions',name:'تعاریف',icon:'◇',items:[item('parties'),item('products'),item('users'),item('fiscalYears')]},
  {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
  {id:'accounting',name:'حسابداری',icon:'▧',items:[
   item('journal'),item('journal','سند افتتاحیه','manual',{opening:'yes'}),item('payments')
@@ -25,7 +25,7 @@ export const menuGroups:MenuGroup[]=[
  {id:'billing',name:'صافی و فاکتور',icon:'≋',items:[
   item('settlements'),item('invoices','فهرست فاکتورها'),item('adjustments')
  ]},
- {id:'reports',name:'گزارشات حسابداری',icon:'▥',items:[item('balances')]},
+ {id:'reports',name:'گزارشات حسابداری',icon:'▥',items:[item('balances'),item('partyStatementParties'),item('nearDueCheques'),item('nearDueChequeTotals')]},
  {id:'tools',name:'امکانات',icon:'⚙',items:[item('settings')]}
 ];
 export function canViewPage(page:Page,role:string){return role==='admin'||!page.roles||page.roles.includes(role);}
