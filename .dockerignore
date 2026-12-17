@@ -1,0 +1,9 @@
+node_modules
+dist
+.angular
+.env
+.git
+test-db
+test
+*.zip
+docs

@@ -1,0 +1,78 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {Pool} from 'pg';
+const url=process.env.MIDAAN_TEST_URL;
+const secret=process.env.MIDAAN_TEST_PASSWORD;
+const db=process.env.MIDAAN_TEST_DATABASE_URL;
+const id=()=>randomUUID();
+function client(){
+ let session='';
+ return async(path,body,key)=>{
+ const r=await fetch(url+'/api/'+path,{method:body!==undefined?'POST':'GET',headers:{...(session?{Cookie:session}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{}),...(key?{'Idempotency-Key':key}:{})},body:body!==undefined?JSON.stringify(body):undefined});
+ if(r.headers.get('Set-Cookie'))session=r.headers.get('Set-Cookie').split(';')[0];
+ return {status:r.status,data:await r.json()};
+ };
+}
+test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, settlement and roles',{skip:!url||!secret||!db},async(t)=>{
+ const pg=new Pool({connectionString:db});t.after(()=>pg.end());
+ const c=client(),alien=client();assert.equal((await alien('data/invoices')).status,401);
+ const login=await c('login',{username:'admin',password:secret});assert.equal(login.status,201,JSON.stringify(login.data));const actor=login.data.id;
+ const op=async(k,b,key=id())=>{const r=await c('op/'+k,b,key);assert.equal(r.status,201,k+': '+JSON.stringify(r.data));return r.data;};
+ await pg.query('UPDATE shift_state SET closed_at=now() WHERE actor=$1 AND closed_at IS NULL',[actor]);
+ const suffix=id().slice(0,8), owner=(await op('party',{name:'صاحب تست '+suffix})).id,buyer=(await op('party',{name:'خریدار تست '+suffix})).id,holder=(await op('party',{name:'بارکن تست '+suffix})).id;
+ const product=(await op('product',{code:'T-'+suffix,name:'سیب تست'})).id;
+ await op('open',{opening:0});
+ const lot=(await op('lot',{product,owner,kind:'consignment',grams:950000})).id;
+ const body={buyer,received:120000000,lines:[{lot,grams:600000,price:200000},{lot,grams:250000,price:180000}]};const key=id();
+ const first=await op('sale',body,key), second=await op('sale',body,key);assert.equal(first.id,second.id);
+ assert.equal((await c('op/sale',{...body,received:1},key)).status,409);
+ await op('loss',{lot,grams:100000});
+ const table=await c('data/lots');assert.equal(table.data.find(x=>x.id===lot).remaining_g,'0');
+ const receipt=await c('invoice/'+first.id);assert.equal(receipt.data.total,'165000000');assert.equal(receipt.data.lines.length,2);
+ await op('payment',{party:owner,kind:'pay',method:'bank',amount:20000000});
+ const s=await op('settle',{owner,rateBp:800,charge:5000000});
+ assert.equal(s.commission,'13200000');assert.equal(s.net,'146800000');
+ const balances=(await c('data/balances')).data;
+ assert.equal(balances.find(x=>x.party_id===owner&&x.account==='payable').balance,'-126800000');
+ assert.equal(balances.find(x=>x.party_id===buyer&&x.account==='receivable').balance,'45000000');
+ assert.equal((await c('op/sale',{buyer,lines:[{lot,grams:1000,price:200000}]},id())).status,400);
+ const tiny=(await op('lot',{product,owner,kind:'consignment',grams:20000})).id;
+ const other=client();const seller='pos-'+suffix;
+ await op('user',{username:seller,password:secret+'-op',role:'seller'});
+ assert.equal((await other('login',{username:seller,password:secret+'-op'})).status,201);
+ const otherBox=(await op('cashbox',{name:'صندوق '+suffix})).id;
+ assert.equal((await other('op/open',{opening:0,cashbox:otherBox},id())).status,201);
+ const twin={buyer,received:0,lines:[{lot:tiny,grams:20000,price:50000}]};
+ const concurrent=await Promise.all([c('op/sale',twin,id()),other('op/sale',twin,id())]);assert.deepEqual(concurrent.map(x=>x.status).sort(),[201,400]);
+ assert.notEqual((await other('data/balances')).status,200);assert.notEqual((await other('op/user',{username:'bad',password:secret,role:'admin'},id())).status,201);
+ const q=await op('cheque',{party:buyer,ref:'C-'+suffix,amount:5000000,due:'2027-01-30'});
+ assert.equal((await c('op/chequeEvent',{cheque:q.id,state:'cleared'},id())).status,400);
+ await op('chequeEvent',{cheque:q.id,state:'collection'});await op('chequeEvent',{cheque:q.id,state:'cleared'});
+ const extra=(await op('lot',{product,owner,kind:'consignment',grams:500000})).id;
+ const ship=await op('send',{lot:extra,partner:holder,kind:'consignment',grams:200000});
+ await op('sentResult',{shipment:ship.id,sold:150000,returned:50000,proceeds:20000000,fee:2000000});
+ const after=(await c('data/lots')).data.find(x=>x.id===extra);
+ assert.equal(after.remaining_g,'350000');
+ const balance=await pg.query('SELECT journal_id FROM journal_line GROUP BY journal_id HAVING sum(debit)<>sum(credit)');assert.equal(balance.rowCount,0);
+ const moved=await pg.query('SELECT l.id FROM lot l LEFT JOIN stock_move m ON m.lot_id=l.id GROUP BY l.id HAVING coalesce(sum(m.delta_g),0)<>l.remaining_g');assert.equal(moved.rowCount,0);
+ const line=receipt.data.lines[1].id;
+ const fix=await op('return',{line,grams:25000,note:'مرجوعی بعد از صافی'});
+ assert.equal(fix.refund,4500000);assert.equal(fix.commission,360000);
+ const corrected=(await c('data/invoices')).data.find(x=>x.id===first.id);
+ assert.equal(corrected.due,'40500000');
+ await op('payment',{invoice:first.id,party:buyer,amount:5000000,kind:'receive',method:'bank'});
+ const assigned=(await c('data/invoices')).data.find(x=>x.id===first.id);
+ assert.equal(assigned.due,'35500000');
+ const issued=await op('cheque',{direction:'out',party:owner,ref:'OUT-'+suffix,amount:1000000,due:'2027-02-01',bankName:'بانک آزمایشی'});
+ await op('chequeEvent',{cheque:issued.id,state:'paid'});
+ const w=(await op('warehouse',{name:'سردخانه '+suffix})).id;
+ const movedPart=await op('move',{lot:extra,warehouse:w,grams:50000});
+ const afterMove=(await c('data/lots')).data;assert.equal(afterMove.find(x=>x.id===extra).remaining_g,'300000');assert.equal(afterMove.find(x=>x.id===movedPart.id).parent_lot_id,extra);
+ await op('cashTransfer',{from:0,to:otherBox,amount:2000000,note:'انتقال آزمایشی'});
+ const closing=await op('close',{counted:118000000});assert.equal(closing.expected,'118000000');
+ const finishOther=await other('op/close',{counted:2000000},id());assert.equal(finishOther.status,201);assert.equal(finishOther.data.expected,'2000000');
+ if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
+   await op('closeDay',{note:'پایان روز آزمایشی'});assert.equal((await c('op/open',{opening:0},id())).status,400);
+ }
+});

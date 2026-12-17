@@ -1,0 +1,136 @@
+@if(booting){<div class="splash"><div class="brand-mark">م</div><p>در حال باز کردن میز کار…</p></div>}
+@else if(!me){
+ <div class="login-layout">
+  <div class="login-art" aria-hidden="true"><div class="login-graphic"><span>م</span></div><div class="art-caption"><b>یک میز کار، از بار تا صافی.</b><p>برای ریتم کار روزانهٔ میدان.</p></div></div>
+  <main class="login-main"><div class="login-card">
+   <div class="logo"><span class="brand-mark">م</span><div><b>میدان</b><small>حسابداری حجره</small></div></div>
+   <div class="kicker">میز کار محلی</div><h1>ورود به میدان</h1><p class="muted">با حساب کاربری این حجره وارد شوید.</p>
+   <form (ngSubmit)="login()">
+    <label>نام کاربری<input name="username" [(ngModel)]="username" required autocomplete="username" dir="ltr"></label>
+    <label>رمز عبور<input name="password" [(ngModel)]="password" type="password" required autocomplete="current-password" dir="ltr"></label>
+    @if(loginError){<div class="alert" role="alert">{{loginError}}</div>}
+    <button class="primary full" type="submit" [disabled]="loginBusy">{{loginBusy?'در حال ورود…':'ورود به میز کار'}}</button>
+   </form>
+   @if(connected===false){<p class="alert">سرور محلی در دسترس نیست.</p>}
+  </div></main>
+ </div>
+}
+@else{
+ <div class="shell" [class.collapsed]="!navOpen">
+ <aside class="nav" [attr.inert]="navOpen?null:''">
+  <div class="logo"><span class="brand-mark">م</span><div><b>میدان</b><small>حسابداری حجره</small></div></div>
+  <div class="nav-caption">فضای کاری</div>
+  <nav aria-label="منوی اصلی">
+  @for(menu of visible;track menu.id){<button class="nav-btn" type="button" [class.active]="page.id===menu.id" [attr.aria-current]="page.id===menu.id?'page':null" (click)="go(menu)"><span aria-hidden="true" class="nav-icon">{{menu.icon}}</span>{{menu.name}}</button>}
+  </nav>
+  <div class="nav-foot"><span class="avatar">{{me['username'].slice(0,1).toUpperCase()}}</span><div><b>{{me['username']}}</b><small>{{names[role]}}</small></div><button (click)="logout()" class="icon-btn inverse" type="button" title="خروج" aria-label="خروج">↪</button></div>
+ </aside>
+ <div class="workspace">
+  <header class="topbar"><div class="top-left">
+   <button class="icon-btn" (click)="navOpen=!navOpen" aria-label="باز یا بسته کردن منو" type="button" [attr.aria-expanded]="navOpen">☰</button>
+   <span>میز کار <span class="crumb">/</span> <b>{{page.name}}</b></span></div>
+   <div class="top-meta"><span class="date">{{appDate}}</span><button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
+  </header>
+  <main class="content" id="workspace-main">
+   <div class="page-head"><div><div class="kicker">عملیات حجره</div><h1>{{page.name}}</h1><p>{{page.blurb}}</p></div>
+    @if(actions.length){<button type="button" class="primary new-action" (click)="open(actions[0][0])"><span>＋</span> {{actions[0][1]}} <kbd>F2</kbd></button>}
+   </div>
+   @if(page.id==='invoices'){<div class="info-bar"><div><b>ثبت سریع فروش</b><p>بار را انتخاب کنید، وزن و نرخ را بزنید و ثبت کنید. چاپ، فاکتور جدید نمی‌سازد.</p></div><span class="pill">فروش محلی</span></div>}
+   @if(notice){<div class="toast" role="status"><span>{{notice}}</span><button type="button" class="icon-btn" (click)="notice=''" aria-label="بستن پیام">×</button></div>}
+   <section class="list-card" [attr.aria-label]="page.name">
+    <div class="toolbar">
+     <label class="search"><span aria-hidden="true">⌕</span><input id="list-search" placeholder="جست‌وجو در فهرست…" aria-label="جست‌وجو در فهرست" [(ngModel)]="query" (ngModelChange)="cursor=0"><kbd>F4</kbd></label>
+     <div class="tools">@for(a of actions.slice(1);track a[0]){<button class="ghost" type="button" (click)="open(a[0])">{{a[1]}}</button>}<button type="button" class="ghost" (click)="exportCsv()" [disabled]="!filtered.length">خروجی CSV</button><button type="button" class="icon-btn" aria-label="به‌روزرسانی فهرست" (click)="load()">↻</button></div>
+    </div>
+    @if(pageError){<p class="alert" role="alert">{{pageError}}</p>}
+    <div class="table-area">
+     <table><thead><tr>@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{col[1]}}</th>}@if(showDetail()){<th scope="col">جزئیات</th>}</tr></thead>
+     <tbody>
+     @for(rec of filtered;track $index;let i=$index){<tr [class.selected]="i===cursor" [id]="'row-'+i" [attr.tabindex]="i===cursor?0:-1" (click)="cursor=i" (keydown.enter)="detail(rec)">
+      @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'">{{format(rec[col[0]],col[2])}}</td>}
+      @if(showDetail()){<td><button class="link-btn" type="button" (click)="detail(rec)">مشاهده ←</button></td>}
+     </tr>}
+     @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+(showDetail()?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
+     </tbody></table>
+    </div>
+    <div class="list-foot"><span>{{filtered.length}} ردیف</span><span>↑ ↓ انتخاب ردیف · Enter جزئیات</span></div>
+   </section>
+  </main>
+ </div>
+ @if(panel){
+ <section class="drawer" role="region" [attr.aria-label]="currentTitle">
+  <header class="drawer-head"><div><div class="kicker">{{cfg?'فرم ثبت':'سند ثبت‌شده'}}</div><h2>{{currentTitle}}</h2></div><button id="panel-close" class="icon-btn" type="button" (click)="close()" aria-label="بستن فرم">×</button></header>
+  <div class="drawer-body">
+  @if(error){<div class="alert" role="alert">{{error}}</div>}
+  @if(cfg){
+   <fieldset [disabled]="busy||uncertain">
+    <div class="fields">
+    @for(f of formFields;track f.key){<label [class.field-note]="f.key==='note'">
+      <span>{{f.label}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
+      @if(f.kind==='pick'){<m-combo [label]="f.label" [options]="options(f)" [value]="model[f.key]||''" (valueChange)="change(f.key,$event)" />}
+      @else{<input [type]="f.kind==='date'?'date':f.kind==='password'?'password':'text'" [attr.inputmode]="f.kind==='num'?'numeric':f.kind==='weight'?'decimal':null" [attr.aria-label]="f.label" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
+    </label>}
+    </div>
+    @if(panel==='sale'){
+      <div class="section-title"><h3>اقلام فروش</h3><button class="ghost" type="button" (click)="addLine()">＋ ردیف</button></div>
+      <div class="sale-rows data-grid">
+       @for(l of lines;track l;let i=$index){<div class="entry-row" [class.has-discount]="role!=='seller'">
+        <label>بار مبدأ <m-combo [label]="'بار ردیف '+(i+1)" [value]="l.lot" [options]="lots" (valueChange)="l.lot=$event;dirty=true" /></label>
+        <label>وزن (کیلو)<input inputmode="decimal" [attr.aria-label]="'وزن ردیف '+(i+1)" [(ngModel)]="l.weight" (ngModelChange)="dirty=true"></label>
+        <label>نرخ (ریال/کیلو)<input inputmode="numeric" [attr.aria-label]="'نرخ ردیف '+(i+1)" [(ngModel)]="l.price" (ngModelChange)="dirty=true"></label>
+        @if(role!=='seller'){<label>تخفیف (ریال)<input inputmode="numeric" [attr.aria-label]="'تخفیف ردیف '+(i+1)" [(ngModel)]="l.discount" (ngModelChange)="dirty=true"></label>}
+        <button type="button" class="icon-btn" [disabled]="lines.length===1" (click)="deleteLine(i)" [attr.aria-label]="'حذف ردیف '+(i+1)">×</button>
+       </div>}
+      </div>
+    }
+    @if(panel==='manual'){
+     <div class="section-title"><h3>بدهکار و بستانکار</h3><button class="ghost" type="button" (click)="addEntry()">＋ ردیف</button></div>
+     <div class="data-grid">@for(e of entries;track e;let i=$index){<div class="entry-row journal-row">
+      <label>حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;dirty=true" /></label>
+      <label>سمت<select [(ngModel)]="e.side" (ngModelChange)="dirty=true"><option value="debit">بدهکار</option><option value="credit">بستانکار</option></select></label>
+      <label>طرف حساب <m-combo label="طرف حساب ردیف" [options]="parties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></label>
+      <label>مبلغ (ریال)<input inputmode="numeric" [(ngModel)]="e.amount" (ngModelChange)="dirty=true"></label>
+      <button type="button" class="icon-btn" [disabled]="entries.length<3" (click)="entries.splice(i,1);dirty=true" aria-label="حذف ردیف سند">×</button>
+     </div>}</div>
+    }
+   </fieldset>
+  }
+  @if(panel==='receipt'&&invoice){
+   <article id="print-area" class="receipt">
+    <div class="receipt-head"><div><h3>فاکتور فروش</h3><p>خریدار: {{invoice['buyer']}}</p></div><div><b>شماره {{invoice['id']}}</b><p>{{format(invoice['created_at'],'date')}}</p></div></div>
+    <table><thead><tr><th>کالا</th><th>کیلوگرم</th><th>ریال/کیلو</th><th>تخفیف</th><th>جمع (ریال)</th></tr></thead><tbody>
+    @for(l of invoice['lines'];track l.id){<tr><td>{{l.product_label}}</td><td>{{format(l.grams,'weight')}}</td><td>{{format(l.price,'money')}}</td><td>{{format(l.discount,'money')}}</td><td>{{format(l.amount,'money')}}</td></tr>}</tbody></table>
+    <div class="receipt-totals"><div><span>جمع اولیه</span><b>{{format(invoice['total'],'money')}} ریال</b></div><div><span>نقدی هنگام ثبت</span><b>{{format(invoice['received'],'money')}} ریال</b></div><div><span>کارت یا حوالهٔ ثبت‌شده</span><b>{{format(invoice['bank_received'],'money')}} ریال</b></div><div><span>نسیه هنگام ثبت</span><b>{{format(invoice['total']-invoice['received']-invoice['bank_received'],'money')}} ریال</b></div></div>
+    <p class="muted">این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</p>
+   </article>
+   @if(can('return')){<button class="ghost" type="button" (click)="open('return')">ثبت مرجوعی</button>}
+  }
+  @if(panel==='settlementItem'&&settlement){
+   <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{settlement['id']}}</h3><p>{{settlement['owner_name']||settlement['owner_id']}}</p>
+    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} ریال</b></div>}</div><p>{{settlement['note']}}</p>
+   </article>
+  }
+  @if(panel==='journalItem'){
+   <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
+   @for(l of journal;track l['id']){<tr><td>{{format(l['account'],'label')}}</td><td>{{l['party']||'—'}}</td><td>{{format(l['debit'],'money')}}</td><td>{{format(l['credit'],'money')}}</td></tr>}
+   </tbody></table>
+  }
+  </div>
+  <footer class="drawer-foot">
+   @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} ریال</b></span><span>نسیه <b>{{format(owing,'money')}} ریال</b></span></div>}
+   <div class="foot-actions">
+   @if(cfg){<button class="primary" type="button" [disabled]="busy" (click)="save(false)">{{busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
+   @if(panel==='receipt'||panel==='settlementItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
+   <button class="ghost" type="button" (click)="close()" [disabled]="busy||uncertain">بستن <kbd>Esc</kbd></button>
+   </div>
+  </footer>
+ </section>
+ }
+ @if(help){
+ <aside class="shortcuts" aria-label="راهنمای میانبرها"><div class="section-title"><h3>میانبرهای میز کار</h3><button class="icon-btn" type="button" aria-label="بستن راهنما" (click)="help=false">×</button></div>
+ <dl><dt>ثبت جدید</dt><dd><kbd>F2</kbd></dd><dt>جست‌وجو</dt><dd><kbd>F4</kbd></dd><dt>انتخاب یا فیلد بعد</dt><dd><kbd>Enter</kbd></dd><dt>ثبت قطعی</dt><dd><kbd>Ctrl+Enter</kbd></dd><dt>ثبت و چاپ</dt><dd><kbd>Ctrl+Shift+Enter</kbd></dd><dt>بستن پیشنهاد یا پنل</dt><dd><kbd>Esc</kbd></dd></dl>
+ </aside>
+ }
+ </div>
+}

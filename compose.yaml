@@ -1,0 +1,31 @@
+name: midaan
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: midaan
+      POSTGRES_USER: midaan
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set a strong URL-safe DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U midaan -d midaan"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://midaan:${DB_PASSWORD}@db:5432/midaan
+      INIT_ADMIN_USER: ${INIT_ADMIN_USER:-admin}
+      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:?Set a strong INIT_ADMIN_PASSWORD in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${MIDAAN_PORT:-8080}:8080"
+    restart: unless-stopped
+volumes:
+  pgdata:
