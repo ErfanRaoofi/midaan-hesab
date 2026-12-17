@@ -1,11 +1,12 @@
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=68fd4d36e881';
-import { executeIntakeManifest } from './intake-manifest.js?v=68fd4d36e881';
-import { executeInventoryCount } from './inventory-count.js?v=68fd4d36e881';
-import { executeStorageService } from './storage-service.js?v=68fd4d36e881';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=68fd4d36e881';
-import { prepareSettlement } from './settlement-preview.js?v=68fd4d36e881';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=68fd4d36e881';
-const writes = { storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { BadRequestException } from './compat.js?v=f01cb9e3f8a5';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=f01cb9e3f8a5';
+import { executeIntakeManifest } from './intake-manifest.js?v=f01cb9e3f8a5';
+import { executeInventoryCount } from './inventory-count.js?v=f01cb9e3f8a5';
+import { executeStorageService } from './storage-service.js?v=f01cb9e3f8a5';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=f01cb9e3f8a5';
+import { prepareSettlement } from './settlement-preview.js?v=f01cb9e3f8a5';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=f01cb9e3f8a5';
+const writes = { storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -50,6 +51,96 @@ export function settlementPreviewFields(params) {
     if (typeof lineIds !== 'string' && lineIds !== undefined && lineIds !== null)
         fail('فهرست اقلام صافی نامعتبر است.');
     return { ...fields, ...(typeof lineIds === 'string' ? { lineIds: lineIds.split(',') } : {}) };
+}
+async function recordSale(c, a, d, m, day, batch) {
+    const who = a.id;
+    const s = await shift(c, a), anonymous = d.anonymousCash === true, scope = d.consignmentLot === undefined ? null : id(d.consignmentLot);
+    if (anonymous && (!scope || d.buyer !== undefined || d.received !== undefined || d.bankReceived !== undefined))
+        fail('فروش نقدی بدون نام برای یک بار حق‌العمل‌کاری است و کل مبلغ را نقد ثبت می‌کند.');
+    if (!Array.isArray(d.lines) || d.lines.length < 1 || d.lines.length > 80)
+        fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
+    const lines = d.lines.map((l) => {
+        const g = n(l.grams, 'وزن خالص (گرم)', 1, 1e12), rate = n(l.price, 'نرخ هر کیلو', 1, 1e12), grossValue = n(prorate(g, rate, 1000), 'مبلغ ردیف', 1), discount = n(l.discount ?? 0, 'تخفیف ردیف', 0, grossValue - 1);
+        if (discount && a.role === 'seller')
+            fail('ثبت تخفیف نیاز به حسابدار یا مدیر دارد.');
+        const mode = choice(l.weightMode ?? 'net', ['net', 'gross_tare'], 'روش وزن‌گیری');
+        const gross = mode === 'gross_tare' ? n(l.grossGrams, 'وزن ناخالص', 1, 1e12) : null;
+        const tare = mode === 'gross_tare' ? n(l.tareGrams, 'وزن ظرف', 0, 1e12) : null;
+        if (gross !== null && tare !== null && (gross <= tare || gross - tare !== g))
+            fail('وزن خالص باید برابر ناخالص منهای وزن ظرف باشد.');
+        return { lot: id(l.lot), g, rate, value: grossValue - discount, discount, mode, gross, tare };
+    });
+    const ids = [...new Set(lines.map(l => l.lot))].sort((a, b) => a - b);
+    const lots = new Map();
+    for (const key of ids)
+        lots.set(key, await get(c, 'SELECT l.*,p.name product_label FROM lot l JOIN product p ON p.id=l.product_id WHERE l.id=$1 FOR UPDATE OF l', [key], 'بار پیدا نشد.'));
+    if (scope && (lines.some(line => line.lot !== scope) || lots.get(scope)?.kind !== 'consignment'))
+        fail('همهٔ اقلام باید از همین بار حق‌العمل‌کاری باشند.');
+    const t = total(lines.map(l => l.value)), received = anonymous ? t : n(d.received ?? 0, 'مبلغ نقدی', 0, t), bank = n(d.bankReceived ?? 0, 'مبلغ کارت/حوالهٔ تأییدشده', 0, t - received);
+    if (anonymous)
+        await c.query("INSERT INTO party(name,active,is_cash_customer) VALUES('نقدی بدون نام',false,true) ON CONFLICT (is_cash_customer) WHERE is_cash_customer DO NOTHING");
+    const party = anonymous ? await get(c, 'SELECT id,name FROM party WHERE is_cash_customer', []) : await get(c, 'SELECT id,name FROM party WHERE id=$1 AND active AND NOT is_cash_customer', [id(d.buyer)], 'خریدار فعال را انتخاب کنید.');
+    const buyer = id(party.id);
+    const inv = await get(c, 'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day,consignment_batch_id,consignment_batch_row)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)RETURNING id', [buyer, who, s.id, t, received, m, bank, party.name, day, batch?.id ?? null, batch?.row ?? null]);
+    const e = [row('cash', received), row('bank', bank), row('receivable', t - received - bank, buyer)];
+    for (const line of lines) {
+        const l = lots.get(line.lot);
+        const before = Number(l.remaining_g);
+        await stock(c, who, l, -line.g, 'sale', Number(inv.id));
+        const basis = l.kind === 'owned' ? prorate(Number(l.cost), before, Number(l.initial_g)) - prorate(Number(l.cost), before - line.g, Number(l.initial_g)) : 0;
+        await c.query('INSERT INTO invoice_line(invoice_id,lot_id,grams,price,amount,cost_basis,product_label,discount,weight_mode,gross_g,tare_g)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [inv.id, l.id, line.g, line.rate, line.value, basis, l.product_label, line.discount, line.mode, line.gross, line.tare]);
+        if (l.kind === 'owned')
+            e.push(row('sales', -line.value), row('cogs', basis), row('inventory', -basis));
+        else
+            e.push(row('payable', -line.value, Number(l.owner_id)));
+    }
+    await post(c, who, 'sale', Number(inv.id), e, m);
+    return inv;
+}
+async function recordConsignmentBatch(c, a, d, day) {
+    if (!Array.isArray(d.rows) || !d.rows.length || d.rows.length > 30)
+        fail('بین ۱ تا ۳۰ فروش در یک نوبت وارد کنید.');
+    const lotId = id(d.lot);
+    // Follow the normal sale lock order. All rows use this one lot and one shift.
+    await shift(c, a);
+    const lot = await one(c, 'lot', lotId, true);
+    if (lot.kind !== 'consignment')
+        fail('ثبت گروهی فقط برای بار حق‌العمل‌کاری است.');
+    const rowError = (i, error) => {
+        if (error instanceof BadRequestException)
+            fail('ردیف ' + new Intl.NumberFormat('fa-IR').format(i + 1) + ': ' + error.message);
+        throw error;
+    };
+    const prepared = d.rows.map((r, i) => {
+        try {
+            if (!r || typeof r !== 'object' || Array.isArray(r))
+                fail('فروش نامعتبر است.');
+            const mode = choice(r.mode, ['cash', 'named'], 'روش فروش');
+            if (mode === 'cash' && (r.buyer !== undefined || r.received !== undefined || r.bankReceived !== undefined))
+                fail('فروش نقدی بدون نام، خریدار یا دریافت جداگانه ندارد.');
+            const line = { lot: lotId, grams: n(r.grams, 'وزن خالص', 1, 1e12), price: n(r.price, 'نرخ', 1, 1e12) };
+            const payment = mode === 'cash' ? { anonymousCash: true } : { buyer: id(r.buyer), received: n(r.received ?? 0, 'دریافت نقدی'), bankReceived: n(r.bankReceived ?? 0, 'دریافت بانکی') };
+            return { note: string(r.note), sale: { ...payment, consignmentLot: lotId, lines: [line] } };
+        }
+        catch (e) {
+            return rowError(i, e);
+        }
+    });
+    const weight = total(prepared.map(r => r.sale.lines[0].grams));
+    if (weight > n(lot.remaining_g, 'ماندهٔ بار'))
+        fail('جمع وزن ردیف‌ها بیشتر از ماندهٔ این بار است. هیچ فروشی ثبت نشد.');
+    const group = await get(c, 'INSERT INTO consignment_sale_batch(lot_id,actor,work_day)VALUES($1,$2,$3) RETURNING id', [lotId, a.id, day]);
+    const invoices = [];
+    for (const [i, row] of prepared.entries()) {
+        try {
+            const inv = await recordSale(c, a, row.sale, row.note, day, { id: id(group.id), row: i + 1 });
+            invoices.push(inv.id);
+        }
+        catch (e) {
+            rowError(i, e);
+        }
+    }
+    return { id: group.id, invoice_ids: invoices, remaining_g: String(n(lot.remaining_g) - weight) };
 }
 export async function execute(c, a, k, d) {
     if (fiscalActions.has(k))
@@ -140,50 +231,8 @@ export async function execute(c, a, k, d) {
             const s = await shift(c, a), expected = await cashExpected(c, s);
             return get(c, 'UPDATE shift_state SET closed_at=now(),counted=$2,expected=$3 WHERE id=$1 RETURNING *', [s.id, n(d.counted, 'وجه شمارش‌شده'), expected]);
         }
-        case 'sale': {
-            const s = await shift(c, a), anonymous = d.anonymousCash === true, scope = d.consignmentLot === undefined ? null : id(d.consignmentLot);
-            if (anonymous && (!scope || d.buyer !== undefined || d.received !== undefined || d.bankReceived !== undefined))
-                fail('فروش نقدی بدون نام برای یک بار حق‌العمل‌کاری است و کل مبلغ را نقد ثبت می‌کند.');
-            if (!Array.isArray(d.lines) || d.lines.length < 1 || d.lines.length > 80)
-                fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
-            const lines = d.lines.map((l) => {
-                const g = n(l.grams, 'وزن خالص (گرم)', 1, 1e12), rate = n(l.price, 'نرخ هر کیلو', 1, 1e12), grossValue = n(prorate(g, rate, 1000), 'مبلغ ردیف', 1), discount = n(l.discount ?? 0, 'تخفیف ردیف', 0, grossValue - 1);
-                if (discount && a.role === 'seller')
-                    fail('ثبت تخفیف نیاز به حسابدار یا مدیر دارد.');
-                const mode = choice(l.weightMode ?? 'net', ['net', 'gross_tare'], 'روش وزن‌گیری');
-                const gross = mode === 'gross_tare' ? n(l.grossGrams, 'وزن ناخالص', 1, 1e12) : null;
-                const tare = mode === 'gross_tare' ? n(l.tareGrams, 'وزن ظرف', 0, 1e12) : null;
-                if (gross !== null && tare !== null && (gross <= tare || gross - tare !== g))
-                    fail('وزن خالص باید برابر ناخالص منهای وزن ظرف باشد.');
-                return { lot: id(l.lot), g, rate, value: grossValue - discount, discount, mode, gross, tare };
-            });
-            const ids = [...new Set(lines.map(l => l.lot))].sort((a, b) => a - b);
-            const lots = new Map();
-            for (const key of ids)
-                lots.set(key, await get(c, 'SELECT l.*,p.name product_label FROM lot l JOIN product p ON p.id=l.product_id WHERE l.id=$1 FOR UPDATE OF l', [key], 'بار پیدا نشد.'));
-            if (scope && (lines.some(line => line.lot !== scope) || lots.get(scope)?.kind !== 'consignment'))
-                fail('همهٔ اقلام باید از همین بار حق‌العمل‌کاری باشند.');
-            const t = total(lines.map(l => l.value)), received = anonymous ? t : n(d.received ?? 0, 'مبلغ نقدی', 0, t), bank = n(d.bankReceived ?? 0, 'مبلغ کارت/حوالهٔ تأییدشده', 0, t - received);
-            if (anonymous)
-                await c.query("INSERT INTO party(name,active,is_cash_customer) VALUES('نقدی بدون نام',false,true) ON CONFLICT (is_cash_customer) WHERE is_cash_customer DO NOTHING");
-            const party = anonymous ? await get(c, 'SELECT id,name FROM party WHERE is_cash_customer', []) : await get(c, 'SELECT id,name FROM party WHERE id=$1 AND active AND NOT is_cash_customer', [id(d.buyer)], 'خریدار فعال را انتخاب کنید.');
-            const buyer = id(party.id);
-            const inv = await get(c, 'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)RETURNING id', [buyer, who, s.id, t, received, m, bank, party.name, day.day]);
-            const e = [row('cash', received), row('bank', bank), row('receivable', t - received - bank, buyer)];
-            for (const line of lines) {
-                const l = lots.get(line.lot);
-                const before = Number(l.remaining_g);
-                await stock(c, who, l, -line.g, 'sale', Number(inv.id));
-                const basis = l.kind === 'owned' ? prorate(Number(l.cost), before, Number(l.initial_g)) - prorate(Number(l.cost), before - line.g, Number(l.initial_g)) : 0;
-                await c.query('INSERT INTO invoice_line(invoice_id,lot_id,grams,price,amount,cost_basis,product_label,discount,weight_mode,gross_g,tare_g)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [inv.id, l.id, line.g, line.rate, line.value, basis, l.product_label, line.discount, line.mode, line.gross, line.tare]);
-                if (l.kind === 'owned')
-                    e.push(row('sales', -line.value), row('cogs', basis), row('inventory', -basis));
-                else
-                    e.push(row('payable', -line.value, Number(l.owner_id)));
-            }
-            await post(c, who, 'sale', Number(inv.id), e, m);
-            return inv;
-        }
+        case 'sale': return recordSale(c, a, d, m, day.day);
+        case 'consignmentBatch': return recordConsignmentBatch(c, a, d, day.day);
         case 'return': {
             const beforeLine = await get(c, `SELECT il.invoice_id,p.is_cash_customer FROM invoice_line il
       JOIN invoice i ON i.id=il.invoice_id JOIN party p ON p.id=i.buyer_id WHERE il.id=$1`, [id(d.line)]);

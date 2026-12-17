@@ -1,9 +1,9 @@
-import { storageServiceDataset } from './storage-service.js?v=68fd4d36e881';
-import { commissionRulesDataset } from './commission-rules.js?v=68fd4d36e881';
-import { intakeManifestDataset } from './intake-manifest.js?v=68fd4d36e881';
-import { inventoryCountsSql } from './inventory-count.js?v=68fd4d36e881';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=68fd4d36e881';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=68fd4d36e881';
+import { storageServiceDataset } from './storage-service.js?v=f01cb9e3f8a5';
+import { commissionRulesDataset } from './commission-rules.js?v=f01cb9e3f8a5';
+import { intakeManifestDataset } from './intake-manifest.js?v=f01cb9e3f8a5';
+import { inventoryCountsSql } from './inventory-count.js?v=f01cb9e3f8a5';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=f01cb9e3f8a5';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=f01cb9e3f8a5';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 export const datasets = {
@@ -78,7 +78,7 @@ export const datasets = {
     users: { sql: 'SELECT id,username,role,active FROM app_user ORDER BY id', roles: [] }
 };
 export const consignmentLotQuery = lotProjection + " WHERE l.kind='consignment' AND l.id=$1";
-export const consignmentLotSalesQuery = `SELECT il.id,il.invoice_id,i.work_day,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
+export const consignmentLotSalesQuery = `SELECT il.id,il.invoice_id,i.work_day,i.consignment_batch_id,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
  (il.grams-il.returned_g)::text net_g,(il.amount-il.returned_amount)::text net_amount,sl.settlement_id,
  CASE WHEN b.is_cash_customer OR i.received=i.total THEN 'full_cash'
  WHEN i.received+i.bank_received=0 THEN 'on_credit'
