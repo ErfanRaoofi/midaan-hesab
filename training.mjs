@@ -1,7 +1,7 @@
-import {PGlite} from './vendor/index.js';
-import {allow,execute} from './engine/ops.js';
-import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
-import {choice,id,string,fail} from './engine/core.js';
+import {PGlite} from './vendor/index.js?v=1b38a8bc2d59';
+import {allow,execute} from './engine/ops.js?v=1b38a8bc2d59';
+import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=1b38a8bc2d59';
+import {choice,id,string,fail} from './engine/core.js?v=1b38a8bc2d59';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -63,7 +63,7 @@ export async function makeTraining(migrations){
     if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');
     const {sql,roles}=datasets[name];
     if(active.role!=='admin'&&roles&&!roles.includes(active.role))return json({message:'دسترسی ندارید.'},403);
-    const args=name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
+    const args=name==='dashboard'?[active.id,active.role]:name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
     return json((await db.query(sql,args)).rows);
    }
    if(path.startsWith('invoice/')){

@@ -1,4 +1,21 @@
 export const datasets = {
+    dashboard: { sql: `WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Tehran')::date AS d),
+ sales AS (
+   SELECT count(*) AS invoices,COALESCE(sum(i.total),0) AS gross,
+    COALESCE(sum(GREATEST(0,i.total-i.received-i.bank_received
+     -COALESCE((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)
+     -COALESCE((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0))),0) AS due
+   FROM invoice i,today WHERE $2::text<>'warehouse' AND i.work_day=today.d
+    AND ($2::text<>'seller' OR i.actor=$1::bigint)
+ ), stock AS (SELECT count(*) AS open_lots,COALESCE(sum(remaining_g),0) AS stock_g FROM lot WHERE remaining_g>0)
+ SELECT today.d::text AS day,
+ CASE WHEN $2::text='warehouse' THEN NULL ELSE sales.invoices::text END AS invoices,
+ CASE WHEN $2::text='warehouse' THEN NULL ELSE sales.gross::text END AS gross,
+ CASE WHEN $2::text='warehouse' THEN NULL ELSE sales.due::text END AS due,
+ stock.open_lots::text,stock.stock_g::text,
+ EXISTS (SELECT 1 FROM shift_state WHERE actor=$1 AND closed_at IS NULL) AS shift_open,
+ EXISTS (SELECT 1 FROM market_day WHERE day=today.d) AS day_closed
+ FROM today,sales,stock` },
     parties: { sql: 'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000' },
     products: { sql: 'SELECT id,code,name FROM product WHERE active ORDER BY name,id LIMIT 1000' },
     warehouses: { sql: 'SELECT id,name FROM warehouse ORDER BY id' },
