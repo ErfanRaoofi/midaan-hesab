@@ -204,3 +204,6 @@ m-persian-date{display:block;min-width:0}
 .archive-shell{max-width:1080px;margin:auto;padding:clamp(15px,4vw,36px);min-height:100dvh}
 .archive-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:18px}
 @media(max-width:580px){.context-switch{max-inline-size:32vw;padding-inline:5px;font-size:12px}.top-meta .status{display:none}}
+.settlement-preview input[type="checkbox"]{width:20px;height:20px;accent-color:var(--accent)}
+.settlement-preview .table-area{max-height:34vh}
+@media print{.receipt table tr{break-inside:avoid}}

@@ -1,8 +1,12 @@
+import {storageServiceDataset} from './storage-service.js';
+import {commissionRulesDataset} from './commission-rules.js';
 import {intakeManifestDataset} from './intake-manifest.js';
 import {inventoryCountsSql} from './inventory-count.js';
 import {nearDueCheques,nearDueChequeTotals} from './cheque-report.js';
 import {fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
+ storageServices:storageServiceDataset,
+ commissionRules:commissionRulesDataset,
  intakeManifests:intakeManifestDataset,
  inventoryCounts:{sql:inventoryCountsSql,roles:['warehouse','accountant']},
  nearDueCheques,nearDueChequeTotals,

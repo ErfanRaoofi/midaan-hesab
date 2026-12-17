@@ -35,8 +35,8 @@ async function event(c:PoolClient,year:string,a:FiscalActor,action:string,note='
 async function ledgerAt(c:PoolClient,through:string){
  // One continuous ledger. For presentation, close the net of temporary accounts into opening equity.
  const {rows}=await c.query(`WITH live AS (
-  SELECT CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense') THEN 'opening' ELSE account END AS account,
-    CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense') THEN NULL ELSE party_id END AS party_id,
+  SELECT CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense','storage_revenue') THEN 'opening' ELSE account END AS account,
+    CASE WHEN account IN('sales','commission','cogs','loss','cost_recovery','expense','storage_revenue') THEN NULL ELSE party_id END AS party_id,
     debit,credit
   FROM journal_line l JOIN journal j ON j.id=l.journal_id
   WHERE j.created_at < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Tehran')

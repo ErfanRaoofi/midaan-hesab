@@ -108,6 +108,29 @@
       @else{<input [type]="f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
     </div>}
     </div>
+    @if(panel==='storageService'&&storageEstimate;as estimate){
+     <div class="info-bar"><div><b>{{asId(estimate.days)}} روز × تعرفهٔ روزانه</b><p>مبلغ خدمت: {{format(estimate.amount,'money')}} {{currencyLabel}}. این مبلغ بهای کالا را تغییر نمی‌دهد.</p></div></div>
+    }
+    @if(panel==='settle'){
+     <div class="fiscal-review-block settlement-preview">
+      <div class="section-title"><h3>پیش‌نمایش صافی</h3><button class="ghost" type="button" (click)="previewSettlement()">محاسبهٔ پیش‌نمایش</button></div>
+      @if(settleHasMore){<p class="demo-info">۵۰۰ قلم اول در این نوبت آمادهٔ صافی‌اند. برای باقی اقلام، یک صافی دیگر بگیرید.</p>}
+      @if(settleRows.length){
+       <p class="muted">{{asId(settlementSelected)}} قلم انتخاب شده است. بعد از هر تغییر، پیش‌نمایش را دوباره بگیرید.</p>
+       <div class="table-area"><table><thead><tr><th>انتخاب</th><th>کالا</th><th>فاکتور</th><th>وزن خالص</th><th>مبلغ پس از برگشت</th></tr></thead>
+        <tbody>@for(line of settleRows;track line.id){<tr><td><input type="checkbox" [attr.aria-label]="'انتخاب قلم '+asId(line.id)" [checked]="settlePick?.has(''+line.id)??true" (change)="toggleSettlementRow(line,$any($event.target).checked)"></td><td>{{line.product}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.net_g,'weight')}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody>
+       </table></div>
+      }
+      @if(settlePreview;as p){
+       <div class="receipt-totals" aria-label="جمع پیش‌نمایش صافی">
+        <div><span>فروش پس از مرجوعی</span><b>{{format(p.gross,'money')}} {{currencyLabel}}</b></div>
+        <div><span>کارمزد</span><b>{{format(p.commission,'money')}} {{currencyLabel}}</b></div>
+        <div><span>کسورات</span><b>{{format(p.charge,'money')}} {{currencyLabel}}</b></div>
+        <div><span>خالص صافی</span><b>{{format(p.net,'money')}} {{currencyLabel}}</b></div>
+       </div>
+      }@else{<p class="muted">تا پیش از محاسبه و ثبت قطعی، هیچ سندی ایجاد نمی‌شود.</p>}
+     </div>
+    }
     @if(panel==='inventoryCount'&&countingLot;as current){
      <div class="info-bar"><div><b>موجودی دفتری: {{format(current['remaining_g'],'weight')}} کیلوگرم</b>
       <p>اگر هم‌زمان فروش یا انتقالی ثبت شود، شمارش تا بازخوانی مانده پذیرفته نمی‌شود.</p></div></div>
@@ -119,7 +142,7 @@
        <div class="section-title"><b>قلم {{asId(i+1)}}</b><button class="icon-btn" type="button" [disabled]="intakeLines.length===1" (click)="removeIntakeLine(i)" [attr.aria-label]="'حذف قلم '+(i+1)">×</button></div>
        <div class="fields">
         <div class="form-field field-note">کالا <m-combo [label]="'کالای قلم '+(i+1)" [options]="intakeProducts" [value]="line.product" (valueChange)="line.product=$event;dirty=true" /></div>
-        <label>نوع بار <select [ngModel]="line.kind" (ngModelChange)="setIntakeKind(line,$event)"><option value="consignment">امانی</option><option value="owned">خرید قطعی</option><option value="partnership">شراکتی</option></select></label>
+        <label>نوع بار <select [ngModel]="line.kind" (ngModelChange)="setIntakeKind(line,$event)"><option value="consignment">حق‌العمل‌کاری</option><option value="owned">خرید قطعی</option><option value="partnership">شراکتی</option></select></label>
         <label>روش توزین <select [ngModel]="line.weightMode" (ngModelChange)="setIntakeMode(line,$event)"><option value="net">وزن خالص مستقیم</option><option value="gross_tare">ناخالص منهای وزن ظرف</option></select></label>
         @if(line.weightMode==='net'){<label>وزن خالص (کیلو)<input faNumber inputmode="decimal" [(ngModel)]="line.net" (ngModelChange)="dirty=true"></label>}
         @else{
@@ -176,6 +199,10 @@
   @if(panel==='settlementItem'&&settlement){
    <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{asId(settlement['id'])}}</h3><p>{{settlement['owner_name']||settlement['owner_id']}}</p>
     <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(settlement['net'])}}</p>}<p>{{settlement['note']}}</p>
+    @if(settlement['rule_label']){<p class="muted">نسخهٔ کارمزد: {{settlement['rule_label']}}</p>}
+    @if(settlement['lines']?.length){<table aria-label="اقلام صافی قطعی"><thead><tr><th>کالا</th><th>فاکتور</th><th>مبلغ زمان صافی ({{currencyLabel}})</th></tr></thead>
+     <tbody>@for(line of settlement['lines'];track line.line_id){<tr><td>{{line.product}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody></table>}
+
    </article>
   }
   @if(panel==='partyStatementItem'&&partyStatement;as statement){
@@ -191,6 +218,17 @@
     <tbody>@for(e of statement['entries'];track e.journal_id){<tr><td>{{format(e.work_date,'date')}}</td><td>{{asId(e.journal_id)}} · {{format(e.source,'label')}}</td><td>{{e.note||'—'}}</td>
     <td>{{format(e.receivable_change,'money')}}</td><td>{{format(e.payable_change,'money')}}</td><td>{{format(e.receivable,'money')}}</td><td>{{format(e.payable,'money')}}</td></tr>}</tbody></table></div>
    }@else{<p class="muted">گردشی در این بازه ثبت نشده است.</p>}
+  }
+  @if(panel==='storageItem'&&storageReceipt;as bill){
+   <article id="print-area" class="receipt"><h3>قبض خدمت سردخانه · {{bill['ref']}}</h3>
+    <p>{{bill['owner']}} · {{bill['product']}} · {{bill['warehouse']}}</p>
+    <div class="receipt-totals">
+     <div><span>بازهٔ خدمت</span><b>{{format(bill['starts_on'],'date')}} تا {{format(bill['ends_on'],'date')}}</b></div>
+     <div><span>روز</span><b>{{asId(bill['days'])}}</b></div>
+     <div><span>تعرفهٔ روزانه</span><b>{{format(bill['rate'],'money')}} {{currencyLabel}}</b></div>
+     <div><span>مبلغ قبض</span><b>{{format(bill['total'],'money')}} {{currencyLabel}}</b></div>
+    </div><p>{{bill['note']}}</p>
+   </article>
   }
   @if(panel==='intakeItem'&&manifest;as record){
    <article id="print-area" class="receipt">
@@ -211,10 +249,10 @@
   <footer class="drawer-foot">
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    <div class="foot-actions">
-   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly" (click)="save(false)">{{panel==='partyReport'?(busy?'در حال دریافت…':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{panel==='partyReport'?(busy?'در حال دریافت…':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
-   @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
+   @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'||panel==='storageItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
    <button class="ghost" type="button" (click)="close()" [disabled]="busy||uncertain">بستن <kbd>Esc</kbd></button>
    </div>
   </footer>

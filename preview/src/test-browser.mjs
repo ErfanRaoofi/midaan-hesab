@@ -228,11 +228,48 @@ try{
  await page.getByRole('button',{name:'فهرست صاحب‌بار'}).tap();
  await page.getByRole('option',{name:'صاحب‌بار نمونهٔ سرو'}).tap();
  await page.getByRole('textbox',{name:/کارمزد به صدم درصد/}).fill('۸۰۰');
+ assert.equal(await page.getByRole('button',{name:/ثبت قطعی/}).isDisabled(),true);
+ await page.getByRole('button',{name:'محاسبهٔ پیش‌نمایش',exact:true}).tap();
+ const preview=page.locator('[aria-label="جمع پیش‌نمایش صافی"]');
+ await preview.getByText('۸۶۰٬۲۰۰٫۳ تومان',{exact:true}).waitFor();
+ const picks=page.getByRole('checkbox',{name:/انتخاب قلم/});
+ await picks.first().uncheck();
+ await preview.waitFor({state:'hidden'});
+ await picks.first().check();
+ await page.getByRole('button',{name:'محاسبهٔ پیش‌نمایش',exact:true}).tap();
+ await preview.getByText('۸۶۰٬۲۰۰٫۳ تومان',{exact:true}).waitFor();
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
  await page.getByRole('heading',{name:/صافی صاحب‌بار ·/}).waitFor();
  assert.match(await page.locator('#print-area').innerText(),/۸۶۰٬۲۰۰٫۳ تومان/);
+ await page.getByRole('table',{name:'اقلام صافی قطعی'}).waitFor();
  await page.getByRole('button',{name:'بستن فرم'}).tap();
  await page.emulateMedia({reducedMotion:'reduce'});
+ await go('قبض خدمت سردخانه','بخش سردخانه');
+ await page.getByRole('button',{name:/قبض خدمت جدید/}).tap();
+ const storage=page.getByRole('dialog',{name:'ثبت قبض خدمت سردخانه'});
+ await storage.getByRole('textbox',{name:'شماره قبض'}).fill('MOBILE-STORAGE');
+ await storage.getByRole('button',{name:'فهرست بار نگهداری‌شده'}).tap();
+ await page.getByRole('option',{name:/سیب قرمز/}).first().tap();
+ await storage.getByRole('button',{name:'فهرست محل نگهداری'}).tap();
+ await page.getByRole('option',{name:'انبار اصلی',exact:true}).tap();
+ for(const label of ['از تاریخ (شمسی)','تا تاریخ (شمسی)']){
+  await storage.getByRole('button',{name:'باز کردن تقویم '+label,exact:true}).tap();
+  const datePicker=page.getByRole('dialog',{name:'انتخاب تاریخ شمسی'});
+  await datePicker.getByRole('button',{name:'امروز',exact:true}).tap();
+  await datePicker.waitFor({state:'hidden'});
+ }
+ await storage.getByRole('textbox',{name:'تعرفهٔ هر روز (تومان)'}).fill('500');
+ await storage.getByRole('textbox',{name:'شرح خدمت'}).fill('نگهداری یک روز');
+ await storage.getByRole('button',{name:/ثبت قطعی/}).tap();
+ const serviceReceipt=page.getByRole('dialog',{name:'رسید خدمت سردخانه',exact:true});
+ await serviceReceipt.getByText(/قبض خدمت سردخانه · MOBILE-STORAGE/).waitFor();
+ await serviceReceipt.getByRole('button',{name:'بستن فرم'}).tap();
+ await serviceReceipt.waitFor({state:'hidden'});
+ const serviceRow=page.getByRole('row').filter({hasText:'MOBILE-STORAGE'});
+ await serviceRow.getByRole('button',{name:/مشاهده/}).tap();
+ await serviceReceipt.getByText(/قبض خدمت سردخانه · MOBILE-STORAGE/).waitFor();
+ await serviceReceipt.getByRole('button',{name:'بستن فرم'}).tap();
+ await serviceReceipt.waitFor({state:'hidden'});
  await go('فروش روزانه','دفتر روزانه');
  // Ensure the stock list is taller than the space below its anchor.
  const inserted=await page.evaluate(async()=>{
@@ -404,6 +441,8 @@ try{
  await intake.getByRole('button',{name:'فهرست کالای قلم 1'}).tap();
  await page.getByRole('option',{name:/سیب قرمز/}).first().tap();
  const row1=intake.getByRole('region',{name:'قلم 1',exact:true});
+ assert.equal(await row1.getByLabel('نوع بار').inputValue(),'consignment');
+ assert.equal(await row1.getByLabel('نوع بار').locator('option:checked').innerText(),'حق‌العمل‌کاری');
  await row1.getByLabel('وزن خالص (کیلو)',{exact:true}).fill('4');
  await intake.getByRole('button',{name:/افزودن قلم/}).tap();
  await intake.getByRole('button',{name:'فهرست کالای قلم 2'}).tap();

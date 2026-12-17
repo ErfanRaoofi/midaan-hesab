@@ -1,10 +1,12 @@
 import {PGlite} from './vendor/index.js';
-import {allow,execute} from './engine/ops.js';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js';
 import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js';
 import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
 import {partyStatementQuery} from './engine/party-statement.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js';
 import {choice,id,string,fail} from './engine/core.js';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js';
+import {storageServiceDetailQuery} from './engine/storage-service.js';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -89,6 +91,21 @@ export async function makeTraining(migrations,{empty=false}={}){
     const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
+   }
+   if(path==='settlement-preview'){
+    if(!['admin','accountant'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    return db.transaction(async trx=>json(await prepareSettlementForOwner(wrap(trx),settlementPreviewFields({
+     owner:params.get('owner'),rateBp:params.get('rateBp'),charge:params.get('charge'),commissionRule:params.get('commissionRule'),lineIds:params.get('lineIds')
+    }))));
+   }
+   if(path.startsWith('settlement/')){
+    if(!['admin','accountant'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    const header=(await db.query(settlementDetailQuery,[id(path.slice(11))])).rows[0];if(!header)fail('صافی پیدا نشد.');
+    return json({...header,lines:(await db.query(settlementDetailLinesQuery,[header.id])).rows});
+   }
+   if(path.startsWith('storage-service/')){
+    if(!['admin','accountant'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    const bill=(await db.query(storageServiceDetailQuery,[id(path.slice(16))])).rows[0];return json(bill??fail('قبض خدمت پیدا نشد.'));
    }
    if(path.startsWith('invoice/')){
     if(active.role==='warehouse')return json({message:'دسترسی ندارید.'},403);

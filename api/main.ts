@@ -7,8 +7,10 @@ import pg from 'pg';
 import {resolve} from 'node:path';
 import {fail,id} from './core.js';
 import {Tenancy,cookieOpts,hash} from './tenancy.js';
-import {allow,execute} from './ops.js';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './ops.js';
 import {partyStatementQuery} from './party-statement.js';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './settlement-preview.js';
+import {storageServiceDetailQuery} from './storage-service.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
 import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
@@ -65,6 +67,25 @@ class Api {
    const header=(await c.query(intakeManifestDetailQuery,[id(raw)])).rows[0];if(!header)fail('بارنامه پیدا نشد.');
    const rows=(await c.query(intakeManifestLinesQuery,[header.id])).rows;
    const lines=a.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;return {...header,lines};
+  });
+ }
+ @Get('settlement-preview')async previewSettlement(@Req() r:Request,@Query() query:Record<string,unknown>){
+  try{return await tenant.work(r,'read',async ({c,a})=>{
+   allow('settle',a);
+   return prepareSettlementForOwner(c,settlementPreviewFields({owner:query.owner,rateBp:query.rateBp,charge:query.charge,commissionRule:query.commissionRule,lineIds:query.lineIds}));
+  });}catch(e){safeError(e);}
+ }
+ @Get('settlement/:id')settlement(@Req() r:Request,@Param('id') raw:string){
+  return tenant.work(r,'read',async ({c,a})=>{
+   allow('settle',a);
+   const header=(await c.query(settlementDetailQuery,[id(raw)])).rows[0];if(!header)fail('صافی پیدا نشد.');
+   return {...header,lines:(await c.query(settlementDetailLinesQuery,[header.id])).rows};
+  });
+ }
+ @Get('storage-service/:id')storageService(@Req() r:Request,@Param('id') raw:string){
+  return tenant.work(r,'read',async ({c,a})=>{
+   allow('storageService',a);
+   const value=(await c.query(storageServiceDetailQuery,[id(raw)])).rows[0];return value??fail('قبض خدمت پیدا نشد.');
   });
  }
  @Get('invoice/:id')invoice(@Req() r:Request,@Param('id') raw:string){

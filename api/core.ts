@@ -1,6 +1,6 @@
 import {BadRequestException} from '@nestjs/common';
 import type {PoolClient} from 'pg';
-export const accounts = ['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'];
+export const accounts = ['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque','storage_revenue'];
 export function fail(m:string):never {throw new BadRequestException(m);}
 export function n(v:unknown, label='عدد', min=0, max=Number.MAX_SAFE_INTEGER):number {
   if(typeof v!=='number' && !(typeof v==='string' && /^\d+$/.test(v))) fail(label+' نامعتبر است.');

@@ -33,7 +33,22 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  const table=await c('data/lots');assert.equal(table.data.find(x=>x.id===lot).remaining_g,'0');
  const receipt=await c('invoice/'+first.id);assert.equal(receipt.data.total,'165000000');assert.equal(receipt.data.lines.length,2);
  await op('payment',{party:owner,kind:'pay',method:'bank',amount:20000000});
- const s=await op('settle',{owner,rateBp:800,charge:5000000});
+ const dayForRule=(await c('data/fiscalStatus')).data[0].today;
+ const priorDay=new Date(Date.parse(dayForRule+'T12:00:00Z')-86400000).toISOString().slice(0,10);
+ const oldRule=await op('commissionRuleCreate',{owner,label:'نسخهٔ قدیمی',effectiveOn:priorDay,rateBp:725});
+ const rule=await op('commissionRuleCreate',{owner,label:'نسخهٔ جاری',effectiveOn:dayForRule,rateBp:800});
+ const previewUrl=(ruleId,extra='')=>'settlement-preview?owner='+owner+'&charge=5000000&commissionRule='+ruleId+extra;
+ assert.equal((await c(previewUrl(oldRule.id))).status,400);
+ const part=(await c(previewUrl(rule.id,'&lineIds='+receipt.data.lines[0].id))).data;
+ assert.equal(part.rows.length,1);assert.equal(part.gross,120000000);
+ const preview=await c(previewUrl(rule.id));
+ assert.equal(preview.status,200);assert.equal(preview.data.commission,13200000);
+ assert.equal((await c('op/settle',{owner,commissionRule:rule.id,charge:5000010,previewKey:preview.data.previewKey},id())).status,400);
+ const s=await op('settle',{owner,commissionRule:rule.id,charge:5000000,previewKey:preview.data.previewKey});
+ assert.equal(String(s.commission_rule_id),rule.id);
+ const immutable=(await c('settlement/'+s.id)).data;
+ assert.equal(immutable.rule_label,'نسخهٔ جاری');
+ assert.equal(immutable.lines.length,2);
  assert.equal(s.commission,'13200000');assert.equal(s.net,'146800000');
  const balances=(await c('data/balances')).data;
  assert.equal(balances.find(x=>x.party_id===owner&&x.account==='payable').balance,'-126800000');
@@ -65,6 +80,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(fix.refund,4500000);assert.equal(fix.commission,360000);
  const corrected=(await c('data/invoices')).data.find(x=>x.id===first.id);
  assert.equal(corrected.due,'40500000');
+ assert.deepEqual((await c('settlement/'+s.id)).data,immutable,'returns do not alter saved printed settlement values');
  await op('payment',{invoice:first.id,party:buyer,amount:5000000,kind:'receive',method:'bank'});
  const assigned=(await c('data/invoices')).data.find(x=>x.id===first.id);
  assert.equal(assigned.due,'35500000');
@@ -92,6 +108,13 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  await op('inventoryCount',{lot:truck.lot_ids[0],grams:2300,note:'شمارش منفی'});
  assert.equal((await c('op/inventoryCount',{lot:truck.lot_ids[1],grams:101000,note:'بار ملکی اضافه'},id())).status,400);
  await op('inventoryCount',{lot:truck.lot_ids[1],grams:90000,note:'کسری بار ملکی'});
+ const service=await op('storageService',{ref:'SERV-'+suffix,lot:truck.lot_ids[1],warehouse:w,starts:dayForRule,ends:dayForRule,rate:400000,note:'قبض یک روز'});
+ const fee=(await c('storage-service/'+service.id)).data;
+ assert.deepEqual([fee.total,fee.rate,fee.days],['400000','400000',1]);
+ assert.equal((await c('op/storageService',{ref:'DOUBLE-'+suffix,lot:truck.lot_ids[1],warehouse:w,starts:dayForRule,ends:dayForRule,rate:400000,note:'هم‌پوشان'},id())).status,400);
+ const storageJournal=(await c('data/journal')).data.find(x=>x.source==='storage_service'&&String(x.ref)===String(service.id));
+ const postings=(await c('journal/'+storageJournal.id)).data.map(x=>[x.account,String(x.debit),String(x.credit)]);
+ assert.deepEqual(postings,[['receivable','400000','0'],['storage_revenue','0','400000']]);
  const reconciled=await pg.query('SELECT l.id FROM lot l LEFT JOIN stock_move m ON m.lot_id=l.id GROUP BY l.id HAVING coalesce(sum(m.delta_g),0)<>l.remaining_g');
  assert.equal(reconciled.rowCount,0);
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
