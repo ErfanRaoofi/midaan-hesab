@@ -93,7 +93,8 @@
       @if(f.kind==='money'&&fieldWords(model[f.key]||'')){<span class="amount-spelling">{{fieldWords(model[f.key]||'')}}</span>}}
       @else if(f.kind==='identifier'){
       <input faNumber="identifier" [attr.inputmode]="f.key==='phone'?'tel':null" [attr.aria-label]="labelUnit(f.label)" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" autocomplete="off">}
-      @else{<input [type]="f.kind==='date'?'date':f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
+      @else if(f.kind==='date'){<m-persian-date [label]="f.label" [value]="model[f.key]||''" (valueChange)="change(f.key,$event)" />}
+      @else{<input [type]="f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
     </div>}
     </div>
     @if(panel==='sale'){

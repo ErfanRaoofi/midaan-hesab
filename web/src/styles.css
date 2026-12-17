@@ -161,3 +161,32 @@ m-workspace-dashboard .dash-kpi .amount-spelling{font-size:11px}
  .drawer{margin:0;border-radius:0;height:auto;max-height:none;max-width:none;color:#000}
  .drawer::backdrop,.confirm-dialog,.confirm-dialog::backdrop{display:none!important}
 }
+
+/* Persian date: numeric typing plus a nested, focus-contained calendar. */
+m-persian-date{display:block;min-width:0}
+.date-control{display:flex;align-items:stretch;gap:6px}
+.date-control input{text-align:right;font-variant-numeric:tabular-nums}
+.date-trigger{min-width:44px;padding:5px;color:var(--accentDeep);background:#edf5ee}
+.date-trigger svg{width:21px;height:21px}
+.date-hint{display:block;color:#53695c;margin-top:3px}
+.date-hint.date-hint-error{color:#8f3023}
+.date-dialog{width:min(380px,calc(100vw - 24px));max-width:100%;max-height:calc(100dvh - 24px);padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #d5e5d8;border-radius:17px;background:#fff;color:var(--text);box-shadow:0 12px 60px #102f2655}
+.date-dialog::backdrop{background:#1b382b61;backdrop-filter:blur(3px)}
+.date-header{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 14px 11px;background:#f4f8ef;border-bottom:1px solid #e3ebe1}
+.date-header h2{color:#204932;font-size:19px;line-height:1.45}
+.date-close{min-width:40px;font-size:20px}
+.date-nav{display:grid;grid-template-columns:38px minmax(0,1.3fr) minmax(0,1fr) 38px;gap:6px;align-items:center;padding:11px 12px 4px}
+.date-nav select{background:#f9fbf8;font-size:13px;padding:3px 6px}
+.date-step{min-width:37px;padding:0}
+.date-step svg{width:15px;height:15px}
+.date-grid{table-layout:fixed;border-spacing:3px;padding:0 7px 4px;width:100%}
+.date-grid th,.date-grid td{padding:0;text-align:center;border:0;background:#fff;position:static;color:#395644}
+.date-grid th{font-size:12px;padding:3px 0}
+.date-day{display:grid;place-items:center;width:100%;min-height:42px;padding:0;border:1px solid transparent;border-radius:8px;background:#f3f7f1;color:#264733;font:inherit;font-weight:bold}
+.date-day:hover{background:#dcebdd}
+.date-day.date-today{border-color:#57916b}
+.date-day.date-selected{background:#246043;color:#fff}
+.date-footer{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:9px 13px 12px;border-top:1px solid #e9eee7}
+.date-footer button{min-height:42px}
+.date-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media print{.date-dialog,.date-dialog::backdrop{display:none!important}}
