@@ -1,4 +1,4 @@
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=04422155a1e4';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=e34ff32999fa';
 const writes = { party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (!Object.hasOwn(writes, action) && action !== 'user')
     fail('عملیات ناشناخته است.'); if (a.role !== 'admin' && !writes[action]?.includes(a.role))
