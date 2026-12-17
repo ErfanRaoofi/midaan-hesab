@@ -108,6 +108,29 @@
       @else{<input [type]="f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
     </div>}
     </div>
+    @if(panel==='inventoryCount'&&countingLot;as current){
+     <div class="info-bar"><div><b>موجودی دفتری: {{format(current['remaining_g'],'weight')}} کیلوگرم</b>
+      <p>اگر هم‌زمان فروش یا انتقالی ثبت شود، شمارش تا بازخوانی مانده پذیرفته نمی‌شود.</p></div></div>
+    }
+    @if(panel==='intakeManifest'){
+     <div class="section-title"><h3>اقلام بارنامه</h3><button class="ghost" type="button" (click)="addIntakeLine()" [disabled]="intakeLines.length>=50">＋ افزودن قلم</button></div>
+     @for(line of intakeLines;track line;let i=$index){
+      <section class="fiscal-review-block manifest-line" [attr.aria-label]="'قلم '+(i+1)">
+       <div class="section-title"><b>قلم {{asId(i+1)}}</b><button class="icon-btn" type="button" [disabled]="intakeLines.length===1" (click)="removeIntakeLine(i)" [attr.aria-label]="'حذف قلم '+(i+1)">×</button></div>
+       <div class="fields">
+        <div class="form-field field-note">کالا <m-combo [label]="'کالای قلم '+(i+1)" [options]="intakeProducts" [value]="line.product" (valueChange)="line.product=$event;dirty=true" /></div>
+        <label>نوع بار <select [ngModel]="line.kind" (ngModelChange)="setIntakeKind(line,$event)"><option value="consignment">امانی</option><option value="owned">خرید قطعی</option><option value="partnership">شراکتی</option></select></label>
+        <label>روش توزین <select [ngModel]="line.weightMode" (ngModelChange)="setIntakeMode(line,$event)"><option value="net">وزن خالص مستقیم</option><option value="gross_tare">ناخالص منهای وزن ظرف</option></select></label>
+        @if(line.weightMode==='net'){<label>وزن خالص (کیلو)<input faNumber inputmode="decimal" [(ngModel)]="line.net" (ngModelChange)="dirty=true"></label>}
+        @else{
+         <label>وزن ناخالص (کیلو)<input faNumber inputmode="decimal" [(ngModel)]="line.gross" (ngModelChange)="dirty=true"></label>
+         <label>وزن کل ظرف‌ها (کیلو)<input faNumber inputmode="decimal" [(ngModel)]="line.tare" (ngModelChange)="dirty=true"></label>
+        }
+        @if(line.kind==='owned'){<label>بهای خرید قلم ({{currencyLabel}})<input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="line.cost" (ngModelChange)="dirty=true"></label>}
+       </div>
+      </section>
+     }
+    }
     @if(panel==='sale'){
       <div class="section-title"><h3>اقلام فروش</h3><button class="ghost" type="button" (click)="addLine()">＋ ردیف</button></div>
       <div class="sale-rows data-grid">
@@ -169,6 +192,15 @@
     <td>{{format(e.receivable_change,'money')}}</td><td>{{format(e.payable_change,'money')}}</td><td>{{format(e.receivable,'money')}}</td><td>{{format(e.payable,'money')}}</td></tr>}</tbody></table></div>
    }@else{<p class="muted">گردشی در این بازه ثبت نشده است.</p>}
   }
+  @if(panel==='intakeItem'&&manifest;as record){
+   <article id="print-area" class="receipt">
+    <div class="receipt-head"><div><h3>رسید بارنامه {{record['waybill']}}</h3><p>{{record['owner']}} · {{record['warehouse']}}</p></div>
+     <div>{{format(record['work_day'],'date')}}<p>{{record['origin']||'—'}} · {{record['vehicle']||'—'}}</p></div></div>
+    <div class="table-area"><table><thead><tr><th>کالا</th><th>بار</th><th>خالص (کیلو)</th><th>ناخالص (کیلو)</th><th>ظرف (کیلو)</th></tr></thead>
+    <tbody>@for(line of record['lines'];track line.lot_id){<tr><td>{{line.product}}</td><td>{{asId(line.lot_id)}}</td><td>{{format(line.grams,'weight')}}</td><td>{{format(line.gross_g,'weight')}}</td><td>{{format(line.tare_g,'weight')}}</td></tr>}</tbody>
+    </table></div><p>{{record['carrier']}} {{record['note']}}</p>
+   </article>
+  }
   @if(panel==='fiscalItem'&&fiscal){<m-fiscal-review [record]="fiscal" [unit]="unit" />}
   @if(panel==='journalItem'){
    <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار ({{currencyLabel}})</th><th>بستانکار ({{currencyLabel}})</th></tr></thead><tbody>
@@ -181,7 +213,8 @@
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly" (click)="save(false)">{{panel==='partyReport'?(busy?'در حال دریافت…':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
-   @if(panel==='receipt'||panel==='settlementItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
+   @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
+   @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
    <button class="ghost" type="button" (click)="close()" [disabled]="busy||uncertain">بستن <kbd>Esc</kbd></button>
    </div>
   </footer>

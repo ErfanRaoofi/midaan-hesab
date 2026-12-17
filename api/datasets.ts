@@ -1,6 +1,10 @@
+import {intakeManifestDataset} from './intake-manifest.js';
+import {inventoryCountsSql} from './inventory-count.js';
 import {nearDueCheques,nearDueChequeTotals} from './cheque-report.js';
 import {fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
+ intakeManifests:intakeManifestDataset,
+ inventoryCounts:{sql:inventoryCountsSql,roles:['warehouse','accountant']},
  nearDueCheques,nearDueChequeTotals,
  partyStatementParties:{sql:'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000',roles:['accountant']},
  fiscalYears:{sql:fiscalYearsSql,roles:['accountant']},

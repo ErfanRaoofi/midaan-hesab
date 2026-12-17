@@ -3,6 +3,7 @@ import {allow,execute} from './engine/ops.js';
 import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js';
 import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
 import {partyStatementQuery} from './engine/party-statement.js';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js';
 import {choice,id,string,fail} from './engine/core.js';
 
 export const demoPassword='Demo-Midaan-1405';
@@ -81,6 +82,13 @@ export async function makeTraining(migrations,{empty=false}={}){
     if(active.role!=='admin'&&roles&&!roles.includes(active.role))return json({message:'دسترسی ندارید.'},403);
     const args=name==='dashboard'?[active.id,active.role]:name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
     return json((await db.query(sql,args)).rows);
+   }
+   if(path.startsWith('intake-manifest/')){
+    if(!['warehouse','accountant','admin'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    const header=(await db.query(intakeManifestDetailQuery,[id(path.slice(16))])).rows[0];if(!header)fail('بارنامه پیدا نشد.');
+    const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
+    const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
+    return json({...header,lines});
    }
    if(path.startsWith('invoice/')){
     if(active.role==='warehouse')return json({message:'دسترسی ندارید.'},403);

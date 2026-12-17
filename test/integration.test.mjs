@@ -76,6 +76,24 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  await op('cashTransfer',{from:0,to:otherBox,amount:2000000,note:'انتقال آزمایشی'});
  const closing=await op('close',{counted:118000000});assert.equal(closing.expected,'118000000');
  const finishOther=await other('op/close',{counted:2000000},id());assert.equal(finishOther.status,201);assert.equal(finishOther.data.expected,'2000000');
+ const receiptBody={waybill:'TRUCK-'+suffix,owner,warehouse:w,vehicle:'آزمایشی',lines:[
+  {product,kind:'consignment',weightMode:'gross_tare',grossGrams:3250,tareGrams:750},
+  {product,kind:'owned',weightMode:'net',grams:100000,cost:5000000}
+ ]};
+ const receiptKey=id();
+ const truck=await op('intakeManifest',receiptBody,receiptKey);
+ assert.deepEqual(await op('intakeManifest',receiptBody,receiptKey),truck);
+ assert.equal((await c('op/intakeManifest',receiptBody,id())).status,409);
+ const manifest=(await c('intake-manifest/'+truck.id)).data;
+ assert.deepEqual(manifest.lines.map(row=>String(row.grams)),['2500','100000']);
+ const surplus=await op('inventoryCount',{lot:truck.lot_ids[0],grams:3000,note:'شمارش مثبت',expectedGrams:2500});
+ assert.equal(String(surplus.difference_g),'500');
+ assert.equal((await c('op/inventoryCount',{lot:truck.lot_ids[0],grams:2000,note:'موجودی قدیمی',expectedGrams:2500},id())).status,400);
+ await op('inventoryCount',{lot:truck.lot_ids[0],grams:2300,note:'شمارش منفی'});
+ assert.equal((await c('op/inventoryCount',{lot:truck.lot_ids[1],grams:101000,note:'بار ملکی اضافه'},id())).status,400);
+ await op('inventoryCount',{lot:truck.lot_ids[1],grams:90000,note:'کسری بار ملکی'});
+ const reconciled=await pg.query('SELECT l.id FROM lot l LEFT JOIN stock_move m ON m.lot_id=l.id GROUP BY l.id HAVING coalesce(sum(m.delta_g),0)<>l.remaining_g');
+ assert.equal(reconciled.rowCount,0);
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);

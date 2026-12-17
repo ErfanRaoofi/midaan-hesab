@@ -9,6 +9,7 @@ import {fail,id} from './core.js';
 import {Tenancy,cookieOpts,hash} from './tenancy.js';
 import {allow,execute} from './ops.js';
 import {partyStatementQuery} from './party-statement.js';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
 import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 const env=process.env;
@@ -56,6 +57,14 @@ class Api {
    if(a.role!=='admin'&&node.roles&&!node.roles.includes(a.role))fail('دسترسی ندارید.');
    const args:(number|string|null)[]=name==='dashboard'?[a.id,a.role]:name==='shifts'?[a.id]:['invoices','payments'].includes(name)?[a.role==='seller'?a.id:null]:[];
    return (await c.query(node.sql,args)).rows;
+  });
+ }
+ @Get('intake-manifest/:id')intakeManifest(@Req() r:Request,@Param('id') raw:string){
+  return tenant.work(r,'read',async ({c,a})=>{
+   if(!['warehouse','accountant','admin'].includes(a.role))fail('دسترسی ندارید.');
+   const header=(await c.query(intakeManifestDetailQuery,[id(raw)])).rows[0];if(!header)fail('بارنامه پیدا نشد.');
+   const rows=(await c.query(intakeManifestLinesQuery,[header.id])).rows;
+   const lines=a.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;return {...header,lines};
   });
  }
  @Get('invoice/:id')invoice(@Req() r:Request,@Param('id') raw:string){

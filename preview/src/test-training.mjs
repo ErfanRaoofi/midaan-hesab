@@ -53,6 +53,30 @@ try{
  assert.equal((await call('journal/'+j.id)).length,2);
  await op('cashbox',{name:'صندوق سوم'});
  await op('cashTransfer',{from:0,to:seed.till.id,amount:250000,note:'انتقال تست'});
+ const truck={waybill:'WB-۳۱',owner:seed.owner.id,warehouse:w.id,vehicle:'خودرو تمرین',lines:[
+  {product:c.id,kind:'consignment',weightMode:'gross_tare',grossGrams:3250,tareGrams:750},
+  {product:c.id,kind:'owned',weightMode:'net',grams:100000,cost:5000000}
+ ]};
+ const manifest=await op('intakeManifest',truck);
+ assert.equal(manifest.lot_ids.length,2);
+ const manifestReceipt=await call('intake-manifest/'+manifest.id);
+ assert.deepEqual(manifestReceipt.lines.map(line=>[line.grams,line.gross_g,line.tare_g]),[['2500','3250','750'],['100000',null,null]]);
+ await op('intakeManifest',{...truck,waybill:'wb-31'},409);
+ await op('intakeManifest',{...truck,waybill:'bad',lines:[{...truck.lines[0],grams:2500}]},400);
+ const lotCount=(await list('lots')).length;
+ await op('intakeManifest',{...truck,waybill:'reject',lines:[truck.lines[0],{...truck.lines[1],product:999999}]},400);
+ assert.equal((await list('lots')).length,lotCount);
+ const firstCount=await op('inventoryCount',{lot:manifest.lot_ids[0],grams:3100,expectedGrams:2500,note:'شمارش اضافه'});
+ assert.equal(String(firstCount.difference_g),'600');
+ await op('inventoryCount',{lot:manifest.lot_ids[0],grams:2500,expectedGrams:2500,note:'نسخهٔ قدیمی'},400);
+ const shortage=await op('inventoryCount',{lot:manifest.lot_ids[0],grams:2700,expectedGrams:3100,note:'شمارش کسری'});
+ assert.equal(String(shortage.difference_g),'-400');
+ const unchanged=await op('inventoryCount',{lot:manifest.lot_ids[0],grams:2700,note:'شمارش برابر'});
+ assert.equal(String(unchanged.difference_g),'0');
+ await op('inventoryCount',{lot:manifest.lot_ids[1],grams:101000,note:'اضافه بدون قیمت'},400);
+ const ownedLoss=await op('inventoryCount',{lot:manifest.lot_ids[1],grams:90000,note:'کسری بار ملکی'});
+ assert.equal(String(ownedLoss.difference_g),'-10000');
+ assert.equal(String((await list('lots')).find(l=>String(l.id)===manifest.lot_ids[1]).remaining_g),'90000');
  await op('closeDay',{note:'پایان آزمایشی'},400);
  await op('close',{counted:5950000});
  await call('logout',{},200);
@@ -71,7 +95,7 @@ try{
  const warehouseDash=(await list('dashboard'))[0];
  assert.equal(warehouseDash.gross,null);assert.equal(warehouseDash.recent,null);assert.equal(warehouseDash.trend,null);
  assert(warehouseDash.products.length>0);
- assert.equal((await list('lots')).length,4);
+ assert.equal((await list('lots')).length,6);
  await call('data/fiscalYears',undefined,403);
  await call('op/fiscalCreate',{name:'غیرمجاز',starts:'2026-01-01',ends:'2026-12-31'},403);
  await call('data/nearDueCheques',undefined,403);

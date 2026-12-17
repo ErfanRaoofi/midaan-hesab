@@ -11,11 +11,11 @@ const item=(id:string,name?:string,action?:string,preset?:Record<string,string>)
 export const overview=item('dashboard');
 export const menuGroups:MenuGroup[]=[
  {id:'definitions',name:'تعاریف',icon:'◇',items:[item('parties'),item('products'),item('users'),item('fiscalYears')]},
- {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
+ {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
  {id:'accounting',name:'حسابداری',icon:'▧',items:[
   item('journal'),item('journal','سند افتتاحیه','manual',{opening:'yes'}),item('payments')
  ]},
- {id:'warehouse',name:'بخش سردخانه',icon:'▦',items:[item('warehouses'),item('movements')]},
+ {id:'warehouse',name:'بخش سردخانه',icon:'▦',items:[item('warehouses'),item('movements'),item('inventoryCounts')]},
  {id:'bank',name:'بانک',icon:'▱',items:[
   item('cheques'),item('cheques','ثبت چک','cheque'),item('cheques','تغییر وضعیت چک','chequeEvent')
  ]},

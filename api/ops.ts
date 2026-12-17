@@ -1,9 +1,11 @@
 import type {PoolClient} from 'pg';
 import {executeFiscal,fiscalActions,fiscalGate} from './fiscal.js';
+import {executeIntakeManifest} from './intake-manifest.js';
+import {executeInventoryCount} from './inventory-count.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
-const writes:Record<string,string[]>={party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
+const writes:Record<string,string[]>={intakeManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
 export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
@@ -22,7 +24,7 @@ async function stock(c:PoolClient,a:number,l:any,delta:number,why:string,ref?:nu
   await c.query('INSERT INTO stock_move(lot_id,delta_g,warehouse_id,reason,ref,actor)VALUES($1,$2,$3,$4,$5,$6)',[l.id,delta,place??l.warehouse_id,why,ref??null,a]);
   l.remaining_g=Number(l.remaining_g)+delta;
 }
-export async function execute(c:PoolClient,a:Actor,k:string,d:any) {
+export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> {
   if(fiscalActions.has(k))return executeFiscal(c,a,k,d);
   const who=a.id,m=string(d.note);
   // Serialize closing against financial operations; parallel operations acquire a shared lock.
@@ -33,6 +35,8 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any) {
     if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
   }
   switch(k){
+  case 'intakeManifest': return executeIntakeManifest(c,who,d,lotBody=>execute(c,a,'lot',lotBody));
+  case 'inventoryCount': return executeInventoryCount(c,who,d,(lotId,grams,note)=>execute(c,a,'loss',{lot:lotId,grams,note}));
   case 'party': return get(c,'INSERT INTO party(name,phone)VALUES($1,$2)RETURNING id',[string(d.name,'نام طرف حساب',true),string(d.phone,'تلفن',false,32)]);
   case 'product': return get(c,'INSERT INTO product(code,name)VALUES($1,$2)RETURNING id',[string(d.code,'کد کالا',true,50),string(d.name,'نام کالا',true)]);
   case 'warehouse': return get(c,'INSERT INTO warehouse(name)VALUES($1)RETURNING id',[string(d.name,'نام انبار',true)]);
