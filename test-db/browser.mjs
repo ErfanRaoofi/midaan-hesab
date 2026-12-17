@@ -78,6 +78,7 @@ try {
  await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'mobile width should fit');
  assert.deepEqual(external,[],'no WAN requests');assert.deepEqual(errors,[]);
+ await ctx.close();
  const mobile=await browser.newContext({viewport:{width:390,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});
  await mobile.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
  const phone=await mobile.newPage();phone.setDefaultTimeout(7500);await phone.goto(base);
