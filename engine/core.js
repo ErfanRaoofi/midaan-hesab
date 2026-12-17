@@ -1,4 +1,4 @@
-import { BadRequestException } from './compat.js?v=1b38a8bc2d59';
+import { BadRequestException } from './compat.js?v=04422155a1e4';
 export const accounts = ['cash', 'bank', 'receivable', 'payable', 'inventory', 'sales', 'commission', 'cogs', 'loss', 'cost_recovery', 'cheque', 'cheque_collection', 'opening', 'expense', 'issued_cheque'];
 export function fail(m) { throw new BadRequestException(m); }
 export function n(v, label = 'عدد', min = 0, max = Number.MAX_SAFE_INTEGER) {

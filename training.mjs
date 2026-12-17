@@ -1,7 +1,7 @@
-import {PGlite} from './vendor/index.js?v=1b38a8bc2d59';
-import {allow,execute} from './engine/ops.js?v=1b38a8bc2d59';
-import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=1b38a8bc2d59';
-import {choice,id,string,fail} from './engine/core.js?v=1b38a8bc2d59';
+import {PGlite} from './vendor/index.js?v=04422155a1e4';
+import {allow,execute} from './engine/ops.js?v=04422155a1e4';
+import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=04422155a1e4';
+import {choice,id,string,fail} from './engine/core.js?v=04422155a1e4';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
