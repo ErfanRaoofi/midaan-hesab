@@ -1,9 +1,9 @@
-import { storageServiceDataset } from './storage-service.js?v=f8c6401b49ac';
-import { commissionRulesDataset } from './commission-rules.js?v=f8c6401b49ac';
-import { intakeManifestDataset } from './intake-manifest.js?v=f8c6401b49ac';
-import { inventoryCountsSql } from './inventory-count.js?v=f8c6401b49ac';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=f8c6401b49ac';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=f8c6401b49ac';
+import { storageServiceDataset } from './storage-service.js?v=0b0bff4122c3';
+import { commissionRulesDataset } from './commission-rules.js?v=0b0bff4122c3';
+import { intakeManifestDataset } from './intake-manifest.js?v=0b0bff4122c3';
+import { inventoryCountsSql } from './inventory-count.js?v=0b0bff4122c3';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=0b0bff4122c3';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=0b0bff4122c3';
 const lotList = (onlyConsignment = false) => `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 export const datasets = {
     storageServices: storageServiceDataset,
@@ -62,7 +62,12 @@ export const datasets = {
     shifts: { sql: 'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200', roles: ['seller', 'accountant'] },
     payments: { sql: 'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500', roles: ['accountant', 'seller'] },
     cheques: { sql: 'SELECT c.*,p.name party FROM cheque c JOIN party p ON p.id=c.party_id ORDER BY c.id DESC LIMIT 500', roles: ['accountant'] },
-    shipments: { sql: 'SELECT s.*,p.name partner FROM shipment s JOIN party p ON p.id=s.partner_id ORDER BY s.id DESC LIMIT 500', roles: ['accountant', 'warehouse'] },
+    shipments: { sql: `SELECT s.*,p.name partner,s.grams-s.sold_g-s.returned_g-s.loss_g AS remaining_g
+  FROM shipment s JOIN party p ON p.id=s.partner_id ORDER BY (s.state='open') DESC,s.id DESC LIMIT 500`, roles: ['accountant', 'warehouse'] },
+    shipmentResults: { sql: `SELECT r.id,r.shipment_id,r.work_day,p.name partner,r.sold_g,r.returned_g,r.loss_g,
+   r.proceeds,r.fee,r.proceeds-r.fee AS net,r.before_g,r.remaining_g,r.note
+   FROM shipment_result r JOIN shipment s ON s.id=r.shipment_id JOIN party p ON p.id=s.partner_id
+   ORDER BY r.id DESC LIMIT 500`, roles: ['accountant'] },
     journal: { sql: 'SELECT j.id,j.source,j.ref,j.note,j.created_at,sum(l.debit) debit,sum(l.credit) credit FROM journal j JOIN journal_line l ON l.journal_id=j.id GROUP BY j.id ORDER BY j.id DESC LIMIT 500', roles: ['accountant'] },
     balances: { sql: "SELECT account,p.id party_id,p.name party,sum(j.debit) debit,sum(j.credit) credit,sum(j.debit-j.credit) balance FROM journal_line j LEFT JOIN party p ON p.id=j.party_id GROUP BY account,p.id,p.name ORDER BY account,p.name", roles: ['accountant'] },
     adjustments: { sql: "SELECT a.*, il.invoice_id,p.name buyer FROM adjustment a JOIN invoice_line il ON il.id=a.return_line_id JOIN invoice i ON i.id=il.invoice_id JOIN party p ON p.id=i.buyer_id ORDER BY a.id DESC LIMIT 500", roles: ['accountant'] },

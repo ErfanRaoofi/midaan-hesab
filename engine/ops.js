@@ -1,10 +1,10 @@
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=f8c6401b49ac';
-import { executeIntakeManifest } from './intake-manifest.js?v=f8c6401b49ac';
-import { executeInventoryCount } from './inventory-count.js?v=f8c6401b49ac';
-import { executeStorageService } from './storage-service.js?v=f8c6401b49ac';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=f8c6401b49ac';
-import { prepareSettlement } from './settlement-preview.js?v=f8c6401b49ac';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=f8c6401b49ac';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=0b0bff4122c3';
+import { executeIntakeManifest } from './intake-manifest.js?v=0b0bff4122c3';
+import { executeInventoryCount } from './inventory-count.js?v=0b0bff4122c3';
+import { executeStorageService } from './storage-service.js?v=0b0bff4122c3';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=0b0bff4122c3';
+import { prepareSettlement } from './settlement-preview.js?v=0b0bff4122c3';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=0b0bff4122c3';
 const writes = { storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
@@ -284,15 +284,35 @@ export async function execute(c, a, k, d) {
         case 'sentResult': {
             const s = await one(c, 'shipment', id(d.shipment), true);
             if (s.state !== 'open')
-                fail('صافی ارسال قبلاً بسته شده است.');
-            const sold = n(d.sold, 'فروش وزنی', 0, Number(s.grams)), returned = n(d.returned, 'برگشت وزنی', 0, Number(s.grams)), gross = n(d.proceeds, 'فروش اعلامی'), fee = n(d.fee ?? 0, 'کسورات', 0, gross);
-            if (sold + returned !== Number(s.grams) || (sold === 0) !== (gross === 0))
-                fail('فروش و برگشت باید کل بار ارسالی را پوشش دهد.');
-            const lot = await one(c, 'lot', Number(s.lot_id), true);
-            await stock(c, who, lot, returned, 'consignment_back', Number(s.id));
-            await c.query("UPDATE shipment SET sold_g=$2,returned_g=$3,proceeds=$4,fee=$5,state='closed' WHERE id=$1", [s.id, sold, returned, gross, fee]);
-            await post(c, who, 'shipment_settlement', Number(s.id), [row('receivable', gross - fee, Number(s.partner_id)), row('payable', -(gross - fee), Number(lot.owner_id))], m);
-            return { id: s.id };
+                fail('نتیجهٔ این ارسال قبلاً کامل شده است.');
+            const before = n(s.grams, 'وزن ارسال', 1) - total([n(s.sold_g), n(s.returned_g), n(s.loss_g)]);
+            const progressive = d.expectedRemainingGrams !== undefined;
+            if (progressive && n(d.expectedRemainingGrams, 'ماندهٔ مورد انتظار') !== before)
+                fail('ماندهٔ ارسال عوض شده است. فرم را دوباره باز کنید.');
+            const sold = n(d.sold, 'فروش وزنی', 0, before), returned = n(d.returned, 'برگشت وزنی', 0, before), lost = n(d.loss ?? 0, 'وزن افت', 0, before), gross = n(d.proceeds, 'فروش اعلامی'), fee = n(d.fee ?? 0, 'کسورات', 0, gross);
+            const accounted = total([sold, returned, lost]);
+            if (!accounted || accounted > before)
+                fail('جمع فروش، برگشت و افت باید بیشتر از صفر و حداکثر به اندازهٔ ماندهٔ ارسال باشد.');
+            if (!progressive && (accounted !== before || lost))
+                fail('ثبت یک‌مرحله‌ای باید کل مانده را با فروش یا برگشت پوشش دهد.');
+            if ((sold === 0) !== (gross === 0))
+                fail('وزن فروش و مبلغ آن باید هر دو مثبت یا هر دو صفر باشند.');
+            if (lost && !m)
+                fail('برای ثبت افت، دلیل آن را در توضیحات بنویسید.');
+            const left = before - accounted, state = left ? 'open' : 'closed';
+            // Guard exact cumulative amounts before writing the immutable report and its effects.
+            total([n(s.proceeds), gross]);
+            total([n(s.fee), fee]);
+            const lot = await one(c, 'lot', id(s.lot_id), true);
+            const event = await get(c, `INSERT INTO shipment_result
+      (shipment_id,actor,sold_g,returned_g,loss_g,proceeds,fee,before_g,remaining_g,note,work_day)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [s.id, who, sold, returned, lost, gross, fee, before, left, m, day.day]);
+            await stock(c, who, lot, returned, 'consignment_report_back', id(event.id));
+            await c.query(`UPDATE shipment SET sold_g=sold_g+$2,returned_g=returned_g+$3,
+       loss_g=loss_g+$4,proceeds=proceeds+$5,fee=fee+$6,state=$7 WHERE id=$1`, [s.id, sold, returned, lost, gross, fee, state]);
+            const net = gross - fee;
+            await post(c, who, 'shipment_result', id(event.id), [row('receivable', net, id(s.partner_id)), row('payable', -net, id(lot.owner_id))], m);
+            return { id: s.id, report_id: event.id, remaining_g: String(left), state };
         }
         case 'manual': {
             if (!m)
