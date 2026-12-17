@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import {Body, Controller, Get, Post, Param, Query, Req, Res, Module, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
+import {Body, Controller,HttpCode, Get, Post, Param, Query, Req, Res, Module, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
 import {NestFactory} from '@nestjs/core';
 import express from 'express';
 import type {Request,Response,NextFunction} from 'express';
@@ -13,6 +13,7 @@ import {settlementDetailQuery,settlementDetailLinesQuery} from './settlement-pre
 import {storageServiceDetailQuery} from './storage-service.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
+import {prepareBankReconciliation} from './bank-reconciliation.js';
 import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
@@ -68,6 +69,9 @@ class Api {
    const rows=(await c.query(intakeManifestLinesQuery,[header.id])).rows;
    const lines=a.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;return {...header,lines};
   });
+ }
+ @Post('bank-reconciliation')@HttpCode(200)bankReconciliation(@Req() r:Request,@Body() b:unknown){
+  return tenant.work(r,'read',async ({c,a})=>prepareBankReconciliation(c,a.role,b));
  }
  @Get('consignment-case/:id')consignmentCase(@Req() r:Request,@Param('id') raw:string){
   return tenant.work(r,'read',async ({c,a})=>{

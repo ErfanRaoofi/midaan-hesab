@@ -1,3 +1,4 @@
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js';
 import {PGlite} from './vendor/index.js';
 import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js';
 import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js';
@@ -91,6 +92,9 @@ export async function makeTraining(migrations,{empty=false}={}){
     const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
+   }
+   if(path==='bank-reconciliation'){
+    return db.transaction(async trx=>json(await prepareBankReconciliation(wrap(trx),active.role,JSON.parse(opts.body??'null'))));
    }
    if(path.startsWith('consignment-case/')){
     const caseId=id(path.slice('consignment-case/'.length));

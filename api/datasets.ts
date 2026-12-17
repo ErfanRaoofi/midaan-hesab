@@ -1,3 +1,4 @@
+import {partnershipTermsDataset} from './partnership-terms.js';
 import {storageServiceDataset} from './storage-service.js';
 import {commissionRulesDataset} from './commission-rules.js';
 import {intakeManifestDataset} from './intake-manifest.js';
@@ -12,6 +13,7 @@ const consignmentCaseProjection=`SELECT h.id,h.waybill_ref AS waybill,h.owner_id
    JOIN lot l ON l.id=c.lot_id WHERE c.manifest_id=h.id
   ) v WHERE v.items>0`;
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
+ partnershipTerms:partnershipTermsDataset,
  storageServices:storageServiceDataset,
  commissionRules:commissionRulesDataset,
  intakeManifests:intakeManifestDataset,

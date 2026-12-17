@@ -54,11 +54,22 @@ async function closeSnapshot(c:PoolClient,through:string){
  WHERE sm.created_at < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Tehran')
  GROUP BY sm.lot_id,l.lot_ref,p.name,o.name,w.id,w.name HAVING SUM(sm.delta_g)>0
  ORDER BY w.id,sm.lot_id`,[through])).rows;
- const cheques=(await c.query(`SELECT c.id::text,c.ref,c.direction,c.state,c.due::text,c.amount::text,p.name AS party
+ const cheques=(await c.query(`SELECT c.id::text,c.ref,c.direction,h.state,c.due::text,c.amount::text,p.name AS party
  FROM cheque c JOIN party p ON p.id=c.party_id
+ LEFT JOIN LATERAL (
+  SELECT e.state FROM cheque_event e
+  WHERE e.cheque_id=c.id AND e.created_at < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Tehran')
+  ORDER BY e.created_at DESC,e.id DESC LIMIT 1
+ ) before_cutoff ON true
+ CROSS JOIN LATERAL (
+  SELECT COALESCE(before_cutoff.state,
+   CASE WHEN EXISTS(SELECT 1 FROM cheque_event e WHERE e.cheque_id=c.id)
+    THEN CASE WHEN c.direction='in' THEN 'received' ELSE 'issued' END
+    ELSE c.state END) AS state
+ ) h
  WHERE c.created_at < (($1::date+1)::timestamp AT TIME ZONE 'Asia/Tehran')
- AND ((c.direction='in' AND c.state IN('received','collection'))
-  OR (c.direction='out' AND c.state='issued')) ORDER BY c.due,c.id`,[through])).rows;
+ AND ((c.direction='in' AND h.state IN('received','collection'))
+  OR (c.direction='out' AND h.state='issued')) ORDER BY c.due,c.id`,[through])).rows;
  return {through,carry,stock,cheques};
 }
 export async function fiscalReview(c:PoolClient,a:FiscalActor,raw:unknown){

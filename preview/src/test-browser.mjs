@@ -199,7 +199,7 @@ try{
  const banking=await expand('بانک');
  assert.equal(await chevron.evaluate(tip),'down');
  assert.deepEqual(await banking.getByRole('button').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[•＋] */,''))),
-  ['چک‌ها','ثبت چک','تغییر وضعیت چک']);
+  ['مغایرت بانک تجمیعی','چک‌ها','ثبت چک','تغییر وضعیت چک']);
  await expand('حسابداری');
  assert.equal(await topNav.getByRole('button',{name:'بانک',exact:true}).getAttribute('aria-expanded'),'false');
  assert.equal(await chevron.evaluate(tip),'left');
@@ -415,6 +415,40 @@ try{
  assert(statementData.entries.every(row=>row.work_date===tehran));
  await statement.getByRole('button',{name:'بستن فرم'}).tap();
  await statement.waitFor({state:'hidden'});
+ await go('مغایرت بانک تجمیعی','بانک');
+ await page.getByRole('button',{name:/مقایسهٔ جدید/}).tap();
+ const bankForm=page.getByRole('dialog',{name:'مقایسهٔ دفتر و صورت‌حساب بانک',exact:true});
+ await bankForm.getByRole('textbox',{name:'از تاریخ (شمسی)'}).fill(example(0));
+ await bankForm.getByRole('textbox',{name:'تا تاریخ (شمسی)'}).fill(example(0));
+ for(const field of [/ماندهٔ ابتدای صورت‌حساب/,/جمع واریزهای صورت‌حساب/,/جمع برداشت‌های صورت‌حساب/,/ماندهٔ پایان صورت‌حساب/]){
+  await bankForm.getByRole('textbox',{name:field}).fill('۰');
+ }
+ await bankForm.getByRole('button',{name:/مقایسهٔ جمع‌ها/}).tap();
+ const bankView=page.getByRole('dialog',{name:'نتیجهٔ مقایسهٔ بانک',exact:true});
+ await bankView.getByRole('table',{name:'مقایسهٔ جمع دفتر بانک'}).waitFor();
+ await bankView.getByText('بین دفتر و جمع صورت‌حساب اختلاف هست',{exact:true}).waitFor();
+ await bankView.getByRole('button',{name:'بستن فرم'}).tap();
+ await bankView.waitFor({state:'hidden'});
+ await go('قراردادهای شراکت','تعاریف');
+ await page.getByRole('button',{name:/نسخهٔ جدید/}).tap();
+ const termsForm=page.getByRole('dialog',{name:'ثبت نسخهٔ قرارداد شراکت',exact:true});
+ await termsForm.getByRole('textbox',{name:'کد قرارداد (انگلیسی)'}).fill('PART-DEMO');
+ await termsForm.getByRole('textbox',{name:'عنوان قرارداد'}).fill('شراکت نمونهٔ بازار');
+ await termsForm.getByRole('textbox',{name:'تاریخ اثر (شمسی)'}).fill(example(0));
+ await termsForm.getByRole('textbox',{name:'شرح یا مرجع توافق'}).fill('آزمون بدون ثبت مالی');
+ for(const [i,name] of ['خریدار نمونهٔ بهار','صاحب‌بار نمونهٔ سرو'].entries()){
+  const row=termsForm.getByRole('region',{name:'شریک '+(i+1).toLocaleString('fa-IR'),exact:true});
+  await row.getByRole('button',{name:'فهرست شریک',exact:true}).tap();
+  await page.getByRole('option',{name,exact:true}).tap();
+  await row.getByLabel('درصد سهم').fill(i===0?'۴۰':'۶۰');
+ }
+ await termsForm.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await page.getByRole('row').filter({hasText:'PART-DEMO'}).getByRole('button',{name:/مشاهده/}).tap();
+ const termsView=page.getByRole('dialog',{name:'نسخهٔ قرارداد شراکت'});
+ await termsView.getByRole('cell',{name:'۶۰٪',exact:true}).waitFor();
+ await termsView.getByRole('button',{name:'بستن فرم'}).tap();
+ await termsView.waitFor({state:'hidden'});
+
  await menuToggle.tap();
  const browserShipment=await page.evaluate(async ()=>{
   const lots=await (await window.__demoScoped('/api/data/lots')).json();

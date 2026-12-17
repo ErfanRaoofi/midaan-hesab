@@ -267,6 +267,20 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(String((await c('settlement/'+mClosed.id)).data.consignment_manifest_id),multi.id);
  assert.equal((await c('settlement-preview?owner='+ownerCon+'&lot='+batchLot+'&rateBp=750')).data.gross,800000);
  assert.equal((await op('close',{counted:200000})).expected,'200000');
+ const comparison={scope:'aggregate_bank',statementBasis:'aggregate_all_accounts',from:dayForRule,through:dayForRule,
+  statementOpening:'0',statementDeposits:'0',statementWithdrawals:'0',statementClosing:'0'};
+ const reconcile=(await c('bank-reconciliation',comparison)).data;
+ assert.equal(reconcile.status,'differences_found');
+ assert(BigInt(reconcile.book.withdrawals)>0n);
+ assert.notEqual((await other('bank-reconciliation',comparison)).status,200);
+ const snapshotBefore=await countDocuments();
+ const contract=await op('partnershipTermsCreate',{code:'TERMS-'+suffix,title:'قرارداد آزمایشی',effectiveOn:dayForRule,termsNote:'بدون ثبت مالی',
+  shares:[{party:owner,shareBp:4000},{party:holder,shareBp:6000}]});
+ assert.deepEqual(contract.shares.map(x=>x.share_bp),[4000,6000]);
+ assert.equal((await c('data/partnershipTerms')).data.find(x=>x.id===contract.id).status,'active');
+ assert.notEqual((await other('data/partnershipTerms')).status,200);
+ assert.deepEqual(await countDocuments(),snapshotBefore);
+
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);

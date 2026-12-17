@@ -39,6 +39,8 @@
     <m-workspace-dashboard [data]="dashboard" [pages]="quickPages" [unit]="unit" [showWords]="showWords" [role]="role"
      [loading]="loading" [error]="pageError" (settings)="showSettings()" (refresh)="load()" (navigate)="goFromDashboard($event)"
      (sale)="newDashboardSale()" (invoice)="detail({id:$event},'invoices')" />
+   }@else if(page.id==='bankReconcile'){
+    <section class="info-bar"><div><b>مقایسه فقط در سطح جمع بانک است</b><p>جمع ماندهٔ ابتدا، واریز، برداشت و ماندهٔ پایان همهٔ حساب‌هایی را وارد کنید که در دفتر تجمیعی این حجره ثبت می‌شوند. هیچ سند، تراکنش بانکی یا فایل صورت‌حساب ایجاد نمی‌شود.</p></div></section>
    }@else if(page.id==='settings'){
     <section class="settings-card" aria-label="تنظیمات نمایش">
      <h2>مبلغ و واحد</h2>
@@ -94,6 +96,8 @@
    @if(panel==='fiscalReopen'){<p class="demo-info">بازگشایی فقط در همان تاریخ کاری مجاز است. دلیل و نسخهٔ قبلی بستن در تاریخچه نگه داشته می‌شوند.</p>}
    @if(panel==='consignmentIntake'){<p class="demo-info">نوع این ثبت حق‌العمل‌کاری است. برای خرید قطعی یا بار شراکتی از «بار و موجودی» استفاده کنید.</p>}
    @if(panel==='return'&&invoice?.['is_cash_customer']){<p class="demo-info">این مرجوعی با بازپرداخت نقدی از صندوق شیفت فعلی ثبت می‌شود.</p>}
+   @if(panel==='bankReview'){<p class="demo-info">بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار بانک‌ها یا تراکنش‌ها را جداگانه تطبیق نمی‌دهد.</p>}
+   @if(panel==='partnershipTermsCreate'){<p class="demo-info">درصدهای واقعاً توافق‌شده را ثبت کنید. نسخه‌ها تغییر نمی‌کنند و این فرم مبلغ یا سندی ثبت نمی‌کند.</p>}
    @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
    @if(demo&&panel==='sale'&&!scopedSale){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
    <fieldset [disabled]="busy||uncertain">
@@ -168,6 +172,17 @@
       </section>
      }
     }
+    @if(panel==='partnershipTermsCreate'){
+     <div class="section-title"><h3>شرکا و سهم‌ها</h3><button class="ghost" type="button" (click)="addShare()" [disabled]="termsShares.length>=40">＋ افزودن شریک</button></div>
+     @for(s of termsShares;track s;let i=$index){
+      <section class="fiscal-review-block" [attr.aria-label]="'شریک '+asId(i+1)"><div class="fields">
+       <div class="form-field">شریک <m-combo label="شریک" [value]="s.party" [options]="parties" (valueChange)="s.party=$event;dirty=true" /></div>
+       <label>درصد سهم<input faNumber inputmode="decimal" [(ngModel)]="s.percent" (ngModelChange)="dirty=true"></label>
+       <button class="ghost" type="button" [disabled]="termsShares.length<=2" (click)="termsShares.splice(i,1);dirty=true">حذف شریک</button>
+      </div></section>
+     }
+     <p class="muted" role="status">جمع سهم‌ها: {{percentText(totalShare)}} از ۱۰۰٪</p>
+    }
     @if(panel==='consignmentBatch'){
      <section aria-label="جدول فروش همین بار" class="batch-entry data-grid" [class.multi-case]="model['consignmentManifest']">
       <div class="section-title"><h3>@if(model['consignmentManifest']){بارنامهٔ {{consignmentCase?.['waybill']??asId(model['consignmentManifest'])}}}@else{بار شمارهٔ {{asId(model['consignmentLot'])}}}</h3>
@@ -225,6 +240,26 @@
      </div>}</div>
     }
    </fieldset>
+  }
+  @if(panel==='partnershipTermsItem'&&termsResult;as terms){
+   <div class="fiscal-summary"><h3>{{terms['agreement_title']}}</h3><p>{{terms['agreement_code']}} · تاریخ اثر: {{format(terms['effective_on'],'date')}}</p><p>{{terms['terms_note']}}</p></div>
+   <div class="table-area"><table aria-label="سهم‌های ثبت‌شده"><thead><tr><th>شریک</th><th>درصد سهم</th></tr></thead><tbody>
+    @for(s of terms['shares'];track s.party_id){<tr><td>{{s.party_name}}</td><td>{{percentText(s.share_bp)}}</td></tr>}
+   </tbody></table></div><p class="muted">این نسخه برای ثبت توافق است، نه تقسیم سود یا ثبت سند.</p>
+  }
+  @if(panel==='bankReviewItem'&&bankResult;as bank){
+   <section class="fiscal-summary"><h3>{{bank['status']==='aggregate_totals_match'?'جمع‌های واردشده با دفتر برابرند':bank['status']==='statement_inconsistent'?'جمع‌های خود صورت‌حساب هم‌خوان نیستند':'بین دفتر و جمع صورت‌حساب اختلاف هست'}}</h3>
+    <p>{{format(bank['from'],'date')}} تا {{format(bank['through'],'date')}} · واحد: {{currencyLabel}}</p>
+    <p>این نتیجه تطبیق تراکنش‌به‌تراکنش یا تأیید ماندهٔ یک حساب بانکی نیست.</p></section>
+   <div class="table-area"><table aria-label="مقایسهٔ جمع دفتر بانک"><thead><tr><th>عنوان</th><th>دفتر بانک</th><th>صورت‌حساب</th><th>اختلاف دفتر منهای صورت‌حساب</th></tr></thead><tbody>
+    @for(metric of bankMetrics;track metric[0]){<tr><th scope="row">{{metric[1]}}</th><td>{{format(bank['book'][metric[0]],'money')}}</td><td>{{format(bank['statement'][metric[0]],'money')}}</td><td>{{format(bank['differences'][metric[0]],'money')}}</td></tr>}
+   </tbody></table></div>
+   @if(!bank['statement']['arithmeticConsistent']){<p class="alert" role="alert">ماندهٔ پایانِ محاسبه‌شده از ارقام صورت‌حساب: {{format(bank['statement']['computedClosing'],'money')}} {{currencyLabel}}.</p>}
+   <details class="fiscal-review-block"><summary>ریز جمع‌های روزانهٔ دفتر</summary><div class="table-area"><table><thead><tr><th>روز</th><th>واریز</th><th>برداشت</th></tr></thead><tbody>
+    @for(d of bank['book']['daily'];track d.day){<tr><td>{{format(d.day,'date')}}</td><td>{{format(d.deposits,'money')}}</td><td>{{format(d.withdrawals,'money')}}</td></tr>}
+    @empty{<tr><td colspan="3">در این بازه گردش بانکی ثبت نشده است.</td></tr>}
+   </tbody></table></div></details>
+   <button class="ghost" type="button" (click)="open('bankReview',model)">ویرایش ارقام مقایسه</button>
   }
   @if(panel==='consignmentItem'&&consignmentCase;as cargo){
    <section class="fiscal-summary"><p class="kicker">@if(cargo['lots']){بارنامهٔ {{cargo['waybill']}}}@else{بار {{asId(cargo['id'])}}}</p><h3>{{cargo['product']??'پروندهٔ حق‌العمل‌کاری'}} · {{cargo['owner']}}</h3>
@@ -324,7 +359,7 @@
    }
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    <div class="foot-actions">
-   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{panel==='partyReport'?(busy?'در حال دریافت…':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'||panel==='storageItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
