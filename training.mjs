@@ -1,0 +1,106 @@
+import {PGlite} from './vendor/index.js';
+import {allow,execute} from './engine/ops.js';
+import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
+import {choice,id,string,fail} from './engine/core.js';
+
+export const demoPassword='Demo-Midaan-1405';
+const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
+const json=(value,status=200)=>new Response(asJson(value),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
+const wrap=db=>({query:async(sql,params)=>{const r=await db.query(sql,params);return {...r,rowCount:r.rows.length||r.affectedRows||0};}});
+async function hash(value){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');}
+const cleanName=s=>{const out=string(s,'نام کاربری',true,40).toLowerCase();if(!/^[a-z0-9._-]{3,40}$/.test(out))fail('نام کاربری را با حروف انگلیسی وارد کنید.');return out;};
+async function demoDigest(input,salt=crypto.randomUUID()){
+ if(typeof input!=='string'||input.length<12||input.length>200)fail('رمز نمونه باید ۱۲ تا ۲۰۰ نویسه باشد.');
+ return salt+':'+await hash(salt+':'+input);
+}
+function formatError(error){
+ if(error?.name==='BadRequestException')return json({message:error.message},400);
+ if(error?.code==='23505')return json({message:'این رکورد یا شیفت قبلاً ثبت شده است.'},409);
+ if(['23503','23514','22007','22008'].includes(error?.code))return json({message:'مقدار یا مرجع یکی از فیلدها نامعتبر است.'},400);
+ console.error('Midaan training error',error?.code??error?.name,error?.message);
+ return json({message:'عملیات در محیط تمرین انجام نشد.'},503);
+}
+export async function makeTraining(migrations){
+ const db=new PGlite();
+ for(const sql of migrations)await db.exec(sql);
+ const seed=await db.transaction(async trx=>{
+  const c=wrap(trx);const digest=await demoDigest(demoPassword);
+  const admin={...(await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'admin') RETURNING id,username,role",['demo-admin',digest])).rows[0]};
+  const seller={...(await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'seller') RETURNING id,username,role",['demo-seller',digest])).rows[0]};
+  await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'accountant'),($3,$2,'warehouse')",['demo-accountant',digest,'demo-warehouse']);
+  const op=(k,d={},a=admin)=>execute(c,a,k,d);
+  const buyer=await op('party',{name:'خریدار نمونهٔ بهار'});
+  const owner=await op('party',{name:'صاحب‌بار نمونهٔ سرو'});
+  await op('party',{name:'بارکن نمونهٔ دنا'});
+  const first=await op('product',{code:'P01',name:'سیب قرمز'});
+  const second=await op('product',{code:'P02',name:'پرتقال'});
+  const cold=await op('warehouse',{name:'سردخانهٔ نمونه'});
+  const till=await op('cashbox',{name:'صندوق نمونهٔ دوم'});
+  await op('open',{cashbox:0,opening:5_000_000});
+  await op('open',{cashbox:till.id,opening:3_000_000},seller);
+  await op('lot',{kind:'owned',product:second.id,owner:owner.id,warehouse:cold.id,grams:156_500,cost:54_000_000});
+  const lot=await op('lot',{kind:'consignment',product:first.id,owner:owner.id,warehouse:0,grams:285_000});
+  const sale=await op('sale',{buyer:buyer.id,received:1_200_000,bankReceived:1_000_000,lines:[{lot:lot.id,grams:8_500,price:850_000}]});
+  return {admin,buyer,owner,lot,sale,till,seller};
+ });
+ let actor=seed.admin;
+ const api=async(path,opts={})=>{
+  try{
+   if(path==='health'){await db.query('SELECT 1');return json({status:'training'});}
+   if(path==='logout'){actor=null;return json({ok:true});}
+   if(path==='login'){
+    const b=JSON.parse(opts.body??'{}');const username=cleanName(b.username);
+    const a=(await db.query('SELECT id,username,role,digest FROM app_user WHERE username=$1 AND active',[username])).rows[0];
+    if(!a||typeof b.password!=='string'||b.password.length<12||b.password.length>200||await demoDigest(b.password,a.digest.split(':')[0])!==a.digest)
+     return json({message:'نام کاربری یا رمز نمونه اشتباه است.'},401);
+    const {digest,...profile}=a;actor=profile;return json(actor);
+   }
+   if(!actor)return json({message:'ابتدا وارد محیط تمرین شوید.'},401);
+   const active={...actor,id:Number(actor.id)};
+   if(path==='me')return json(active);
+   if(path.startsWith('data/')){
+    const name=path.slice(5);
+    if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');
+    const {sql,roles}=datasets[name];
+    if(active.role!=='admin'&&roles&&!roles.includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    const args=name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
+    return json((await db.query(sql,args)).rows);
+   }
+   if(path.startsWith('invoice/')){
+    if(active.role==='warehouse')return json({message:'دسترسی ندارید.'},403);
+    const i=(await db.query(invoiceHeaderQuery,[id(path.slice(8)),active.role==='seller'?active.id:null])).rows[0];
+    if(!i)fail('فاکتور پیدا نشد.');
+    return json({...i,lines:(await db.query(invoiceLinesQuery,[i.id])).rows});
+   }
+   if(path.startsWith('journal/')){
+    if(!['accountant','admin'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    return json((await db.query(journalDetailQuery,[id(path.slice(8))])).rows);
+   }
+   if(path.startsWith('op/')){
+    const k=path.slice(3);try{allow(k,active);}catch(e){return json({message:e.message},403);}
+    const key=new Headers(opts.headers).get('Idempotency-Key');
+    if(!key||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key))fail('شناسهٔ ثبت نامعتبر است.');
+    const b=JSON.parse(opts.body??'null');if(!b||typeof b!=='object'||Array.isArray(b))fail('اطلاعات ثبت نامعتبر است.');
+    const fingerprint=await hash(asJson(b));
+    return await db.transaction(async trx=>{
+     const c=wrap(trx);
+     const claim=await c.query('INSERT INTO request_log(actor,key,action,payload)VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING key',[active.id,key,k,fingerprint]);
+     if(!claim.rowCount){
+      const prior=(await c.query('SELECT action,payload,result FROM request_log WHERE actor=$1 AND key=$2',[active.id,key])).rows[0];
+      if(prior.action!==k||prior.payload!==fingerprint)return json({message:'شناسهٔ ثبت برای عملیات دیگری استفاده شده است.'},409);
+      return json(prior.result,201);
+     }
+     let result;
+     if(k==='user'){
+      const u=cleanName(b.username),role=choice(b.role,['admin','seller','accountant','warehouse']);
+      result=(await c.query('INSERT INTO app_user(username,digest,role) VALUES($1,$2,$3) RETURNING id,username,role',[u,await demoDigest(b.password),role])).rows[0];
+     }else result=await execute(c,active,k,b);
+     await c.query('UPDATE request_log SET result=$3 WHERE actor=$1 AND key=$2',[active.id,key,asJson(result)]);
+     return json(result,201);
+    });
+   }
+   return json({message:'مسیر آزمایشی پیدا نشد.'},404);
+  }catch(e){return formatError(e);}
+ };
+ return {api,close:()=>db.close(),seed};
+}

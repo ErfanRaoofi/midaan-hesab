@@ -1,0 +1,279 @@
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js';
+const writes = { party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+export function allow(action, a) { if (!Object.hasOwn(writes, action) && action !== 'user')
+    fail('عملیات ناشناخته است.'); if (a.role !== 'admin' && !writes[action]?.includes(a.role))
+    fail('برای این عملیات دسترسی ندارید.'); }
+const one = async (c, table, x, lock = false) => get(c, 'SELECT * FROM ' + table + ' WHERE id=$1' + (lock ? ' FOR UPDATE' : ''), [x]);
+const shift = (c, a) => get(c, 'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE', [a.id], 'ابتدا شیفت صندوق را باز کنید.');
+async function cashExpected(c, s) {
+    const v = await get(c, `SELECT
+ coalesce((SELECT sum(received) FROM invoice WHERE shift_id=$1),0)
+ +coalesce((SELECT sum(CASE WHEN kind='receive' THEN amount ELSE -amount END) FROM payment WHERE shift_id=$1 AND method='cash'),0)
+ +coalesce((SELECT sum(amount) FROM cash_transfer WHERE to_shift=$1),0)
+ -coalesce((SELECT sum(amount) FROM cash_transfer WHERE from_shift=$1),0) AS v`, [s.id]);
+    const value = Number(s.opening) + Number(v.v);
+    if (!Number.isSafeInteger(value))
+        fail('ماندهٔ صندوق خارج از محدوده است.');
+    return value;
+}
+async function stock(c, a, l, delta, why, ref, place) {
+    if (!delta)
+        return;
+    if (Number(l.remaining_g) + delta < 0)
+        fail('موجودی بار کافی نیست.');
+    await c.query('UPDATE lot SET remaining_g=remaining_g+$2 WHERE id=$1', [l.id, delta]);
+    await c.query('INSERT INTO stock_move(lot_id,delta_g,warehouse_id,reason,ref,actor)VALUES($1,$2,$3,$4,$5,$6)', [l.id, delta, place ?? l.warehouse_id, why, ref ?? null, a]);
+    l.remaining_g = Number(l.remaining_g) + delta;
+}
+export async function execute(c, a, k, d) {
+    const who = a.id, m = string(d.note);
+    // Serialize closing against financial operations; parallel operations acquire a shared lock.
+    const day = await get(c, "SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day", []);
+    if (!['party', 'product', 'warehouse', 'cashbox'].includes(k)) {
+        await c.query(k === 'closeDay' ? 'SELECT pg_advisory_xact_lock(790131)' : 'SELECT pg_advisory_xact_lock_shared(790131)');
+        if (k !== 'closeDay' && (await c.query('SELECT 1 FROM market_day WHERE day=$1', [day.day])).rowCount)
+            fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
+    }
+    switch (k) {
+        case 'party': return get(c, 'INSERT INTO party(name,phone)VALUES($1,$2)RETURNING id', [string(d.name, 'نام طرف حساب', true), string(d.phone, 'تلفن', false, 32)]);
+        case 'product': return get(c, 'INSERT INTO product(code,name)VALUES($1,$2)RETURNING id', [string(d.code, 'کد کالا', true, 50), string(d.name, 'نام کالا', true)]);
+        case 'warehouse': return get(c, 'INSERT INTO warehouse(name)VALUES($1)RETURNING id', [string(d.name, 'نام انبار', true)]);
+        case 'lot': {
+            const p = id(d.product), o = id(d.owner), w = n(d.warehouse ?? 0), kind = choice(d.kind, ['owned', 'consignment', 'partnership']), g = n(d.grams, 'وزن خالص (گرم)', 1, 1e12), cost = kind === 'owned' ? n(d.cost, 'بهای خرید (ریال)', 1) : 0;
+            const l = await get(c, 'INSERT INTO lot(product_id,owner_id,warehouse_id,kind,initial_g,remaining_g,cost,lot_ref,note)VALUES($1,$2,$3,$4,$5,0,$6,$7,$8)RETURNING *', [p, o, w, kind, g, cost, string(d.lotRef), m]);
+            await stock(c, who, l, g, 'intake', Number(l.id));
+            if (cost)
+                await post(c, who, 'purchase', Number(l.id), [row('inventory', cost), row('payable', -cost, o)], m);
+            return { id: l.id };
+        }
+        case 'loss':
+        case 'move': {
+            const l = await one(c, 'lot', id(d.lot), true), g = n(d.grams ?? Number(l.remaining_g), k === 'loss' ? 'وزن افت' : 'وزن انتقال', 1, Number(l.remaining_g));
+            if (k === 'loss') {
+                const before = Number(l.remaining_g);
+                await stock(c, who, l, -g, 'loss');
+                if (l.kind === 'owned') {
+                    const v = prorate(Number(l.cost), before, Number(l.initial_g)) - prorate(Number(l.cost), before - g, Number(l.initial_g));
+                    await post(c, who, 'loss', Number(l.id), [row('loss', v), row('inventory', -v)], m);
+                }
+            }
+            else {
+                const w = n(d.warehouse);
+                if (w === Number(l.warehouse_id) || !g)
+                    fail('انبار مقصد یا وزن نامعتبر است.');
+                await one(c, 'warehouse', w);
+                if (g === Number(l.remaining_g)) {
+                    await stock(c, who, l, -g, 'move_out');
+                    await c.query('UPDATE lot SET warehouse_id=$2 WHERE id=$1', [l.id, w]);
+                    await stock(c, who, l, g, 'move_in', undefined, w);
+                }
+                else {
+                    if (l.kind === 'owned')
+                        fail('انتقال بخشی از بار ملکی باید پس از تعیین ردیف بهای تمام‌شده انجام شود. انتقال کل مانده مجاز است.');
+                    const part = await get(c, 'INSERT INTO lot(product_id,owner_id,warehouse_id,kind,initial_g,remaining_g,lot_ref,note,parent_lot_id)VALUES($1,$2,$3,$4,$5,0,$6,$7,$8)RETURNING *', [l.product_id, l.owner_id, w, l.kind, g, l.lot_ref, m, l.id]);
+                    await stock(c, who, l, -g, 'move_out', Number(part.id));
+                    await stock(c, who, part, g, 'move_in', Number(l.id));
+                    return { id: part.id };
+                }
+            }
+            return { id: l.id };
+        }
+        case 'closeDay': {
+            if (!m)
+                fail('علت بستن روز کاری الزامی است.');
+            if ((await c.query('SELECT 1 FROM shift_state WHERE closed_at IS NULL LIMIT 1')).rowCount)
+                fail('ابتدا همهٔ شیفت‌های باز را ببندید.');
+            return get(c, 'INSERT INTO market_day(day,actor,reason)VALUES($1,$2,$3)RETURNING day', [day.day, who, m]);
+        }
+        case 'cashbox': return get(c, 'INSERT INTO cashbox(name)VALUES($1) RETURNING id', [string(d.name, 'نام صندوق', true)]);
+        case 'open': return get(c, 'INSERT INTO shift_state(actor,opening,cashbox_id)VALUES($1,$2,$3)RETURNING id', [who, n(d.opening ?? 0, 'وجه آغاز شیفت'), n(d.cashbox ?? 0, 'صندوق')]);
+        case 'cashTransfer': {
+            const f = n(d.from, 'صندوق مبدأ'), t = n(d.to, 'صندوق مقصد'), v = n(d.amount, 'مبلغ انتقال', 1);
+            if (f === t || !m)
+                fail('مبدأ و مقصد باید متفاوت باشند و ثبت توضیح لازم است.');
+            const { rows } = await c.query('SELECT * FROM shift_state WHERE cashbox_id=ANY($1::bigint[]) AND closed_at IS NULL ORDER BY id FOR UPDATE', [[f, t]]);
+            if (rows.length !== 2)
+                fail('هر دو صندوق باید شیفت باز داشته باشند.');
+            const source = rows.find(x => Number(x.cashbox_id) === f), dest = rows.find(x => Number(x.cashbox_id) === t);
+            if (await cashExpected(c, source) < v)
+                fail('ماندهٔ صندوق مبدأ کافی نیست.');
+            const a = await get(c, 'INSERT INTO cash_transfer(actor,from_shift,to_shift,amount,note)VALUES($1,$2,$3,$4,$5)RETURNING id', [who, source.id, dest.id, v, m]);
+            await post(c, who, 'cash_transfer', Number(a.id), [row('cash', v), row('cash', -v)], m);
+            return a;
+        }
+        case 'close': {
+            const s = await shift(c, a), expected = await cashExpected(c, s);
+            return get(c, 'UPDATE shift_state SET closed_at=now(),counted=$2,expected=$3 WHERE id=$1 RETURNING *', [s.id, n(d.counted, 'وجه شمارش‌شده'), expected]);
+        }
+        case 'sale': {
+            const s = await shift(c, a), buyer = id(d.buyer), party = await one(c, 'party', buyer);
+            if (!Array.isArray(d.lines) || d.lines.length < 1 || d.lines.length > 80)
+                fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
+            const lines = d.lines.map((l) => {
+                const g = n(l.grams, 'وزن خالص (گرم)', 1, 1e12), rate = n(l.price, 'نرخ هر کیلو', 1, 1e12), grossValue = n(prorate(g, rate, 1000), 'مبلغ ردیف', 1), discount = n(l.discount ?? 0, 'تخفیف ردیف', 0, grossValue - 1);
+                if (discount && a.role === 'seller')
+                    fail('ثبت تخفیف نیاز به حسابدار یا مدیر دارد.');
+                const mode = choice(l.weightMode ?? 'net', ['net', 'gross_tare'], 'روش وزن‌گیری');
+                const gross = mode === 'gross_tare' ? n(l.grossGrams, 'وزن ناخالص', 1, 1e12) : null;
+                const tare = mode === 'gross_tare' ? n(l.tareGrams, 'وزن ظرف', 0, 1e12) : null;
+                if (gross !== null && tare !== null && (gross <= tare || gross - tare !== g))
+                    fail('وزن خالص باید برابر ناخالص منهای وزن ظرف باشد.');
+                return { lot: id(l.lot), g, rate, value: grossValue - discount, discount, mode, gross, tare };
+            });
+            const ids = [...new Set(lines.map(l => l.lot))].sort((a, b) => a - b);
+            const lots = new Map();
+            for (const key of ids)
+                lots.set(key, await get(c, 'SELECT l.*,p.name product_label FROM lot l JOIN product p ON p.id=l.product_id WHERE l.id=$1 FOR UPDATE OF l', [key], 'بار پیدا نشد.'));
+            const t = total(lines.map(l => l.value)), received = n(d.received ?? 0, 'مبلغ نقدی', 0, t), bank = n(d.bankReceived ?? 0, 'مبلغ کارت/حوالهٔ تأییدشده', 0, t - received);
+            const inv = await get(c, 'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)RETURNING id', [buyer, who, s.id, t, received, m, bank, party.name, day.day]);
+            const e = [row('cash', received), row('bank', bank), row('receivable', t - received - bank, buyer)];
+            for (const line of lines) {
+                const l = lots.get(line.lot);
+                const before = Number(l.remaining_g);
+                await stock(c, who, l, -line.g, 'sale', Number(inv.id));
+                const basis = l.kind === 'owned' ? prorate(Number(l.cost), before, Number(l.initial_g)) - prorate(Number(l.cost), before - line.g, Number(l.initial_g)) : 0;
+                await c.query('INSERT INTO invoice_line(invoice_id,lot_id,grams,price,amount,cost_basis,product_label,discount,weight_mode,gross_g,tare_g)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)', [inv.id, l.id, line.g, line.rate, line.value, basis, l.product_label, line.discount, line.mode, line.gross, line.tare]);
+                if (l.kind === 'owned')
+                    e.push(row('sales', -line.value), row('cogs', basis), row('inventory', -basis));
+                else
+                    e.push(row('payable', -line.value, Number(l.owner_id)));
+            }
+            await post(c, who, 'sale', Number(inv.id), e, m);
+            return inv;
+        }
+        case 'return': {
+            const beforeLine = await one(c, 'invoice_line', id(d.line));
+            await one(c, 'invoice', Number(beforeLine.invoice_id), true);
+            const l = await get(c, 'SELECT l.*,i.buyer_id FROM invoice_line l JOIN invoice i ON i.id=l.invoice_id WHERE l.id=$1 FOR UPDATE OF l', [id(d.line)]);
+            const previous = (await c.query('SELECT s.id,s.rate_bp,s.gross,sl.amount,sl.settled_at_g FROM settlement_line sl JOIN settlement s ON s.id=sl.settlement_id WHERE sl.line_id=$1', [l.id])).rows[0];
+            const g = n(d.grams, 'وزن برگشتی', 1, Number(l.grams) - Number(l.returned_g));
+            const aNext = prorate(Number(l.amount), Number(l.returned_g) + g, Number(l.grams)), refund = aNext - Number(l.returned_amount);
+            const cNext = prorate(Number(l.cost_basis), Number(l.returned_g) + g, Number(l.grams)), basis = cNext - Number(l.returned_cost);
+            const lot = await one(c, 'lot', Number(l.lot_id), true);
+            await stock(c, who, lot, g, 'return', Number(l.id));
+            await c.query('UPDATE invoice_line SET returned_g=returned_g+$2,returned_amount=$3,returned_cost=$4 WHERE id=$1', [l.id, g, aNext, cNext]);
+            const buyer = Number(l.buyer_id), entries = [row('receivable', -refund, buyer)];
+            if (lot.kind === 'owned')
+                entries.push(row('sales', refund), row('inventory', basis), row('cogs', -basis));
+            else
+                entries.push(row('payable', refund, Number(lot.owner_id)));
+            let commission = 0;
+            if (previous) {
+                await one(c, 'settlement', Number(previous.id), true);
+                const already = (await get(c, 'SELECT coalesce(sum(gross),0) AS v FROM adjustment WHERE settlement_id=$1', [previous.id])).v;
+                const before = Number(previous.gross) - Number(already);
+                commission = prorate(before, Number(previous.rate_bp), 10000) - prorate(before - refund, Number(previous.rate_bp), 10000);
+                entries.push(row('commission', commission), row('payable', -commission, Number(lot.owner_id)));
+            }
+            const v = await get(c, 'INSERT INTO adjustment(return_line_id,actor,settlement_id,grams,gross,commission)VALUES($1,$2,$3,$4,$5,$6) RETURNING id', [l.id, who, previous?.id ?? null, g, refund, commission]);
+            await post(c, who, 'return', Number(v.id), entries, m);
+            return { id: v.id, refund, commission };
+        }
+        case 'settle': {
+            const owner = id(d.owner), rate = n(d.rateBp, 'درصد (صدم درصد)', 0, 10000), charge = n(d.charge ?? 0, 'کسورات');
+            await one(c, 'party', owner, true);
+            const list = (await c.query(`SELECT il.id,il.returned_g,il.amount-il.returned_amount as amount FROM invoice_line il JOIN lot l ON l.id=il.lot_id WHERE l.owner_id=$1 AND l.kind IN('consignment','partnership') AND il.amount>il.returned_amount AND NOT EXISTS(SELECT 1 FROM settlement_line s WHERE s.line_id=il.id) ORDER BY il.id FOR UPDATE OF il`, [owner])).rows;
+            if (!list.length)
+                fail('برای این صاحب‌بار فروش صافی‌نشده وجود ندارد.');
+            const gross = total(list.map(x => Number(x.amount))), commission = prorate(gross, rate, 10000), net = gross - commission - charge;
+            if (net < 0)
+                fail('کسورات از فروش بیشتر است.');
+            const v = await get(c, 'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor)VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *', [owner, gross, commission, charge, net, rate, m, who]);
+            for (const l of list)
+                await c.query('INSERT INTO settlement_line(settlement_id,line_id,amount,settled_at_g) VALUES($1,$2,$3,$4)', [v.id, l.id, l.amount, l.returned_g]);
+            await post(c, who, 'settlement', Number(v.id), [row('payable', commission + charge, owner), row('commission', -commission), row('cost_recovery', -charge)], m);
+            return v;
+        }
+        case 'payment': {
+            const party = id(d.party), amount = n(d.amount, 'مبلغ', 1), kind = choice(d.kind, ['receive', 'pay']), method = choice(d.method, ['cash', 'bank']);
+            if (a.role === 'seller' && (kind !== 'receive' || method !== 'cash'))
+                fail('این عملیات فقط برای حسابدار است.');
+            const s = method === 'cash' ? await shift(c, a) : null;
+            const invoice = d.invoice ? id(d.invoice) : null;
+            if (invoice) {
+                if (kind !== 'receive')
+                    fail('تخصیص به فاکتور فقط برای دریافت از خریدار مجاز است.');
+                const inv = await one(c, 'invoice', invoice, true);
+                if (Number(inv.buyer_id) !== party || (a.role === 'seller' && Number(inv.actor) !== a.id))
+                    fail('فاکتور برای این خریدار یا کاربر مجاز نیست.');
+                const prev = (await get(c, "SELECT coalesce(sum(amount),0) as v FROM payment WHERE invoice_id=$1 AND kind='receive'", [invoice])).v;
+                const back = (await get(c, 'SELECT coalesce(sum(returned_amount),0) as v FROM invoice_line WHERE invoice_id=$1', [invoice])).v;
+                if (amount > Number(inv.total) - Number(inv.received) - Number(inv.bank_received) - Number(prev) - Number(back))
+                    fail('وجه از ماندهٔ باز فاکتور بیشتر است.');
+            }
+            const v = await get(c, 'INSERT INTO payment(actor,party_id,shift_id,kind,method,amount,note,invoice_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8)RETURNING id', [who, party, s?.id ?? null, kind, method, amount, m, invoice]);
+            const entries = kind === 'receive' ? [row(method, amount), row('receivable', -amount, party)] : [row('payable', amount, party), row(method, -amount)];
+            await post(c, who, 'payment', Number(v.id), entries, m);
+            return v;
+        }
+        case 'cheque': {
+            const p = id(d.party), v = n(d.amount, 'مبلغ چک', 1), date = string(d.due, 'تاریخ میلادی', true, 10);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+                fail('تاریخ سررسید نامعتبر است.');
+            const direction = choice(d.direction ?? 'in', ['in', 'out']), state = direction === 'in' ? 'received' : 'issued';
+            const bank = string(d.bankName, 'نام بانک', direction === 'out', 100);
+            const q = await get(c, 'INSERT INTO cheque(party_id,ref,amount,due,state,direction,bank_name)VALUES($1,$2,$3,$4,$5,$6,$7)RETURNING id', [p, string(d.ref, 'شناسه چک', true, 64), v, date, state, direction, bank]);
+            await c.query('INSERT INTO cheque_event(cheque_id,actor,state)VALUES($1,$2,$3)', [q.id, who, state]);
+            const e = direction === 'in' ? [row('cheque', v), row('receivable', -v, p)] : [row('payable', v, p), row('issued_cheque', -v, p)];
+            await post(c, who, direction === 'in' ? 'cheque_received' : 'cheque_issued', Number(q.id), e, m);
+            return q;
+        }
+        case 'chequeEvent': {
+            const q = await one(c, 'cheque', id(d.cheque), true), next = choice(d.state, ['collection', 'cleared', 'returned', 'endorsed', 'paid']), p = Number(q.party_id), v = Number(q.amount), e = [];
+            let receiver = null;
+            if (q.direction === 'out' && q.state === 'issued' && next === 'paid')
+                e.push(row('issued_cheque', v, p), row('bank', -v));
+            else if (q.direction === 'out' && q.state === 'issued' && next === 'returned')
+                e.push(row('issued_cheque', v, p), row('payable', -v, p));
+            else if (next === 'collection' && q.state === 'received')
+                e.push(row('cheque_collection', v), row('cheque', -v));
+            else if (next === 'cleared' && q.state === 'collection')
+                e.push(row('bank', v), row('cheque_collection', -v));
+            else if (next === 'returned' && ['received', 'collection'].includes(q.state))
+                e.push(row('receivable', v, p), row(q.state === 'received' ? 'cheque' : 'cheque_collection', -v));
+            else if (next === 'endorsed' && q.state === 'received') {
+                receiver = id(d.recipient);
+                e.push(row('payable', v, receiver), row('cheque', -v));
+            }
+            else
+                fail('این تغییر وضعیت برای این چک مجاز نیست.');
+            const ev = await get(c, 'INSERT INTO cheque_event(cheque_id,actor,state,recipient_id)VALUES($1,$2,$3,$4)RETURNING id', [q.id, who, next, receiver]);
+            await c.query('UPDATE cheque SET state=$2 WHERE id=$1', [q.id, next]);
+            await post(c, who, 'cheque_event', Number(ev.id), e, m);
+            return ev;
+        }
+        case 'send': {
+            const lot = await one(c, 'lot', id(d.lot), true), g = n(d.grams, 'وزن ارسال', 1, Number(lot.remaining_g)), p = id(d.partner), kind = choice(d.kind, ['consignment', 'partnership']);
+            if (lot.kind === 'owned')
+                fail('ارسال برای بار ملکی در این نسخه فعال نیست.');
+            const s = await get(c, 'INSERT INTO shipment(lot_id,partner_id,grams,kind)VALUES($1,$2,$3,$4)RETURNING id', [lot.id, p, g, kind]);
+            await stock(c, who, lot, -g, 'consignment_out', Number(s.id));
+            return s;
+        }
+        case 'sentResult': {
+            const s = await one(c, 'shipment', id(d.shipment), true);
+            if (s.state !== 'open')
+                fail('صافی ارسال قبلاً بسته شده است.');
+            const sold = n(d.sold, 'فروش وزنی', 0, Number(s.grams)), returned = n(d.returned, 'برگشت وزنی', 0, Number(s.grams)), gross = n(d.proceeds, 'فروش اعلامی'), fee = n(d.fee ?? 0, 'کسورات', 0, gross);
+            if (sold + returned !== Number(s.grams) || (sold === 0) !== (gross === 0))
+                fail('فروش و برگشت باید کل بار ارسالی را پوشش دهد.');
+            const lot = await one(c, 'lot', Number(s.lot_id), true);
+            await stock(c, who, lot, returned, 'consignment_back', Number(s.id));
+            await c.query("UPDATE shipment SET sold_g=$2,returned_g=$3,proceeds=$4,fee=$5,state='closed' WHERE id=$1", [s.id, sold, returned, gross, fee]);
+            await post(c, who, 'shipment_settlement', Number(s.id), [row('receivable', gross - fee, Number(s.partner_id)), row('payable', -(gross - fee), Number(lot.owner_id))], m);
+            return { id: s.id };
+        }
+        case 'manual': {
+            if (!m)
+                fail('شرح سند لازم است.');
+            if (!Array.isArray(d.entries) || d.entries.length < 2 || d.entries.length > 50)
+                fail('بین ۲ تا ۵۰ ردیف لازم است.');
+            const e = d.entries.map((x) => { const account = choice(x.account, accounts, 'حساب'), party = x.party ? id(x.party) : null, amount = n(x.amount, 'مبلغ', 1); if (['receivable', 'payable'].includes(account) && !party)
+                fail('برای حساب اشخاص، طرف حساب الزامی است.'); return row(account, choice(x.side, ['debit', 'credit']) === 'debit' ? amount : -amount, party); });
+            const seq = await get(c, "SELECT nextval(pg_get_serial_sequence('journal','id')) as id", []);
+            await post(c, who, d.opening === true ? 'opening' : 'manual', Number(seq.id), e, m);
+            return seq;
+        }
+        default: return fail('عملیات ناشناخته است.');
+    }
+}
