@@ -20,6 +20,8 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For consignment intake, verify «دفتر روزانه ← بار حق‌العمل‌کاری», tap the dedicated registration button as warehouse, confirm the posted record reaches the filtered list and the general inventory, and check F2 and unchanged mixed-intake defaults.
+
 - Start from the root with `npm run build` and `npm test` (the default unit run does not replace the real database test).
 - For PostgreSQL or end-to-end entry/printing/permissions, install the `test-db` dependencies and run `node test-db/run.mjs`, which uses a temporary database.
 - For the public demo, install `preview` and `test-db` dependencies as described in README. Run `node preview/src/manifest.mjs`, then `node preview/src/test-training.mjs` and `node preview/src/test-browser.mjs . preview/dist`. The latter checks a subpath and blocks external requests; it does not certify Portainer, hardware, or production accounting.

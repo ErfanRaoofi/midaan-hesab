@@ -1,4 +1,4 @@
-import {access,pages} from './config';
+import {access,ops,pages} from './config';
 import type {Page} from './config';
 
 export type MenuItem={page:Page;name:string;action?:string;preset?:Record<string,string>};
@@ -11,7 +11,7 @@ const item=(id:string,name?:string,action?:string,preset?:Record<string,string>)
 export const overview=item('dashboard');
 export const menuGroups:MenuGroup[]=[
  {id:'definitions',name:'تعاریف',icon:'◇',items:[item('parties'),item('products'),item('users'),item('fiscalYears'),item('commissionRules')]},
- {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
+ {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('consignmentLots'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
  {id:'accounting',name:'حسابداری',icon:'▧',items:[
   item('journal'),item('journal','سند افتتاحیه','manual',{opening:'yes'}),item('payments')
  ]},
@@ -29,7 +29,7 @@ export const menuGroups:MenuGroup[]=[
  {id:'tools',name:'امکانات',icon:'⚙',items:[item('settings')]}
 ];
 export function canViewPage(page:Page,role:string){return role==='admin'||!page.roles||page.roles.includes(role);}
-export function canRun(action:string,role:string){return role==='admin'||!!access[action]?.includes(role);}
+export function canRun(action:string,role:string){return role==='admin'||!!access[ops[action]?.route??action]?.includes(role);}
 export function groupsForRole(role:string):MenuGroup[]{
  return menuGroups.map(group=>({...group,items:group.items.filter(entry=>canViewPage(entry.page,role)&&(!entry.action||canRun(entry.action,role)))}))
   .filter(group=>group.items.length>0);

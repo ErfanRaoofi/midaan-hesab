@@ -102,6 +102,12 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await c('op/intakeManifest',receiptBody,id())).status,409);
  const manifest=(await c('intake-manifest/'+truck.id)).data;
  assert.deepEqual(manifest.lines.map(row=>String(row.grams)),['2500','100000']);
+ const consignmentLots=await c('data/consignmentLots'), fullLots=await c('data/lots');
+ assert.equal(consignmentLots.status,200);
+ assert(consignmentLots.data.some(row=>String(row.id)===String(truck.lot_ids[0])));
+ assert(consignmentLots.data.every(row=>row.kind==='consignment'));
+ assert(fullLots.data.some(row=>String(row.id)===String(truck.lot_ids[1])&&row.kind==='owned'));
+
  const surplus=await op('inventoryCount',{lot:truck.lot_ids[0],grams:3000,note:'شمارش مثبت',expectedGrams:2500});
  assert.equal(String(surplus.difference_g),'500');
  assert.equal((await c('op/inventoryCount',{lot:truck.lot_ids[0],grams:2000,note:'موجودی قدیمی',expectedGrams:2500},id())).status,400);

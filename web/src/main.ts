@@ -329,7 +329,7 @@ class App {
     });}
    if(this.panel==='inventoryCount'&&this.countingLot)out['expectedGrams']=String(this.countingLot['remaining_g']);
    if(this.panel==='manual'){out['entries']=this.entries.map(e=>{if(!e.account)throw Error('حساب هر ردیف را انتخاب کنید.');return {...e,amount:this.money(e.amount,'مبلغ سند')};});}
-   return out;
+   return {...out,...this.cfg.fixed};
  }
  async showPartyStatement(){
   let input:Row;try{input=this.body();}catch(e){this.error=this.msg(e);return;}
@@ -343,8 +343,8 @@ class App {
  }
  async save(print=false){if(!this.cfg||this.busy||this.demoReadOnly)return;if(this.panel==='partyReport'){await this.showPartyStatement();return;}this.error='';if(this.panel==='sale'&&this.weighRow>=0){this.error='قبل از ثبت، وزن خالص را اعمال کنید یا فرم توزین را ببندید.';return;}let body:any;
   try{body=this.uncertain?JSON.parse(this.payloadSnapshot):this.body();}catch(e){this.error=this.msg(e);return;}
-  const op=this.panel;this.busy=true;const snapshot=JSON.stringify(body);if(!this.uncertain&&this.payloadSnapshot&&this.payloadSnapshot!==snapshot)this.requestKey=uuid();this.payloadSnapshot=snapshot;
-  try{const r=await api('op/'+op,body,this.requestKey);this.connected=true;this.uncertain=false;this.dirty=false;if(op==='sale')this.forgetDraft();const savedOrigin=this.origin;this.panel='';this.notice='ثبت شد'+(r.id?' · شماره '+fa.format(Number(r.id)):'')+'.';await this.load();
+  const op=this.panel,route=this.cfg.route??op;this.busy=true;const snapshot=JSON.stringify(body);if(!this.uncertain&&this.payloadSnapshot&&this.payloadSnapshot!==snapshot)this.requestKey=uuid();this.payloadSnapshot=snapshot;
+  try{const r=await api('op/'+route,body,this.requestKey);this.connected=true;this.uncertain=false;this.dirty=false;if(op==='sale')this.forgetDraft();const savedOrigin=this.origin;this.panel='';this.notice='ثبت شد'+(r.id?' · شماره '+fa.format(Number(r.id)):'')+'.';await this.load();
     if(op.startsWith('fiscal')){
      await this.loadFiscal();
      if(op!=='fiscalCreate'&&this.identity?.organization){

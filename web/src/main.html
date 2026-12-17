@@ -92,6 +92,7 @@
   @if(cfg){
    @if(panel==='fiscalClose'){<p class="demo-info">بستن سال، ثبت تازه را متوقف می‌کند و صورت انتقال مانده‌ها، بارها و چک‌های باز را نگه می‌دارد. ابتدا شیفت‌ها و آخرین روز کاری را ببندید.</p>}
    @if(panel==='fiscalReopen'){<p class="demo-info">بازگشایی فقط در همان تاریخ کاری مجاز است. دلیل و نسخهٔ قبلی بستن در تاریخچه نگه داشته می‌شوند.</p>}
+   @if(panel==='consignmentIntake'){<p class="demo-info">نوع این ثبت حق‌العمل‌کاری است. برای خرید قطعی یا بار شراکتی از «بار و موجودی» استفاده کنید.</p>}
    @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
    @if(demo&&panel==='sale'){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
    <fieldset [disabled]="busy||uncertain">

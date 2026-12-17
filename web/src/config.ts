@@ -2,16 +2,20 @@ export type Option={value:string;label:string};
 export type Field={key:string;label:string;kind?:'num'|'money'|'weight'|'identifier'|'pick'|'date'|'password';source?:string;options?:Option[];required?:boolean};
 const opt=(s:string):Option[]=>s.split('|').map(x=>{const [value,label]=x.split(':');return {value,label};});
 const f=(key:string,label:string,kind?:Field['kind'],data?:string,required=true):Field=>({key,label,kind,required,...(data?.includes(':')?{options:opt(data)}:data?{source:data}:{})});
-export type Operation={title:string;fields:Field[]; initial?:Record<string,string>};
+export type Operation={title:string;fields:Field[]; initial?:Record<string,string>; route?:string; fixed?:Record<string,string>};
 const note=f('note','توضیحات',undefined,undefined,false);
 const r=(key:string,label:string)=>f(key,label,key==='rateBp'?'num':'money');
 const p=(key:string,label:string,source:string)=>f(key,label,'pick',source);
 const w=(key:string,label:string)=>f(key,label,'weight');
+const intakeFields=[p('product','کالا','products'),p('owner','صاحب‌بار / فروشنده','parties'),p('warehouse','محل نگهداری','warehouses')];
+const intakeWeight=w('grams','وزن خالص (کیلوگرم)');
+const lotRef=f('lotRef','شماره بارنامه','identifier',undefined,false);
 export const ops:Record<string,Operation>={
  party:{title:'تعریف طرف حساب',fields:[f('name','نام'),f('phone','تلفن','identifier',undefined,false)]},
  product:{title:'تعریف کالا',fields:[f('code','کد کالا','identifier'),f('name','نام کالا')]},
  warehouse:{title:'تعریف انبار یا سردخانه',fields:[f('name','نام محل نگهداری')]},
- lot:{title:'ورود بار',fields:[p('product','کالا','products'),p('owner','صاحب‌بار / فروشنده','parties'),p('warehouse','محل نگهداری','warehouses'),p('kind','نوع بار','consignment:حق‌العمل‌کاری|owned:خرید قطعی|partnership:شراکتی'),w('grams','وزن خالص (کیلوگرم)'),r('cost','بهای کل خرید قطعی (ریال)'),f('lotRef','شماره بارنامه','identifier',undefined,false),note],initial:{warehouse:'0',kind:'consignment',cost:'0'}},
+ lot:{title:'ورود بار',fields:[...intakeFields,p('kind','نوع بار','consignment:حق‌العمل‌کاری|owned:خرید قطعی|partnership:شراکتی'),intakeWeight,r('cost','بهای کل خرید قطعی (ریال)'),lotRef,note],initial:{warehouse:'0',kind:'consignment',cost:'0'}},
+ consignmentIntake:{title:'ثبت بار حق‌العمل‌کاری',fields:[...intakeFields,intakeWeight,lotRef,note],initial:{warehouse:'0'},route:'lot',fixed:{kind:'consignment'}},
  intakeManifest:{title:'ثبت بارنامهٔ چندقلمی',fields:[f('waybill','شماره بارنامه','identifier'),p('owner','صاحب‌بار / فروشنده','parties'),p('warehouse','انبار مقصد','warehouses'),f('origin','مبدأ',undefined,undefined,false),f('vehicle','پلاک خودرو',undefined,undefined,false),f('carrier','راننده یا حمل‌کننده',undefined,undefined,false),note],initial:{warehouse:'0'}},
  inventoryCount:{title:'ثبت شمارش و اختلاف موجودی',fields:[p('lot','بار برای شمارش','lots'),w('grams','وزن شمارش‌شده (کیلوگرم)'),f('note','دلیل و توضیح شمارش')]},
  loss:{title:'ثبت افت یا ضایعات',fields:[p('lot','بار','lots'),w('grams','وزن افت (کیلوگرم)'),note]},
@@ -46,6 +50,7 @@ export const pages:Page[]=[
 
  {id:'invoices',name:'فروش روزانه',icon:'◫',blurb:'ثبت فروش چندردیفه، دریافت نقدی یا نسیه و چاپ فاکتور.',roles:['seller','accountant'],columns:[['id','شماره','number'],['buyer','خریدار'],['total','جمع (ریال)','money'],['received','نقدی','money'],['bank_received','بانکی','money'],['due','ماندهٔ فاکتور','money'],['created_at','زمان','date']],buttons:[['sale','فاکتور جدید'],['open','باز کردن شیفت']]},
  {id:'lots',name:'بار و موجودی',icon:'▤',blurb:'ماندهٔ وزنی هر بار به تفکیک صاحب‌بار و محل نگهداری.',columns:[['id','بار','number'],['product','کالا'],['owner','صاحب‌بار'],['kind','مالکیت','label'],['warehouse','محل'],['remaining_g','مانده (کیلوگرم)','weight']],buttons:[['lot','ورود بار'],['loss','افت بار'],['move','انتقال بار']]},
+ {id:'consignmentLots',name:'بار حق‌العمل‌کاری',icon:'▤',blurb:'ثبت جداگانه و فهرست بارهای حق‌العمل‌کاری به تفکیک صاحب‌بار و انبار.',columns:[['id','بار','number'],['lot_ref','شماره بارنامه'],['product','کالا'],['owner','صاحب‌بار'],['warehouse','محل'],['remaining_g','مانده (کیلوگرم)','weight']],buttons:[['consignmentIntake','ثبت بار حق‌العمل‌کاری']]},
  {id:'intakeManifests',name:'بارنامه‌های ورودی',icon:'▤',blurb:'ثبت چند کالا در یک بارنامه، مقصد، مشخصات حمل و شواهد وزن هر ردیف.',roles:['warehouse','accountant'],columns:[['waybill','شماره بارنامه'],['owner','صاحب‌بار'],['warehouse','انبار'],['vehicle','خودرو'],['line_count','اقلام','number'],['grams','وزن خالص (کیلوگرم)','weight'],['work_day','روز کاری','date']],buttons:[['intakeManifest','بارنامهٔ جدید']]},
  {id:'inventoryCounts',name:'انبارگردانی',icon:'≣',blurb:'شمارش به تفکیک بار، ثبت اختلاف وزنی و سابقهٔ تعدیل موجودی.',roles:['warehouse','accountant'],columns:[['lot_id','بار','number'],['product','کالا'],['owner','صاحب‌بار'],['warehouse','انبار'],['previous_g','قبل (کیلوگرم)','weight'],['measured_g','شمارش (کیلوگرم)','weight'],['difference_g','اختلاف (کیلوگرم)','weight'],['reason','دلیل شمارش'],['work_day','روز کاری','date']],buttons:[['inventoryCount','شمارش جدید']]},
  {id:'shipments',name:'باربارکن',icon:'⇄',blurb:'ردیابی بارهای ارسالی و تفکیک نتیجه از فروش مستقیم.',roles:['accountant','warehouse'],columns:[['id','شماره','number'],['lot_id','بار مبدأ','number'],['partner','شریک یا بارکن'],['grams','ارسال (کیلوگرم)','weight'],['sold_g','فروخته‌شده (کیلوگرم)','weight'],['state','وضعیت','label']],buttons:[['send','ارسال بار'],['sentResult','نتیجه ارسال']]},
