@@ -15,7 +15,8 @@ import type {MenuGroup,MenuItem} from './navigation';
      [attr.aria-expanded]="expanded===group.id" [attr.aria-controls]="'menu-section-'+group.id"
      (click)="expandedChange.emit(expanded===group.id?'':group.id)">
     <span aria-hidden="true" class="nav-icon">{{group.icon}}</span><span>{{group.name}}</span>
-    <span aria-hidden="true" class="nav-chevron">{{expanded===group.id?'⌄':'‹'}}</span>
+    <svg aria-hidden="true" focusable="false" class="nav-chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+      stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path [attr.d]="expanded===group.id?'M4 6l4 4 4-4':'M10 4l-4 4 4 4'"/></svg>
    </button>
    <ul class="nav-children" [id]="'menu-section-'+group.id" [hidden]="expanded!==group.id" [attr.aria-label]="group.name">
     @for(entry of group.items;track entry.name){

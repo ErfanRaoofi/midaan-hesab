@@ -50,7 +50,7 @@
 .nav-groups,.nav-children{list-style:none;padding:0;margin:0}
 .nav-group-toggle{font-weight:bold;line-height:1.55}
 .nav-group-toggle.current-group{color:#e5f4dd;background:#1f3a2f}
-.nav-chevron{margin-inline-start:auto;inline-size:1em;text-align:center;color:#b5caba;font-size:16px}
+.nav-chevron{margin-inline-start:auto;inline-size:16px;block-size:16px;flex:none;color:#b5caba}
 .nav-children{margin:2px 18px 8px 0;padding-inline-start:5px;border-inline-start:1px solid #416354}
 .nav-children[hidden]{display:none}
 .nav-child{white-space:normal;line-height:1.5;font-size:13px;gap:6px;padding:7px;min-height:37px}

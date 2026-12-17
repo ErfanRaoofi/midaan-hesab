@@ -170,11 +170,27 @@ try{
  await topNav.waitFor();
  assert.deepEqual(await topNav.locator('.nav-group-toggle').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[◇◫▧▦▱⇄≋▥⚙] */,'').replace(/ *[⌄‹]$/,''))),
   ['تعاریف','دفتر روزانه','حسابداری','بخش سردخانه','بانک','باربارکن','صافی و فاکتور','گزارشات حسابداری','امکانات']);
+ const bankToggle=topNav.getByRole('button',{name:'بانک',exact:true});
+ const chevron=bankToggle.locator('.nav-chevron path');
+ const tip=path=>{
+  const at=t=>path.getPointAtLength(t).matrixTransform(path.getScreenCTM());
+  const first=at(0),last=at(path.getTotalLength()),middle=at(path.getTotalLength()/2);
+  if(middle.x<Math.min(first.x,last.x))return 'left';
+  if(middle.y>Math.max(first.y,last.y))return 'down';
+  return 'other';
+ };
+ assert.equal(await bankToggle.getAttribute('aria-expanded'),'false');
+ for(const button of await topNav.locator('.nav-group-toggle').all()){
+  const expanded=await button.getAttribute('aria-expanded');
+  assert.equal(await button.locator('.nav-chevron path').evaluate(tip),expanded==='true'?'down':'left');
+ }
  const banking=await expand('بانک');
+ assert.equal(await chevron.evaluate(tip),'down');
  assert.deepEqual(await banking.getByRole('button').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[•＋] */,''))),
   ['چک‌ها','ثبت چک','تغییر وضعیت چک']);
  await expand('حسابداری');
  assert.equal(await topNav.getByRole('button',{name:'بانک',exact:true}).getAttribute('aria-expanded'),'false');
+ assert.equal(await chevron.evaluate(tip),'left');
  await topNav.getByRole('button',{name:'سند افتتاحیه',exact:true}).tap();
  await page.getByRole('heading',{name:'ثبت سند مالی',exact:true}).waitFor();
  await page.waitForFunction(()=>document.querySelector('input[aria-label="نوع سند"]')?.value==='افتتاحیه');

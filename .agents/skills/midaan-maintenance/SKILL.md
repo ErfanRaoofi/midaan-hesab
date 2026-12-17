@@ -9,7 +9,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Choose the right change surface
 
-- **Navigation:** define groups and aliases in `web/src/navigation.ts`; the reusable accordion is `web/src/workspace-menu.ts`. Page metadata and operations live in `web/src/config.ts`. Check a privileged role and a restricted role. New actions must also be authorized in the server code.
+- **Navigation:** define groups and aliases in `web/src/navigation.ts`; the reusable accordion is `web/src/workspace-menu.ts`. Page metadata and operations live in `web/src/config.ts`. Check a privileged role and a restricted role. In the RTL sidebar, verify chevrons point left when collapsed and down when expanded. New actions must also be authorized in the server code.
 - **Forms and display:** use `FaNumberInput` and `locale.ts` for amounts, and `OptionOverlay` for choices. Build Tailwind through PostCSS without Preflight; keep local assets, reduced motion, and the print path. Exercise typing, paste, caret/deletion at a grouping separator, selection inside a modal sheet, Esc priority, and both outcomes of the custom discard dialog.
 - **Financial operations:** look at `api/ops.ts`, `api/datasets.ts` and `sql/` before editing. The demo and production share the operations and dataset definitions. Verify exact inputs, valid/invalid paths, affected balances, and retry behavior rather than adding separate demo math.
 

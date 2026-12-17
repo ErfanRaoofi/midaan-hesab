@@ -11,7 +11,7 @@ These rules apply to this repository. Developer coordination is in this file; ta
 
 - Keep money as exact integer rials and weight as integer grams at the API and database boundaries. Rial/toman conversion is a display and input concern. Never change historical postings or rounding implicitly in a UI change.
 - Keep role enforcement and idempotent writes on the server. Hiding an action or a menu is not an authorization check. Menu entries must lead to an implemented page or action and respect both page and action permissions. Refer to the SiB training as evidence for structure, not proof of feature parity.
-- Keep Persian RTL, the full-height left-hand entry drawer and its custom discard confirmation, live-grouped Persian numeric input, and the existing keyboard flow. Ordinary Enter must not finalize a transaction. Keep selection lists over the form rather than reflowing it. Use local Tailwind builds and bundled font assets; preserve reduced-motion and print behavior; do not add a runtime CDN dependency.
+- Keep Persian RTL, the full-height left-hand entry drawer and its custom discard confirmation, live-grouped Persian numeric input, and the existing keyboard flow. Ordinary Enter must not finalize a transaction. Keep selection lists over the form rather than reflowing it. Use explicit geometry, not bidi-mirrored text glyphs, for navigation chevrons. Use local Tailwind builds and bundled font assets; preserve reduced-motion and print behavior; do not add a runtime CDN dependency.
 
 ## Verify and release
 
