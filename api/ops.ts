@@ -37,7 +37,7 @@ export async function prepareSettlementForOwner(c:PoolClient,b:any,locking=false
  const preview=await prepareSettlement(c,{...b,rateBp:rule?.rate_bp??b.rateBp},locking);
  return {...preview,rule,previewKey:(rule?rule.id+':':'')+preview.previewKey};
 }
-export function settlementPreviewFields(params:{owner:unknown;rateBp:unknown;charge:unknown;commissionRule:unknown;lineIds:unknown;lot?:unknown}){
+export function settlementPreviewFields(params:{owner:unknown;rateBp:unknown;charge:unknown;commissionRule:unknown;lineIds:unknown;lot?:unknown;manifest?:unknown}){
  const {lineIds,...fields}=params;
  if(typeof lineIds!=='string'&&lineIds!==undefined&&lineIds!==null)fail('فهرست اقلام صافی نامعتبر است.');
  return {...fields,...(typeof lineIds==='string'?{lineIds:lineIds.split(',')}:{})};
@@ -79,11 +79,10 @@ async function recordSale(c:PoolClient,a:Actor,d:any,m:string,day:string,batch?:
 
 async function recordConsignmentBatch(c:PoolClient,a:Actor,d:any,day:string){
  if(!Array.isArray(d.rows)||!d.rows.length||d.rows.length>30)fail('بین ۱ تا ۳۰ فروش در یک نوبت وارد کنید.');
- const lotId=id(d.lot);
- // Follow the normal sale lock order. All rows use this one lot and one shift.
+ const hasLot=d.lot!==undefined,hasManifest=d.manifest!==undefined;
+ if(hasLot===hasManifest)fail('یک بار یا یک پروندهٔ چندکالایی را انتخاب کنید.');
+ const lotId=hasLot?id(d.lot):null,manifestId=hasManifest?id(d.manifest):null;
  await shift(c,a);
- const lot=await one(c,'lot',lotId,true);
- if(lot.kind!=='consignment')fail('ثبت گروهی فقط برای بار حق‌العمل‌کاری است.');
  const rowError=(i:number,error:unknown):never=>{
   if(error instanceof BadRequestException)fail('ردیف '+new Intl.NumberFormat('fa-IR').format(i+1)+': '+error.message);
   throw error;
@@ -94,20 +93,33 @@ async function recordConsignmentBatch(c:PoolClient,a:Actor,d:any,day:string){
    const mode=choice(r.mode,['cash','named'],'روش فروش');
    if(mode==='cash'&&(r.buyer!==undefined||r.received!==undefined||r.bankReceived!==undefined))
     fail('فروش نقدی بدون نام، خریدار یا دریافت جداگانه ندارد.');
-   const line={lot:lotId,grams:n(r.grams,'وزن خالص',1,1e12),price:n(r.price,'نرخ',1,1e12)};
+   if(lotId!==null&&r.lot!==undefined&&id(r.lot)!==lotId)fail('ردیف به بار دیگری تعلق دارد.');
+   const line={lot:lotId??id(r.lot),grams:n(r.grams,'وزن خالص',1,1e12),price:n(r.price,'نرخ',1,1e12)};
    const payment=mode==='cash'?{anonymousCash:true}:{buyer:id(r.buyer),received:n(r.received??0,'دریافت نقدی'),bankReceived:n(r.bankReceived??0,'دریافت بانکی')};
-   return {note:string(r.note),sale:{...payment,consignmentLot:lotId,lines:[line]}};
+   return {note:string(r.note),sale:{...payment,consignmentLot:line.lot,lines:[line]}};
   }catch(e){return rowError(i,e);}
- }) as {note:string;sale:{lines:{grams:number}[]}}[];
- const weight=total(prepared.map(r=>r.sale.lines[0].grams));
- if(weight>n(lot.remaining_g,'ماندهٔ بار'))fail('جمع وزن ردیف‌ها بیشتر از ماندهٔ این بار است. هیچ فروشی ثبت نشد.');
- const group=await get(c,'INSERT INTO consignment_sale_batch(lot_id,actor,work_day)VALUES($1,$2,$3) RETURNING id',[lotId,a.id,day]);
+ }) as {note:string;sale:{lines:{lot:number;grams:number}[]}}[];
+ const byLot=new Map<number,number>();
+ for(const row of prepared){const l=row.sale.lines[0];byLot.set(l.lot,total([byLot.get(l.lot)??0,l.grams]));}
+ const after:Record<string,string>={};
+ // The shift is held first and all selected lots are acquired in ID order.
+ // This also coordinates with normal multi-lot sales from another till.
+ for(const lotKey of [...byLot.keys()].sort((x,y)=>x-y)){
+  const lot=await get(c,`SELECT l.id,l.remaining_g,p.name AS product FROM lot l JOIN product p ON p.id=l.product_id
+   WHERE l.id=$1 AND l.kind='consignment' AND ($2::bigint IS NULL OR EXISTS(
+    SELECT 1 FROM consignment_manifest_lot c WHERE c.manifest_id=$2 AND c.lot_id=l.id
+   )) FOR UPDATE OF l`,[lotKey,manifestId],'بار حق‌العمل‌کاری به این پرونده تعلق ندارد.');
+  const available=n(lot.remaining_g,'ماندهٔ بار'),needed=byLot.get(lotKey)!;
+  if(needed>available)fail('موجودی «'+lot.product+'» برای وزن انتخاب‌شده کافی نیست. هیچ فروشی ثبت نشد.');
+  after[lotKey]=String(available-needed);
+ }
+ const group=await get(c,'INSERT INTO consignment_sale_batch(lot_id,manifest_id,actor,work_day)VALUES($1,$2,$3,$4) RETURNING id',[lotId,manifestId,a.id,day]);
  const invoices=[];
  for(const [i,row] of prepared.entries()){
   try{const inv=await recordSale(c,a,row.sale,row.note,day,{id:id(group.id),row:i+1});invoices.push(inv.id);}
   catch(e){rowError(i,e);}
  }
- return {id:group.id,invoice_ids:invoices,remaining_g:String(n(lot.remaining_g)-weight)};
+ return {id:group.id,invoice_ids:invoices,...(lotId!==null?{remaining_g:after[lotId]}:{remaining_by_lot:after})};
 }
 
 export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> {
@@ -207,10 +219,10 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   }
   case 'settle':{
     if(typeof d.previewKey!=='string'||!d.previewKey)fail('ابتدا پیش‌نمایش صافی را بگیرید.');
-    const {owner,lot,rate,charge,gross,commission,net,rows,previewKey,rule}=await prepareSettlementForOwner(c,d,true);
+    const {owner,lot,manifest,rate,charge,gross,commission,net,rows,previewKey,rule}=await prepareSettlementForOwner(c,d,true);
     if(d.previewKey!==previewKey)fail('ردیف، کارمزد یا مبلغ صافی تغییر کرده است. پیش‌نمایش را دوباره بگیرید.');
-    const v=await get(c,'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id,consignment_lot_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *',
-     [owner,gross,commission,charge,net,rate,m,who,rule?.id??null,lot]);
+    const v=await get(c,'INSERT INTO settlement(owner_id,gross,commission,charge,net,rate_bp,note,actor,commission_rule_id,consignment_lot_id,consignment_manifest_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *',
+     [owner,gross,commission,charge,net,rate,m,who,rule?.id??null,lot,manifest]);
     for(const l of rows)await c.query('INSERT INTO settlement_line(settlement_id,line_id,amount,settled_at_g) VALUES($1,$2,$3,$4)',[v.id,l.id,l.amount,l.returned_g]);
     await post(c,who,'settlement',Number(v.id),[row('payable',commission+charge,owner),row('commission',-commission),row('cost_recovery',-charge)],m);return v;
   }

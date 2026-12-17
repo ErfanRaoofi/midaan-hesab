@@ -523,6 +523,40 @@ try{
  assert(batchLook.sales.slice(0,3).every(row=>row.consignment_batch_id));
  await workbench.getByRole('button',{name:'بستن فرم'}).tap();
  await workbench.waitFor({state:'hidden'});
+ await page.evaluate(async ()=>{
+  const parties=await (await window.__demoScoped('/api/data/parties')).json();
+  const products=await (await window.__demoScoped('/api/data/products')).json();
+  const owner=parties.find(x=>x.name==='صاحب‌بار نمونهٔ سرو'),apple=products.find(x=>x.name==='سیب قرمز'),orange=products.find(x=>x.name.includes('پرتقال'));
+  const r=await window.__demoScoped('/api/op/intakeManifest',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({waybill:'CASE-MULTI-17',owner:owner.id,warehouse:0,lines:[{product:apple.id,kind:'consignment',weightMode:'net',grams:6000},{product:orange.id,kind:'consignment',weightMode:'net',grams:4000}]})});
+  if(!r.ok)throw Error(await r.text());
+ });
+ await go('پرونده‌های چندکالایی','دفتر روزانه');
+ await page.getByRole('row').filter({hasText:'CASE-MULTI-17'}).getByRole('button',{name:/مشاهده/}).tap();
+ const multiCase=page.getByRole('dialog',{name:'پروندهٔ چندکالایی حق‌العمل‌کاری',exact:true});
+ await multiCase.getByRole('button',{name:'جدول فروش چندخریدار',exact:true}).tap();
+ const multiGrid=page.getByRole('dialog',{name:'جدول فروش چندخریدار',exact:true});
+ for(const [i,name] of ['سیب قرمز','پرتقال'].entries()){
+  const row=multiGrid.getByRole('region',{name:'ردیف فروش '+(i+1).toLocaleString('fa-IR'),exact:true});
+  await row.getByRole('button',{name:'فهرست کالا',exact:true}).tap();
+  await page.getByRole('option',{name:new RegExp(name)}).tap();
+  await row.getByLabel('وزن (کیلوگرم)').fill('۱');
+  await row.getByLabel(/نرخ/).fill('۱۰۰٬۰۰۰');
+ }
+ await multiGrid.getByRole('button',{name:/ثبت قطعی همهٔ فروش‌ها/}).tap();
+ await multiCase.getByRole('status').filter({hasText:/۲ فاکتور/}).waitFor();
+ const stockTable=multiCase.getByRole('table',{name:'موجودی کالاهای پرونده'});
+ await stockTable.getByRole('row').filter({hasText:'سیب قرمز'}).getByRole('cell',{name:'۵',exact:true}).waitFor();
+ await stockTable.getByRole('row').filter({hasText:'پرتقال'}).getByRole('cell',{name:'۳',exact:true}).waitFor();
+ await multiCase.getByRole('button',{name:'صافی همین پرونده'}).tap();
+ const multiClose=page.getByRole('dialog',{name:'صافی همین پرونده',exact:true});
+ await multiClose.getByRole('textbox',{name:'درصد کارمزد'}).fill('۸');
+ await multiClose.getByRole('button',{name:'محاسبهٔ پیش‌نمایش',exact:true}).tap();
+ await multiClose.getByText('کارمزد · ۸٪',{exact:true}).waitFor();
+ assert.equal(await multiClose.getByRole('checkbox',{name:/انتخاب قلم/}).count(),2);
+ await multiClose.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await page.getByRole('dialog',{name:'برگهٔ صافی',exact:true}).getByText(/پرونده/).waitFor();
+ await page.getByRole('button',{name:'بستن فرم',exact:true}).tap();
+
 
  await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();

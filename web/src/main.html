@@ -98,7 +98,7 @@
    @if(demo&&panel==='sale'&&!scopedSale){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
    <fieldset [disabled]="busy||uncertain">
     @if(scopedSale){<p class="demo-info">بار شمارهٔ {{asId(model['consignmentLot'])}} · {{anonymousCash?'نقدی بدون نام؛ کل مبلغ به صندوق می‌رود.':'فروش به شخص؛ برای نسیه مبلغ دریافتی را صفر بگذارید.'}}</p>}
-    @if(scopedSettlement){<p class="demo-info">صافی فقط برای بار شمارهٔ {{asId(model['settleLot'])}} است. نرخ را به درصد واقعی بزنید؛ مثلاً ۸ برای هشت درصد.</p>}
+    @if(scopedSettlement){<p class="demo-info">@if(model['settleManifest']){صافی فقط برای اقلام حق‌العمل‌کاری پروندهٔ {{consignmentCase?.['waybill']??asId(model['settleManifest'])}} است.}@else{صافی فقط برای بار شمارهٔ {{asId(model['settleLot'])}} است.} نرخ را به درصد واقعی بزنید؛ مثلاً ۸ برای هشت درصد.</p>}
     <div class="fields">
     @for(f of formFields;track f.key){<div class="form-field" [class.field-note]="f.key==='note'">
       <span>{{labelUnit(f.label)}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
@@ -169,17 +169,18 @@
      }
     }
     @if(panel==='consignmentBatch'){
-     <section aria-label="جدول فروش همین بار" class="batch-entry data-grid">
-      <div class="section-title"><h3>بار شمارهٔ {{asId(model['consignmentLot'])}}</h3>
+     <section aria-label="جدول فروش همین بار" class="batch-entry data-grid" [class.multi-case]="model['consignmentManifest']">
+      <div class="section-title"><h3>@if(model['consignmentManifest']){بارنامهٔ {{consignmentCase?.['waybill']??asId(model['consignmentManifest'])}}}@else{بار شمارهٔ {{asId(model['consignmentLot'])}}}</h3>
        <button class="ghost" type="button" aria-keyshortcuts="Alt+Insert" [disabled]="batchLines.length>=30" (click)="addBatchLine()">＋ افزودن فروش <kbd>Alt+Ins</kbd></button>
       </div>
       <p class="muted">هر ردیف یک فاکتور است. برای نسیه، خریدار را انتخاب کنید و دریافت‌ها را صفر بگذارید. ثبت قطعی، همهٔ ردیف‌ها را با هم ثبت می‌کند.</p>
-      @if(consignmentCase;as cargo){<div class="info-bar"><div><b>{{cargo['product']}} · {{cargo['owner']}}</b><p>موجودی: {{format(cargo['remaining_g'],'weight')}} کیلوگرم؛ وزن ردیف‌های معتبر: {{format(batchTotals.weight,'weight')}} کیلوگرم.</p></div></div>}
-      <div class="batch-head" aria-hidden="true"><span>ردیف</span><span>نوع فروش</span><span>خریدار</span><span>وزن (کیلو)</span><span>نرخ ({{currencyLabel}})</span><span>دریافت نقدی</span><span>دریافت بانکی</span><span>مبلغ ({{currencyLabel}})</span><span></span></div>
+      @if(consignmentCase;as cargo){<div class="info-bar"><div><b>{{cargo['product']??cargo['waybill']}} · {{cargo['owner']}}</b><p>موجودی: {{format(cargo['remaining_g'],'weight')}} کیلوگرم؛ وزن ردیف‌های معتبر: {{format(batchTotals.weight,'weight')}} کیلوگرم.</p></div></div>}
+      <div class="batch-head" aria-hidden="true"><span>ردیف</span>@if(model['consignmentManifest']){<span>کالا و محل</span>}<span>نوع فروش</span><span>خریدار</span><span>وزن (کیلو)</span><span>نرخ ({{currencyLabel}})</span><span>دریافت نقدی</span><span>دریافت بانکی</span><span>مبلغ ({{currencyLabel}})</span><span></span></div>
       @for(line of batchLines;track line;let i=$index){
        <section class="fiscal-review-block batch-row" [attr.aria-label]="'ردیف فروش '+asId(i+1)">
         <div class="section-title batch-row-title"><b><span>فروش </span>{{asId(i+1)}}</b><button type="button" class="icon-btn batch-remove" [disabled]="batchLines.length===1" (click)="removeBatchLine(i)" [attr.aria-label]="'حذف فروش '+asId(i+1)">×</button></div>
         <div class="fields">
+         @if(model['consignmentManifest']){<div class="form-field batch-lot"><span class="batch-label">کالا و محل</span><m-combo label="کالا" [value]="line.lot" [options]="batchLots" (valueChange)="line.lot=$event;dirty=true" /></div>}
          <label class="batch-mode"><span class="batch-label">نوع فروش</span><select [ngModel]="line.mode" (ngModelChange)="setBatchMode(line,$event)"><option value="cash">نقدی بدون نام</option><option value="named">فروش به شخص</option></select></label>
          @if(line.mode==='named'){<div class="form-field batch-buyer"><span class="batch-label">خریدار</span> <m-combo label="خریدار" [value]="line.buyer" [options]="parties" (valueChange)="line.buyer=$event;dirty=true" /></div>}
          <label class="batch-weight"><span class="batch-label">وزن (کیلوگرم)</span><input faNumber inputmode="decimal" [id]="'batch-weight-'+i" [(ngModel)]="line.weight" (ngModelChange)="dirty=true"></label>
@@ -226,26 +227,31 @@
    </fieldset>
   }
   @if(panel==='consignmentItem'&&consignmentCase;as cargo){
-   <section class="fiscal-summary"><p class="kicker">بار {{asId(cargo['id'])}}</p><h3>{{cargo['product']}} · {{cargo['owner']}}</h3>
-    <p>ماندهٔ انبار: {{format(cargo['remaining_g'],'weight')}} کیلوگرم · {{cargo['warehouse']}}</p>
+   <section class="fiscal-summary"><p class="kicker">@if(cargo['lots']){بارنامهٔ {{cargo['waybill']}}}@else{بار {{asId(cargo['id'])}}}</p><h3>{{cargo['product']??'پروندهٔ حق‌العمل‌کاری'}} · {{cargo['owner']}}</h3>
+    <p>ماندهٔ انبار: {{format(cargo['remaining_g'],'weight')}} کیلوگرم @if(cargo['warehouse']){ · {{cargo['warehouse']}} }</p>
    </section>
    <div class="tools">
     @if(can('sale')&&+cargo['remaining_g']>0){
      <button class="primary" type="button" (click)="batchForConsignment(cargo)">جدول فروش چندخریدار</button>
-     <button class="ghost" type="button" (click)="saleForConsignment(cargo,true)">فروش نقدی بدون نام</button>
-     <button class="ghost" type="button" (click)="saleForConsignment(cargo)">فروش به شخص</button>
+     @if(!cargo['lots']){<button class="ghost" type="button" (click)="saleForConsignment(cargo,true)">فروش نقدی بدون نام</button>
+     <button class="ghost" type="button" (click)="saleForConsignment(cargo)">فروش به شخص</button>}
     }
-    @if(can('settle')){<button class="ghost" type="button" (click)="settleConsignment(cargo)">صافی همین بار</button>}
+    @if(can('settle')){<button class="ghost" type="button" (click)="settleConsignment(cargo)">{{cargo['lots']?'صافی همین پرونده':'صافی همین بار'}}</button>}
    </div>
-   @if(batchReceipt&&batchReceipt.lot===''+cargo['id']){
+   @if(cargo['lots']){
+    <div class="table-area fiscal-review-block"><table aria-label="موجودی کالاهای پرونده"><thead><tr><th>بار</th><th>کالا</th><th>انبار</th><th>مانده (کیلوگرم)</th></tr></thead>
+     <tbody>@for(l of cargo['lots'];track l.id){<tr><td>{{asId(l.id)}}</td><td>{{l.product}}</td><td>{{l.warehouse}}</td><td>{{format(l.remaining_g,'weight')}}</td></tr>}</tbody>
+    </table></div>
+   }
+   @if(batchReceipt&&batchReceipt.scope===''+cargo['id']&&batchReceipt.manifest===!!cargo['lots']){
     <div class="info-bar" role="status"><div><b>{{asId(batchReceipt.invoices.length)}} فاکتور در نوبت {{asId(batchReceipt.id)}} ثبت شد.</b><p>برای باز کردن هر فاکتور روی شمارهٔ آن بزنید.</p>
-     <div class="tools">@for(id of batchReceipt.invoices;track id){<button class="link-btn" type="button" (click)="detail({id:id},'invoices',''+cargo['id'])">فاکتور {{asId(id)}}</button>}</div>
+     <div class="tools">@for(id of batchReceipt.invoices;track id){<button class="link-btn" type="button" (click)="detail({id:id},'invoices',''+cargo['id'],!!cargo['lots'])">فاکتور {{asId(id)}}</button>}</div>
     </div></div>
    }
    @if(role!=='warehouse'){
-    <div class="table-area fiscal-review-block"><table aria-label="فروش‌های همین بار"><thead><tr><th>فاکتور</th><th>نوبت</th><th>خریدار</th><th>وضعیت هنگام صدور</th><th>وزن پس از برگشت</th><th>مبلغ پس از برگشت ({{currencyLabel}})</th><th>صافی</th></tr></thead>
-     <tbody>@for(s of cargo['sales'];track s.id){<tr><td><button class="link-btn" type="button" (click)="detail({id:s.invoice_id},'invoices',''+cargo['id'])">{{asId(s.invoice_id)}}</button></td><td>{{s.consignment_batch_id?asId(s.consignment_batch_id):'—'}}</td><td>{{s.buyer}}</td><td>{{format(s.payment_type,'label')}}</td><td>{{format(s.net_g,'weight')}}</td><td>{{format(s.net_amount,'money')}}</td><td>{{s.settlement_id?asId(s.settlement_id):'باز'}}</td></tr>}
-      @empty{<tr><td colspan="7">هنوز فروشی برای این بار ثبت نشده است.</td></tr>}
+    <div class="table-area fiscal-review-block"><table aria-label="فروش‌های همین بار"><thead><tr><th>فاکتور</th><th>نوبت</th>@if(cargo['lots']){<th>کالا</th>}<th>خریدار</th><th>وضعیت هنگام صدور</th><th>وزن پس از برگشت</th><th>مبلغ پس از برگشت ({{currencyLabel}})</th><th>صافی</th></tr></thead>
+     <tbody>@for(s of cargo['sales'];track s.id){<tr><td><button class="link-btn" type="button" (click)="detail({id:s.invoice_id},'invoices',''+cargo['id'],!!cargo['lots'])">{{asId(s.invoice_id)}}</button></td><td>{{s.consignment_batch_id?asId(s.consignment_batch_id):'—'}}</td>@if(cargo['lots']){<td>{{s.product}}</td>}<td>{{s.buyer}}</td><td>{{format(s.payment_type,'label')}}</td><td>{{format(s.net_g,'weight')}}</td><td>{{format(s.net_amount,'money')}}</td><td>{{s.settlement_id?asId(s.settlement_id):'باز'}}</td></tr>}
+      @empty{<tr><td [attr.colspan]="cargo['lots']?8:7">هنوز فروشی برای این بار ثبت نشده است.</td></tr>}
      </tbody></table></div>
     @if(cargo['sales'].length===100){<p class="muted">آخرین ۱۰۰ قلم فروش مجاز نمایش داده شده‌اند.</p>}
    }
@@ -259,11 +265,11 @@
     @if(showWords){<p class="amount-spelling">جمع به حروف: {{words(invoice['total'])}}</p>}
     <p class="muted">این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</p>
    </article>
-   @if(receiptConsignment){<button class="ghost" type="button" (click)="detail({id:receiptConsignment},'consignmentLots')">بازگشت به پروندهٔ بار</button>}
+   @if(receiptConsignment){<button class="ghost" type="button" (click)="detail({id:receiptConsignment},receiptManifest?'consignmentCases':'consignmentLots')">بازگشت به پروندهٔ بار</button>}
    @if(can('return')){<button class="ghost" type="button" (click)="open('return')">ثبت مرجوعی</button>}
   }
   @if(panel==='settlementItem'&&settlement){
-   <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{asId(settlement['id'])}}</h3><p>{{settlement['owner']}} · کارمزد {{percentText(settlement['rate_bp'])}} @if(settlement['consignment_lot_id']){ · بار {{asId(settlement['consignment_lot_id'])}} }</p>
+   <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{asId(settlement['id'])}}</h3><p>{{settlement['owner']}} · کارمزد {{percentText(settlement['rate_bp'])}} @if(settlement['consignment_lot_id']){ · بار {{asId(settlement['consignment_lot_id'])}} }@if(settlement['consignment_manifest_id']){ · پرونده {{asId(settlement['consignment_manifest_id'])}} }</p>
     <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(settlement['net'])}}</p>}<p>{{settlement['note']}}</p>
     @if(settlement['rule_label']){<p class="muted">نسخهٔ کارمزد: {{settlement['rule_label']}}</p>}
     @if(settlement['lines']?.length){<table aria-label="اقلام صافی قطعی"><thead><tr><th>کالا</th><th>خریدار</th><th>فاکتور</th><th>مبلغ زمان صافی ({{currencyLabel}})</th></tr></thead>

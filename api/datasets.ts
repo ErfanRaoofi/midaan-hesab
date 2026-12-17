@@ -6,10 +6,16 @@ import {nearDueCheques,nearDueChequeTotals} from './cheque-report.js';
 import {fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
 const lotProjection=`SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList=(onlyConsignment=false)=>lotProjection+`${onlyConsignment?" WHERE l.kind='consignment'":''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
+const consignmentCaseProjection=`SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,
+  v.items,v.remaining_g FROM intake_manifest h CROSS JOIN LATERAL (
+   SELECT count(*) AS items,sum(l.remaining_g) AS remaining_g FROM consignment_manifest_lot c
+   JOIN lot l ON l.id=c.lot_id WHERE c.manifest_id=h.id
+  ) v WHERE v.items>0`;
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
  storageServices:storageServiceDataset,
  commissionRules:commissionRulesDataset,
  intakeManifests:intakeManifestDataset,
+ consignmentCases:{sql:consignmentCaseProjection+' ORDER BY h.work_day DESC,h.id DESC LIMIT 500'},
  inventoryCounts:{sql:inventoryCountsSql,roles:['warehouse','accountant']},
  nearDueCheques,nearDueChequeTotals,
  partyStatementParties:{sql:'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000',roles:['accountant']},
@@ -79,8 +85,12 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  users:{sql:'SELECT id,username,role,active FROM app_user ORDER BY id',roles:[]}
 };
 
+export const consignmentCaseQuery=consignmentCaseProjection+' AND h.id=$1';
+export const consignmentCaseLotsQuery=`SELECT l.id,l.lot_ref,l.remaining_g,l.initial_g,p.name AS product,w.name AS warehouse
+ FROM consignment_manifest_lot c JOIN lot l ON l.id=c.lot_id JOIN product p ON p.id=l.product_id
+ JOIN warehouse w ON w.id=l.warehouse_id WHERE c.manifest_id=$1 ORDER BY l.id`;
 export const consignmentLotQuery=lotProjection+" WHERE l.kind='consignment' AND l.id=$1";
-export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,i.consignment_batch_id,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
+export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,i.consignment_batch_id,il.lot_id,il.product_label AS product,COALESCE(NULLIF(i.buyer_label,''),b.name) buyer,
  (il.grams-il.returned_g)::text net_g,(il.amount-il.returned_amount)::text net_amount,sl.settlement_id,
  CASE WHEN b.is_cash_customer OR i.received=i.total THEN 'full_cash'
  WHEN i.received+i.bank_received=0 THEN 'on_credit'
@@ -90,6 +100,8 @@ export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,i.c
  WHERE il.lot_id=$1 AND ($2::bigint IS NULL OR i.actor=$2)
  ORDER BY il.id DESC LIMIT 100`;
 
+export const consignmentCaseSalesQuery=consignmentLotSalesQuery.replace(
+ 'il.lot_id=$1','EXISTS(SELECT 1 FROM consignment_manifest_lot c WHERE c.manifest_id=$1 AND c.lot_id=il.lot_id)');
 export const invoiceHeaderQuery='SELECT i.*,p.is_cash_customer,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)';
 export const invoiceLinesQuery='SELECT id,product_label,lot_id,grams,price,amount,discount,returned_g,returned_amount,weight_mode,gross_g,tare_g FROM invoice_line WHERE invoice_id=$1 ORDER BY id';
 export const journalDetailQuery='SELECT j.*,p.name party FROM journal_line j LEFT JOIN party p ON p.id=j.party_id WHERE j.journal_id=$1 ORDER BY j.id';

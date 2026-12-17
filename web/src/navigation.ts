@@ -11,7 +11,7 @@ const item=(id:string,name?:string,action?:string,preset?:Record<string,string>)
 export const overview=item('dashboard');
 export const menuGroups:MenuGroup[]=[
  {id:'definitions',name:'تعاریف',icon:'◇',items:[item('parties'),item('products'),item('users'),item('fiscalYears'),item('commissionRules')]},
- {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('consignmentLots'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
+ {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('consignmentLots'),item('consignmentCases'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
  {id:'accounting',name:'حسابداری',icon:'▧',items:[
   item('journal'),item('journal','سند افتتاحیه','manual',{opening:'yes'}),item('payments')
  ]},

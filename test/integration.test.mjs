@@ -232,6 +232,41 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await op('close',{counted:320000})).expected,'320000');
  const batchPreview=(await c('settlement-preview?owner='+ownerCon+'&lot='+batchLot+'&rateBp=750')).data;
  assert.deepEqual([batchPreview.rows.length,batchPreview.gross,batchPreview.net],[3,800000,740000]);
+ const orange=(await op('product',{code:'OR-'+suffix,name:'پرتقال تست'})).id;
+ const multi=await op('intakeManifest',{waybill:'MULTI-'+suffix,owner:ownerCon,warehouse:0,lines:[
+  {product,kind:'consignment',weightMode:'net',grams:6000},
+  {product:orange,kind:'consignment',weightMode:'net',grams:4000},
+  {product:orange,kind:'owned',weightMode:'net',grams:1000,cost:30000}
+ ]});
+ const descendant=await op('move',{lot:multi.lot_ids[0],warehouse:w,grams:2000});
+ const multiBefore=await c('consignment-case/'+multi.id);
+ assert.equal(multiBefore.status,200);
+ assert.equal(multiBefore.data.remaining_g,'10000');
+ assert.deepEqual(multiBefore.data.lots.map(x=>String(x.id)),[...multi.lot_ids.slice(0,2),String(descendant.id)]);
+ await op('open',{opening:0});
+ const mixedBody={manifest:multi.id,rows:[
+  {lot:descendant.id,mode:'cash',grams:1000,price:200000},
+  {lot:multi.lot_ids[1],mode:'named',buyer,grams:3000,price:100000}
+ ]};
+ for(const lotOutside of [multi.lot_ids[2],batchLot]){
+  const rejected=await c('op/consignmentBatch',{...mixedBody,rows:[mixedBody.rows[0],{...mixedBody.rows[1],lot:lotOutside}]},id());
+  assert.equal(rejected.status,400);
+ }
+ assert.equal((await c('consignment-case/'+multi.id)).data.sales.length,0);
+ const mixedKey=id(),write=await op('consignmentBatch',mixedBody,mixedKey);
+ assert.deepEqual(await op('consignmentBatch',mixedBody,mixedKey),write);
+ assert.deepEqual(write.remaining_by_lot,{[descendant.id]:'1000',[multi.lot_ids[1]]:'1000'});
+ const groupedCase=(await c('consignment-case/'+multi.id)).data;
+ assert.equal(groupedCase.remaining_g,'6000');assert.equal(groupedCase.sales.length,2);
+ assert.equal((await other('consignment-case/'+multi.id)).data.sales.length,0);
+ const mQuery='settlement-preview?owner='+ownerCon+'&manifest='+multi.id+'&rateBp=800';
+ const mPreview=(await c(mQuery)).data;
+ assert.deepEqual([mPreview.rows.length,mPreview.gross,mPreview.net],[2,500000,460000]);
+ assert.equal((await c('op/settle',{owner:ownerCon,lot:batchLot,rateBp:800,previewKey:mPreview.previewKey},id())).status,400);
+ const mClosed=await op('settle',{owner:ownerCon,manifest:multi.id,rateBp:800,previewKey:mPreview.previewKey});
+ assert.equal(String((await c('settlement/'+mClosed.id)).data.consignment_manifest_id),multi.id);
+ assert.equal((await c('settlement-preview?owner='+ownerCon+'&lot='+batchLot+'&rateBp=750')).data.gross,800000);
+ assert.equal((await op('close',{counted:200000})).expected,'200000');
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);

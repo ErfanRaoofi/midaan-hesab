@@ -13,7 +13,7 @@ import {settlementDetailQuery,settlementDetailLinesQuery} from './settlement-pre
 import {storageServiceDetailQuery} from './storage-service.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
-import {datasets,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
+import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
 const pool=new pg.Pool({connectionString:env.DATABASE_URL,connectionTimeoutMillis:4000,max:12});
@@ -69,6 +69,14 @@ class Api {
    const lines=a.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;return {...header,lines};
   });
  }
+ @Get('consignment-case/:id')consignmentCase(@Req() r:Request,@Param('id') raw:string){
+  return tenant.work(r,'read',async ({c,a})=>{
+   const caseId=id(raw);
+   const item=(await c.query(consignmentCaseQuery,[caseId])).rows[0];if(!item)fail('پروندهٔ حق‌العمل‌کاری پیدا نشد.');
+   return {...item,lots:(await c.query(consignmentCaseLotsQuery,[caseId])).rows,
+    sales:a.role==='warehouse'?[]:(await c.query(consignmentCaseSalesQuery,[caseId,a.role==='seller'?a.id:null])).rows};
+  });
+ }
  @Get('consignment-lot/:id')consignmentLot(@Req() r:Request,@Param('id') raw:string){
   return tenant.work(r,'read',async ({c,a})=>{
    const lotId=id(raw);
@@ -80,7 +88,7 @@ class Api {
  @Get('settlement-preview')async previewSettlement(@Req() r:Request,@Query() query:Record<string,unknown>){
   try{return await tenant.work(r,'read',async ({c,a})=>{
    allow('settle',a);
-   return prepareSettlementForOwner(c,settlementPreviewFields({owner:query.owner,rateBp:query.rateBp,charge:query.charge,commissionRule:query.commissionRule,lineIds:query.lineIds,lot:query.lot}));
+   return prepareSettlementForOwner(c,settlementPreviewFields({owner:query.owner,rateBp:query.rateBp,charge:query.charge,commissionRule:query.commissionRule,lineIds:query.lineIds,lot:query.lot,manifest:query.manifest}));
   });}catch(e){safeError(e);}
  }
  @Get('settlement/:id')settlement(@Req() r:Request,@Param('id') raw:string){

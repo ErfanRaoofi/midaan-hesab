@@ -231,3 +231,9 @@ m-persian-date{display:block;min-width:0}
  .batch-row-total{grid-column:8;grid-row:1;overflow-wrap:anywhere;padding-block:0}
  .batch-remove{grid-column:9;grid-row:1}
 }
+@media screen and (min-width:1050px){
+ .batch-entry.multi-case{--batch-columns:2rem minmax(0,1.35fr) minmax(0,1.25fr) minmax(0,1.35fr) minmax(0,.65fr) repeat(4,minmax(0,1fr)) 2rem}
+ .multi-case .batch-lot{grid-column:2}.multi-case .batch-mode{grid-column:3}.multi-case .batch-buyer{grid-column:4}
+ .multi-case .batch-weight{grid-column:5}.multi-case .batch-price{grid-column:6}.multi-case .batch-cash{grid-column:7}
+ .multi-case .batch-bank{grid-column:8}.multi-case .batch-row-total{grid-column:9}.multi-case .batch-remove{grid-column:10}
+}
