@@ -59,6 +59,14 @@ try{
  await op('chequeEvent',{cheque:out.id,state:'paid'});
  const sent=await op('send',{lot:l.id,partner:p.id,kind:'consignment',grams:3000});
  await op('sentResult',{shipment:sent.id,sold:2400,returned:600,proceeds:444000,fee:44000});
+ const next=await op('send',{lot:l.id,partner:p.id,kind:'consignment',grams:10000});
+ const step1=await op('sentResult',{shipment:next.id,sold:4000,returned:0,proceeds:400000,fee:40000,expectedRemainingGrams:10000});
+ assert.deepEqual([step1.remaining_g,step1.state],['6000','open']);
+ const step2=await op('sentResult',{shipment:next.id,sold:4000,returned:2000,proceeds:440000,fee:40000,expectedRemainingGrams:6000});
+ assert.deepEqual([step2.remaining_g,step2.state],['0','closed']);
+ const history=(await list('shipmentResults')).filter(r=>r.shipment_id===next.id);
+ assert.deepEqual(history.map(x=>[String(x.remaining_g),String(x.net)]),[['0','400000'],['6000','360000']]);
+
  const manual=await op('manual',{note:'سند آزمایشی',entries:[{account:'cash',side:'debit',amount:200000},{account:'opening',side:'credit',amount:200000}]});
  const j=(await list('journal')).find(x=>x.source==='manual'&&+x.ref===+manual.id);
  assert.equal((await call('journal/'+j.id)).length,2);

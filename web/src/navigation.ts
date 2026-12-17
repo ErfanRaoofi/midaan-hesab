@@ -20,7 +20,7 @@ export const menuGroups:MenuGroup[]=[
   item('cheques'),item('cheques','ثبت چک','cheque'),item('cheques','تغییر وضعیت چک','chequeEvent')
  ]},
  {id:'shipper',name:'باربارکن',icon:'⇄',items:[
-  item('shipments','فهرست بارهای ارسالی'),item('shipments','ارسال بار','send'),item('shipments','ثبت نتیجهٔ ارسال','sentResult')
+  item('shipments','فهرست بارهای ارسالی'),item('shipments','ارسال بار','send'),item('shipments','ثبت نتیجهٔ ارسال','sentResult'),item('shipmentResults')
  ]},
  {id:'billing',name:'صافی و فاکتور',icon:'≋',items:[
   item('settlements'),item('invoices','فهرست فاکتورها'),item('adjustments')

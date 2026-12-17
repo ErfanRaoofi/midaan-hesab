@@ -73,6 +73,45 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  await op('sentResult',{shipment:ship.id,sold:150000,returned:50000,proceeds:20000000,fee:2000000});
  const after=(await c('data/lots')).data.find(x=>x.id===extra);
  assert.equal(after.remaining_g,'350000');
+ // Two workers reporting against the same snapshot cannot both consume it.
+ const countDocuments=async()=>(await pg.query("SELECT (SELECT count(*) FROM invoice) invoices,(SELECT count(*) FROM journal WHERE source IN ('sale','purchase')) direct")).rows[0];
+ const directBefore=await countDocuments();
+ const progressiveLot=(await op('lot',{product,owner,kind:'consignment',grams:10000})).id;
+ const progressive=await op('send',{lot:progressiveLot,partner:holder,kind:'consignment',grams:10000});
+ const firstPart={shipment:progressive.id,sold:4000,returned:0,expectedRemainingGrams:10000,proceeds:400000,fee:40000};
+ const firstKeys=[id(),id()];
+ const attempts=await Promise.all(firstKeys.map(k=>c('op/sentResult',firstPart,k)));
+ assert.deepEqual(attempts.map(x=>x.status).sort(),[201,400]);
+ const success=attempts.findIndex(r=>r.status===201), partOne=attempts[success].data;
+ assert.equal(partOne.remaining_g,'6000');assert.equal(partOne.state,'open');
+ assert.deepEqual(await op('sentResult',firstPart,firstKeys[success]),partOne);
+ assert.equal((await c('op/sentResult',{...firstPart,expectedRemainingGrams:6000,sold:7000},id())).status,400);
+ assert.equal((await c('op/sentResult',{...firstPart,expectedRemainingGrams:6000,sold:0,loss:500,proceeds:0,fee:0},id())).status,400);
+ assert.notEqual((await other('op/sentResult',{...firstPart,expectedRemainingGrams:6000},id())).status,201);
+ const partTwo=await op('sentResult',{shipment:progressive.id,expectedRemainingGrams:6000,sold:4000,returned:2000,proceeds:450000,fee:50000});
+ assert.equal(partTwo.remaining_g,'0');assert.equal(partTwo.state,'closed');
+ assert.equal((await c('op/sentResult',firstPart,id())).status,400);
+ const rows=(await c('data/shipmentResults')).data.filter(row=>String(row.shipment_id)===String(progressive.id));
+ assert.deepEqual(rows.map(row=>[row.remaining_g,row.net]),[['0','400000'],['6000','360000']]);
+ assert.notEqual((await other('data/shipmentResults')).status,200);
+ const progressed=(await c('data/shipments')).data.find(x=>String(x.id)===String(progressive.id));
+ assert.deepEqual([progressed.sold_g,progressed.returned_g,progressed.remaining_g,progressed.proceeds,progressed.fee],['8000','2000','0','850000','90000']);
+ const docs=await pg.query(`SELECT j.ref, l.account,l.party_id,l.debit,l.credit FROM journal j JOIN journal_line l
+  ON l.journal_id=j.id WHERE j.source='shipment_result' AND j.ref=ANY($1::bigint[]) ORDER BY j.ref,l.id`,[[partOne.report_id,partTwo.report_id]]);
+ assert.deepEqual(docs.rows.map(x=>[x.account,String(x.party_id),x.debit,x.credit]),[
+  ['receivable',String(holder),'360000','0'],['payable',String(owner),'0','360000'],
+  ['receivable',String(holder),'400000','0'],['payable',String(owner),'0','400000']]);
+ const effects=await pg.query('SELECT reason,delta_g,ref FROM stock_move WHERE lot_id=$1 ORDER BY id',[progressiveLot]);
+ assert.deepEqual(effects.rows.map(x=>[x.reason,x.delta_g]),[['intake','10000'],['consignment_out','-10000'],['consignment_report_back','2000']]);
+ assert.equal(String(effects.rows[2].ref),String(partTwo.report_id));
+ const lossLot=(await op('lot',{product,owner,kind:'consignment',grams:1000})).id;
+ const lossShipment=await op('send',{lot:lossLot,partner:holder,kind:'consignment',grams:1000});
+ const lost=await op('sentResult',{shipment:lossShipment.id,expectedRemainingGrams:1000,sold:0,returned:0,loss:1000,proceeds:0,note:'آسیب در راه'});
+ assert.equal(lost.state,'closed');
+ assert.equal((await pg.query("SELECT 1 FROM journal WHERE source='shipment_result' AND ref=$1",[lost.report_id])).rowCount,0);
+ assert.equal((await pg.query("SELECT count(*) n FROM stock_move WHERE lot_id=$1",[lossLot])).rows[0].n,'2');
+ assert.deepEqual(await countDocuments(),directBefore);
+
  const balance=await pg.query('SELECT journal_id FROM journal_line GROUP BY journal_id HAVING sum(debit)<>sum(credit)');assert.equal(balance.rowCount,0);
  const moved=await pg.query('SELECT l.id FROM lot l LEFT JOIN stock_move m ON m.lot_id=l.id GROUP BY l.id HAVING coalesce(sum(m.delta_g),0)<>l.remaining_g');assert.equal(moved.rowCount,0);
  const line=receipt.data.lines[1].id;
@@ -137,7 +176,11 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
    const todayTotal=(await c('data/nearDueChequeTotals')).data.find(x=>x.due_band==='today'&&x.direction==='in');
    assert.equal(todayTotal.amount,'900000');
    assert.equal(live.active,true);
+   const afterDayShipment=await op('send',{lot:extra,partner:holder,kind:'consignment',grams:1000});
    await op('closeDay',{note:'پایان روز آزمایشی'});
+   const blockedShipment=await c('op/sentResult',{shipment:afterDayShipment.id,sold:0,returned:1000,proceeds:0,expectedRemainingGrams:1000},id());
+   assert.equal(blockedShipment.status,400);
+   assert.match(blockedShipment.data.message,/روز کاری بسته/);
    assert.equal((await c('op/open',{opening:0},id())).status,400);
    const closeKey=id(),closeBody={year:year.id,reason:'پایان دورهٔ آزمایشی'};
    const close=await op('fiscalClose',closeBody,closeKey);

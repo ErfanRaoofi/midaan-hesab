@@ -109,6 +109,16 @@
       @else{<input [type]="f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
     </div>}
     </div>
+    @if(panel==='sentResult'){
+     <div class="info-bar"><div><b>ثبت نتیجهٔ همین نوبت</b>
+      @if(shipmentProjection;as result){
+       <p>ماندهٔ فعلی: {{format(result.before,'weight')}} کیلوگرم.</p>
+       @if(result.left<0){<p role="status">جمع وزن‌های واردشده از مانده بیشتر است.</p>}
+       @else if(result.left===0){<p role="status">با این ثبت، مانده صفر و ارسال بسته می‌شود.</p>}
+       @else{<p role="status">ماندهٔ بعد از ثبت: {{format(result.left,'weight')}} کیلوگرم. ارسال باز می‌ماند.</p>}
+      }@else{<p>ارسال باز را انتخاب کنید. فقط وزن و مبلغ همین نوبت را وارد کنید.</p>}
+     </div></div>
+    }
     @if(panel==='storageService'&&storageEstimate;as estimate){
      <div class="info-bar"><div><b>{{asId(estimate.days)}} روز × تعرفهٔ روزانه</b><p>مبلغ خدمت: {{format(estimate.amount,'money')}} {{currencyLabel}}. این مبلغ بهای کالا را تغییر نمی‌دهد.</p></div></div>
     }

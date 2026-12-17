@@ -416,6 +416,34 @@ try{
  await statement.getByRole('button',{name:'بستن فرم'}).tap();
  await statement.waitFor({state:'hidden'});
  await menuToggle.tap();
+ const browserShipment=await page.evaluate(async ()=>{
+  const lots=await (await window.__demoScoped('/api/data/lots')).json();
+  const parties=await (await window.__demoScoped('/api/data/parties')).json();
+  const l=lots.find(x=>x.kind==='consignment'&&Number(x.remaining_g)>10_000);
+  const partner=parties.find(x=>x.name==='خریدار نمونهٔ بهار');
+  const r=await window.__demoScoped('/api/op/send',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({lot:l.id,partner:partner.id,kind:'consignment',grams:10000})});
+  if(!r.ok)throw Error(await r.text());
+  return (await r.json()).id;
+ });
+ if(await menuToggle.getAttribute('aria-expanded')!=='true')await menuToggle.tap();
+ await (await expand('باربارکن')).getByRole('button',{name:'ثبت نتیجهٔ ارسال',exact:true}).tap();
+ const shipForm=page.getByRole('dialog',{name:'ثبت نتیجهٔ ارسال',exact:true});
+ const report=async (returned,projected)=>{
+  await shipForm.getByRole('button',{name:'فهرست ارسال باز'}).tap();
+  await page.getByRole('option',{name:new RegExp('ارسال '+Number(browserShipment).toLocaleString('fa-IR')+' ·')}).tap();
+  await shipForm.getByRole('textbox',{name:'وزن فروش اعلامی (کیلوگرم)'}).fill('۴');
+  if(returned)await shipForm.getByRole('textbox',{name:'وزن برگشتی (کیلوگرم)'}).fill('۲');
+  await shipForm.getByRole('textbox',{name:/مبلغ فروش/}).fill('۴۰۰٬۰۰۰');
+  await shipForm.locator('p[role=status]').filter({hasText:projected}).waitFor();
+  await shipForm.getByRole('button',{name:/ثبت قطعی/}).tap();
+  await shipForm.waitFor({state:'hidden'});
+ };
+ await report(false,/ماندهٔ بعد از ثبت: ۶ کیلوگرم/);
+ await page.getByRole('button',{name:'نتیجه ارسال',exact:true}).tap();
+ await report(true,/مانده صفر و ارسال بسته می‌شود/);
+ await go('سوابق نتیجهٔ ارسال','باربارکن');
+ await page.getByRole('cell',{name:'۶',exact:true}).waitFor();
+ await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();
  await page.getByRole('textbox',{name:'نام کاربری'}).fill('demo-warehouse');
  await page.getByLabel('رمز عبور',{exact:true}).fill('Demo-Midaan-1405');

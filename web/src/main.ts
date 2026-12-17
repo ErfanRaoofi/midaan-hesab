@@ -215,8 +215,17 @@ class App {
  if(key==='commissionRules')rows=rows.filter((r:Row)=>String(r['owner_id'])===this.model['owner']&&r['status']==='active');
  if(key==='fiscalYears')rows=rows.filter((r:Row)=>this.panel==='fiscalActivate'?r['state']==='fiscal_planned':this.panel==='fiscalClose'?r['state']==='fiscal_active':this.panel==='fiscalReopen'?r['state']==='fiscal_closed':true);
  return (rows as Row[]).filter(r=>key==='lots'?this.panel==='inventoryCount'||Number(r['remaining_g'])>0:key==='shipments'?r['state']==='open':true).map(r=>({value:String(r['id']),
- label:key==='lots'?'بار '+this.asId(r['id'])+' · '+r['product']+' · '+r['owner']+' · '+this.format(r['remaining_g'],'weight')+' کیلو':key==='products'?r['code']+' · '+r['name']:key==='invoiceLines'?(r['product_label']??'کالا')+' · '+this.format(Number(r['grams'])-Number(r['returned_g']??0),'weight')+' کیلو باقیماندهٔ قابل برگشت':key==='cheques'?r['ref']+' · '+r['party']:key==='invoices'?'فاکتور '+this.asId(r['id'])+' · '+r['buyer']+' · مانده '+this.format(r['due'],'money')+' '+this.currencyLabel:key==='shipments'?'ارسال '+this.asId(r['id'])+' · '+r['partner']:String(r['name']??r['label']??r['id'])}));}
+ label:key==='lots'?'بار '+this.asId(r['id'])+' · '+r['product']+' · '+r['owner']+' · '+this.format(r['remaining_g'],'weight')+' کیلو':key==='products'?r['code']+' · '+r['name']:key==='invoiceLines'?(r['product_label']??'کالا')+' · '+this.format(Number(r['grams'])-Number(r['returned_g']??0),'weight')+' کیلو باقیماندهٔ قابل برگشت':key==='cheques'?r['ref']+' · '+r['party']:key==='invoices'?'فاکتور '+this.asId(r['id'])+' · '+r['buyer']+' · مانده '+this.format(r['due'],'money')+' '+this.currencyLabel:key==='shipments'?'ارسال '+this.asId(r['id'])+' · '+r['partner']+' · مانده '+this.format(r['remaining_g'],'weight')+' کیلو':String(r['name']??r['label']??r['id'])}));}
  get lots(){return this.options({key:'lot',label:'بار',source:'lots'});}
+ get activeShipment(){return this.refs['shipments']?.find(s=>s['state']==='open'&&String(s['id'])===this.model['shipment']);}
+ get shipmentProjection(){
+  const s=this.activeShipment;if(!s)return null;
+  try{
+   const before=integer(String(s['remaining_g']),'ماندهٔ ارسال');
+   const left=before-['sold','returned','loss'].reduce((sum,k)=>sum+grams(this.model[k]||'0'),0);
+   return {before,left};
+  }catch{return null;}
+ }
  get intakeProducts(){return this.options({key:'product',label:'کالا',source:'products'});}
  get countingLot(){return this.refs['lots']?.find(l=>String(l['id'])===this.model['lot']);}
  private newIntakeLine():IntakeLine{return {product:'',kind:'consignment',weightMode:'net',net:'',gross:'',tare:'',cost:''};}
@@ -327,6 +336,13 @@ class App {
        ...(line.weightMode==='net'?{grams:grams(line.net,'وزن خالص')}:{grossGrams:grams(line.gross,'وزن ناخالص'),tareGrams:grams(line.tare,'وزن ظرف')}),
        ...(line.kind==='owned'?{cost:this.money(line.cost,'بهای خرید قلم')}:{} )};
     });}
+   if(this.panel==='sentResult'){
+    const preview=this.shipmentProjection;
+    if(!preview)throw Error('ارسال باز را انتخاب کنید و وزن‌ها را بررسی کنید.');
+    if(preview.left<0||preview.left===preview.before)throw Error('جمع وزن‌ها باید مثبت و حداکثر به اندازهٔ ماندهٔ ارسال باشد.');
+    if(out['loss']&&!out['note']?.trim())throw Error('برای ثبت افت، دلیل آن را در توضیحات بنویسید.');
+    out['expectedRemainingGrams']=preview.before;
+   }
    if(this.panel==='inventoryCount'&&this.countingLot)out['expectedGrams']=String(this.countingLot['remaining_g']);
    if(this.panel==='manual'){out['entries']=this.entries.map(e=>{if(!e.account)throw Error('حساب هر ردیف را انتخاب کنید.');return {...e,amount:this.money(e.amount,'مبلغ سند')};});}
    return {...out,...this.cfg.fixed};
