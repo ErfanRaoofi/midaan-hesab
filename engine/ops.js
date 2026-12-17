@@ -1,10 +1,10 @@
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=33651401cc1f';
-import { executeIntakeManifest } from './intake-manifest.js?v=33651401cc1f';
-import { executeInventoryCount } from './inventory-count.js?v=33651401cc1f';
-import { executeStorageService } from './storage-service.js?v=33651401cc1f';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=33651401cc1f';
-import { prepareSettlement } from './settlement-preview.js?v=33651401cc1f';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=33651401cc1f';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=f8c6401b49ac';
+import { executeIntakeManifest } from './intake-manifest.js?v=f8c6401b49ac';
+import { executeInventoryCount } from './inventory-count.js?v=f8c6401b49ac';
+import { executeStorageService } from './storage-service.js?v=f8c6401b49ac';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=f8c6401b49ac';
+import { prepareSettlement } from './settlement-preview.js?v=f8c6401b49ac';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=f8c6401b49ac';
 const writes = { storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')

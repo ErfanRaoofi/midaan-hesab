@@ -1,9 +1,10 @@
-import { storageServiceDataset } from './storage-service.js?v=33651401cc1f';
-import { commissionRulesDataset } from './commission-rules.js?v=33651401cc1f';
-import { intakeManifestDataset } from './intake-manifest.js?v=33651401cc1f';
-import { inventoryCountsSql } from './inventory-count.js?v=33651401cc1f';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=33651401cc1f';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=33651401cc1f';
+import { storageServiceDataset } from './storage-service.js?v=f8c6401b49ac';
+import { commissionRulesDataset } from './commission-rules.js?v=f8c6401b49ac';
+import { intakeManifestDataset } from './intake-manifest.js?v=f8c6401b49ac';
+import { inventoryCountsSql } from './inventory-count.js?v=f8c6401b49ac';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=f8c6401b49ac';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=f8c6401b49ac';
+const lotList = (onlyConsignment = false) => `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 export const datasets = {
     storageServices: storageServiceDataset,
     commissionRules: commissionRulesDataset,
@@ -53,7 +54,8 @@ export const datasets = {
     parties: { sql: 'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000' },
     products: { sql: 'SELECT id,code,name FROM product WHERE active ORDER BY name,id LIMIT 1000' },
     warehouses: { sql: 'SELECT id,name FROM warehouse ORDER BY id' },
-    lots: { sql: `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000` },
+    lots: { sql: lotList() },
+    consignmentLots: { sql: lotList(true) },
     invoices: { sql: 'SELECT i.id,i.total,i.received,i.bank_received,i.total-i.received-i.bank_received-coalesce((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)-coalesce((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0) AS due,i.created_at,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE ($1::bigint IS NULL OR i.actor=$1) ORDER BY i.id DESC LIMIT 500', roles: ['seller', 'accountant'] },
     movements: { sql: 'SELECT sm.*, p.name product,w.name warehouse FROM stock_move sm JOIN lot l ON l.id=sm.lot_id JOIN product p ON p.id=l.product_id JOIN warehouse w ON w.id=sm.warehouse_id ORDER BY sm.id DESC LIMIT 500', roles: ['warehouse', 'accountant'] },
     settlements: { sql: 'SELECT s.*,p.name owner FROM settlement s JOIN party p ON p.id=s.owner_id ORDER BY s.id DESC LIMIT 500', roles: ['accountant'] },
