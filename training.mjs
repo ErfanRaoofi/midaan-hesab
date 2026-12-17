@@ -1,7 +1,9 @@
-import {PGlite} from './vendor/index.js?v=5790694ffa6c';
-import {allow,execute} from './engine/ops.js?v=5790694ffa6c';
-import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=5790694ffa6c';
-import {choice,id,string,fail} from './engine/core.js?v=5790694ffa6c';
+import {PGlite} from './vendor/index.js?v=a454f1d3d84a';
+import {allow,execute} from './engine/ops.js?v=a454f1d3d84a';
+import {fiscalActions,fiscalReview,statementParams} from './engine/fiscal.js?v=a454f1d3d84a';
+import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=a454f1d3d84a';
+import {partyStatementQuery} from './engine/party-statement.js?v=a454f1d3d84a';
+import {choice,id,string,fail} from './engine/core.js?v=a454f1d3d84a';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -57,7 +59,7 @@ export async function makeTraining(migrations){
   return {admin,buyer,owner,lot,sale,till,seller};
  });
  let actor=seed.admin;
- const api=async(path,opts={})=>{
+ const api=async(path,opts={},params=new URLSearchParams())=>{
   try{
    if(path==='health'){await db.query('SELECT 1');return json({status:'training'});}
    if(path==='logout'){actor=null;return json({ok:true});}
@@ -89,6 +91,12 @@ export async function makeTraining(migrations){
     if(!['accountant','admin'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
     return json((await db.query(journalDetailQuery,[id(path.slice(8))])).rows);
    }
+   if(path.startsWith('party-statement/')){
+    if(!['accountant','admin'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    const row=(await db.query(partyStatementQuery,statementParams(path.slice(16),params.get('from'),params.get('through')))).rows[0];
+    return json(row??fail('طرف حساب پیدا نشد.'));
+   }
+   if(path.startsWith('fiscal-year/'))return await db.transaction(async trx=>json(await fiscalReview(wrap(trx),active,path.slice(12))));
    if(path.startsWith('op/')){
     const k=path.slice(3);try{allow(k,active);}catch(e){return json({message:e.message},403);}
     const key=new Headers(opts.headers).get('Idempotency-Key');
@@ -108,7 +116,8 @@ export async function makeTraining(migrations){
       const u=cleanName(b.username),role=choice(b.role,['admin','seller','accountant','warehouse']);
       result=(await c.query('INSERT INTO app_user(username,digest,role) VALUES($1,$2,$3) RETURNING id,username,role',[u,await demoDigest(b.password),role])).rows[0];
      }else result=await execute(c,active,k,b);
-     await c.query('UPDATE request_log SET result=$3 WHERE actor=$1 AND key=$2',[active.id,key,asJson(result)]);
+     await c.query('UPDATE request_log SET result=$3,fiscal_year_id=COALESCE($4,(SELECT id FROM fiscal_year WHERE active)) WHERE actor=$1 AND key=$2',
+      [active.id,key,asJson(result),fiscalActions.has(k)?result.id:null]);
      return json(result,201);
     });
    }

@@ -1,4 +1,4 @@
-import {makeTraining} from './training.mjs?v=5790694ffa6c';
+import {makeTraining} from './training.mjs?v=a454f1d3d84a';
 const request=window.fetch.bind(window);
 const css=document.querySelector('[data-main-module]');
 const status=document.querySelector('#training-status');
@@ -11,7 +11,7 @@ try{
  const training=await makeTraining(migrations);
  window.fetch=(input,opts)=>{
   const url=new URL(typeof input==='object'?(input.url??input.href):input,location.href);
-  if(url.origin===location.origin&&url.pathname.startsWith('/api/'))return training.api(url.pathname.slice(5),opts);
+  if(url.origin===location.origin&&url.pathname.startsWith('/api/'))return training.api(url.pathname.slice(5),opts,url.searchParams);
   return request(input,opts);
  };
  await import(new URL(css.dataset.mainModule,document.baseURI).href);
