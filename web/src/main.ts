@@ -1,5 +1,5 @@
 import 'zone.js';
-import {ChangeDetectorRef, Component, EventEmitter, HostListener, Input, Output, OnChanges} from '@angular/core';
+import {ChangeDetectorRef, ElementRef, Component, EventEmitter, HostListener, Input, Output, OnChanges} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {access,names,ops,pages} from './config';
@@ -20,28 +20,37 @@ async function api(url:string,body?:any,key?:string){let r:Response;try{r=await 
 let comboId=0;
 @Component({selector:'m-combo',imports:[FormsModule],template:`
 <div class="combo" (focusout)="blur($event)">
-<input #input type="text" [id]="uid" role="combobox" autocomplete="off" [attr.aria-label]="label" [attr.aria-expanded]="shown" [attr.aria-controls]="uid+'-list'" [attr.aria-activedescendant]="shown&&filtered.length?uid+'-'+index:null" [ngModel]="text" (ngModelChange)="type($event)" (focus)="open()" (keydown)="key($event)" placeholder="جست‌وجو یا انتخاب…" />
-@if(shown){<ul class="options" [id]="uid+'-list'" role="listbox">
-@for(item of filtered;track item.value;let i=$index){<li role="option" [id]="uid+'-'+i" [attr.aria-selected]="i===index" (mousedown)="$event.preventDefault()" (click)="select(item);input.focus()">{{item.label}}</li>}
-@empty{<li class="muted" role="presentation">نتیجه‌ای نیست</li>}
+<div class="combo-control">
+<input #input type="text" [id]="uid" role="combobox" autocomplete="off" [attr.aria-label]="label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" [attr.aria-activedescendant]="shown&&filtered.length?uid+'-'+index:null" [ngModel]="text" (ngModelChange)="type($event)" (click)="openFromInput($event)" (keydown)="key($event)" placeholder="جست‌وجو یا انتخاب…" />
+<button type="button" class="combo-toggle" [attr.aria-label]="'فهرست '+label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" (mousedown)="$event.preventDefault()" (click)="toggle($event)"><span aria-hidden="true">{{shown?'▴':'▾'}}</span></button>
+</div>
+@if(shown){<ul class="options" [id]="uid+'-list'" role="listbox" [attr.aria-label]="label">
+@for(item of filtered;track item.value;let i=$index){<li role="presentation"><button type="button" tabindex="-1" role="option" [id]="uid+'-'+i" [attr.aria-selected]="i===index" (mousedown)="$event.preventDefault()" (click)="pick($event,item)">{{item.label}}</button></li>}
+@empty{<li class="muted options-empty" role="presentation">نتیجه‌ای نیست</li>}
 </ul>}
 </div>`})
 class Combo implements OnChanges{
  @Input() options:Option[]=[];@Input() label='';@Input() value='';@Output() valueChange=new EventEmitter<string>();
  uid='combo-'+(++comboId);text='';query='';shown=false;index=0;
+ constructor(private readonly host:ElementRef<HTMLElement>,private readonly view:ChangeDetectorRef){}
+ @HostListener('document:click',['$event']) dismissOutside(e:MouseEvent){if(this.shown&&!this.host.nativeElement.contains(e.target as Node)){this.text=this.options.find(x=>x.value===this.value)?.label??'';this.shown=false;}}
  ngOnChanges(){if(!this.shown)this.text=this.options.find(x=>x.value===this.value)?.label??'';}
  get filtered(){const q=norm(this.query);return this.options.filter(x=>!q||norm(x.label).includes(q)||norm(x.value)===q).slice(0,12);}
- open(){this.shown=true;this.query='';this.index=Math.max(0,this.filtered.findIndex(o=>o.value===this.value));}
+ open(){if(this.shown)return;this.shown=true;this.query='';this.index=Math.max(0,this.filtered.findIndex(o=>o.value===this.value));}
+ openFromInput(e:MouseEvent){e.stopPropagation();this.open();this.view.detectChanges();}
+ toggle(e:MouseEvent){e.preventDefault();e.stopPropagation();if(this.shown)this.shown=false;else this.open();this.view.detectChanges();}
+ pick(e:MouseEvent,item:Option){e.preventDefault();e.stopPropagation();this.select(item);this.view.detectChanges();}
  type(x:string){this.text=x;this.query=x;this.shown=true;this.index=0;if(this.value){this.value='';this.valueChange.emit('');}}
  select(x:Option){this.value=x.value;this.text=x.label;this.valueChange.emit(x.value);this.shown=false;}
  blur(e:FocusEvent){const root=e.currentTarget as HTMLElement;if(e.relatedTarget&&root.contains(e.relatedTarget as Node))return;const exact=this.filtered.find(o=>norm(o.label)===norm(this.text));if(!this.value&&exact)this.select(exact);this.text=this.options.find(x=>x.value===this.value)?.label??'';this.shown=false;}
  key(e:KeyboardEvent){if(e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key==='Escape'&&this.shown){e.preventDefault();e.stopPropagation();this.shown=false;return;}
- if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(!this.shown){this.open();return;}this.index=Math.min(Math.max(0,this.index+(e.key==='ArrowDown'?1:-1)),Math.max(0,this.filtered.length-1));return;}
+ if(['ArrowDown','ArrowUp'].includes(e.key)){e.preventDefault();if(!this.shown){this.open();this.view.detectChanges();return;}this.index=Math.min(Math.max(0,this.index+(e.key==='ArrowDown'?1:-1)),Math.max(0,this.filtered.length-1));document.getElementById(this.uid+'-'+this.index)?.scrollIntoView({block:'nearest'});return;}
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
 @Component({selector:'midaan-app',imports:[FormsModule,Combo],templateUrl:'./main.html'})
 class App {
+ demo=document.documentElement.hasAttribute('data-midaan-demo');
  ops=ops;names=names;accounts=['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'].map(value=>({value,label:names[value]}));
  me:Row|null=null;booting=true;username='';password='';loginBusy=false;loginError='';connected:boolean|null=null;navOpen=true;help=false;
  page=pages[0];rows:Row[]=[];query='';cursor=0;loading=false;pageError='';notice='';panel='';model:Record<string,string>={};
@@ -58,6 +67,8 @@ class App {
  get formFields(){return this.cfg?.fields.filter(f=>(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive'))??[];}
  get currentTitle(){return this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.cfg?.title??'';}
  get draftTotal(){return this.lines.reduce((a,l)=>{try{return a+Math.max(0,Number((BigInt(grams(l.weight))*BigInt(integer(l.price,'نرخ'))+500n)/1000n)-integer(l.discount||'0','تخفیف'));}catch{return a;}},0);}
+ get demoReadOnly(){return this.demo&&this.panel!=='sale';}
+ fillSample(){if(!this.demo||this.panel!=='sale'||this.busy||this.uncertain)return;const buyer=this.parties[0],lot=this.lots[0];if(!buyer||!lot)return;this.model={...this.model,buyer:buyer.value,received:'0',bankReceived:'0'};this.lines=[{lot:lot.value,weight:'2.5',price:'850000',discount:'0'}];this.dirty=true;this.error='';}
  get owing(){try{return Math.max(0,this.draftTotal-integer(this.model['received']||'0','دریافت')-integer(this.model['bankReceived']||'0','بانکی'));}catch{return this.draftTotal;}}
  get draftKey(){return 'midaan-sale-'+this.me?.['id'];}
  @HostListener('window:pagehide') rememberDraft(){
@@ -95,7 +106,7 @@ class App {
   if(!this.can(op)||!ops[op])return;if(this.panel&&!this.close())return;
   this.begin(op);this.model={...ops[op].initial,...pre};this.lines=[{lot:'',weight:'',price:'',discount:''}];this.entries=[{account:'',side:'debit',party:'',amount:''},{account:'',side:'credit',party:'',amount:''}];
   try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(op==='sale'?['lots']:op==='manual'?['parties']:[])]);}catch(e){this.error=this.msg(e);}
-  this.cd.detectChanges();setTimeout(()=>this.focusForm(),0);
+  this.cd.detectChanges();if(!window.matchMedia('(pointer: coarse)').matches)setTimeout(()=>this.focusForm(),0);
  }
  focusForm(){(document.querySelector('.drawer .fields input:not([disabled]),.drawer .data-grid input:not([disabled])') as HTMLElement|null)?.focus();}
  close(){if(this.busy)return false;if(this.uncertain){this.error='ابتدا نتیجهٔ ثبت نامعلوم را با دکمهٔ «بررسی دوباره» مشخص کنید.';return false;}
@@ -110,7 +121,7 @@ class App {
    if(this.panel==='manual'){out['entries']=this.entries.map(e=>{if(!e.account)throw Error('حساب هر ردیف را انتخاب کنید.');return {...e,amount:integer(e.amount,'مبلغ سند')};});}
    return out;
  }
- async save(print=false){if(!this.cfg||this.busy)return;this.error='';let body:any;
+ async save(print=false){if(!this.cfg||this.busy||this.demoReadOnly)return;this.error='';let body:any;
   try{body=this.uncertain?JSON.parse(this.payloadSnapshot):this.body();}catch(e){this.error=this.msg(e);return;}
   const op=this.panel;this.busy=true;const snapshot=JSON.stringify(body);if(!this.uncertain&&this.payloadSnapshot&&this.payloadSnapshot!==snapshot)this.requestKey=uuid();this.payloadSnapshot=snapshot;
   try{const r=await api('op/'+op,body,this.requestKey);this.connected=true;this.uncertain=false;this.dirty=false;if(op==='sale')this.forgetDraft();const savedOrigin=this.origin;this.panel='';this.notice='ثبت شد'+(r.id?' · شماره '+fa.format(Number(r.id)):'')+'.';await this.load();

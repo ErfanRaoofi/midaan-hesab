@@ -29,7 +29,7 @@
   <header class="topbar"><div class="top-left">
    <button class="icon-btn" (click)="navOpen=!navOpen" aria-label="باز یا بسته کردن منو" type="button" [attr.aria-expanded]="navOpen">☰</button>
    <span>میز کار <span class="crumb">/</span> <b>{{page.name}}</b></span></div>
-   <div class="top-meta"><span class="date">{{appDate}}</span><button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
+   <div class="top-meta"><span class="date">{{appDate}}</span><button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{demo?'محیط نمونه':connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
   </header>
   <main class="content" id="workspace-main">
    <div class="page-head"><div><div class="kicker">عملیات حجره</div><h1>{{page.name}}</h1><p>{{page.blurb}}</p></div>
@@ -63,19 +63,21 @@
   <div class="drawer-body">
   @if(error){<div class="alert" role="alert">{{error}}</div>}
   @if(cfg){
+   @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
+   @if(demo&&panel==='sale'){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
    <fieldset [disabled]="busy||uncertain">
     <div class="fields">
-    @for(f of formFields;track f.key){<label [class.field-note]="f.key==='note'">
+    @for(f of formFields;track f.key){<div class="form-field" [class.field-note]="f.key==='note'">
       <span>{{f.label}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
       @if(f.kind==='pick'){<m-combo [label]="f.label" [options]="options(f)" [value]="model[f.key]||''" (valueChange)="change(f.key,$event)" />}
       @else{<input [type]="f.kind==='date'?'date':f.kind==='password'?'password':'text'" [attr.inputmode]="f.kind==='num'?'numeric':f.kind==='weight'?'decimal':null" [attr.aria-label]="f.label" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
-    </label>}
+    </div>}
     </div>
     @if(panel==='sale'){
       <div class="section-title"><h3>اقلام فروش</h3><button class="ghost" type="button" (click)="addLine()">＋ ردیف</button></div>
       <div class="sale-rows data-grid">
        @for(l of lines;track l;let i=$index){<div class="entry-row" [class.has-discount]="role!=='seller'">
-        <label>بار مبدأ <m-combo [label]="'بار ردیف '+(i+1)" [value]="l.lot" [options]="lots" (valueChange)="l.lot=$event;dirty=true" /></label>
+        <div class="form-field lot-field">بار مبدأ <m-combo [label]="'بار ردیف '+(i+1)" [value]="l.lot" [options]="lots" (valueChange)="l.lot=$event;dirty=true" /></div>
         <label>وزن (کیلو)<input inputmode="decimal" [attr.aria-label]="'وزن ردیف '+(i+1)" [(ngModel)]="l.weight" (ngModelChange)="dirty=true"></label>
         <label>نرخ (ریال/کیلو)<input inputmode="numeric" [attr.aria-label]="'نرخ ردیف '+(i+1)" [(ngModel)]="l.price" (ngModelChange)="dirty=true"></label>
         @if(role!=='seller'){<label>تخفیف (ریال)<input inputmode="numeric" [attr.aria-label]="'تخفیف ردیف '+(i+1)" [(ngModel)]="l.discount" (ngModelChange)="dirty=true"></label>}
@@ -86,9 +88,9 @@
     @if(panel==='manual'){
      <div class="section-title"><h3>بدهکار و بستانکار</h3><button class="ghost" type="button" (click)="addEntry()">＋ ردیف</button></div>
      <div class="data-grid">@for(e of entries;track e;let i=$index){<div class="entry-row journal-row">
-      <label>حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;dirty=true" /></label>
+      <div class="form-field">حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;dirty=true" /></div>
       <label>سمت<select [(ngModel)]="e.side" (ngModelChange)="dirty=true"><option value="debit">بدهکار</option><option value="credit">بستانکار</option></select></label>
-      <label>طرف حساب <m-combo label="طرف حساب ردیف" [options]="parties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></label>
+      <div class="form-field">طرف حساب <m-combo label="طرف حساب ردیف" [options]="parties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></div>
       <label>مبلغ (ریال)<input inputmode="numeric" [(ngModel)]="e.amount" (ngModelChange)="dirty=true"></label>
       <button type="button" class="icon-btn" [disabled]="entries.length<3" (click)="entries.splice(i,1);dirty=true" aria-label="حذف ردیف سند">×</button>
      </div>}</div>
@@ -119,7 +121,7 @@
   <footer class="drawer-foot">
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} ریال</b></span><span>نسیه <b>{{format(owing,'money')}} ریال</b></span></div>}
    <div class="foot-actions">
-   @if(cfg){<button class="primary" type="button" [disabled]="busy" (click)="save(false)">{{busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly" (click)="save(false)">{{busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(panel==='receipt'||panel==='settlementItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
    <button class="ghost" type="button" (click)="close()" [disabled]="busy||uncertain">بستن <kbd>Esc</kbd></button>
