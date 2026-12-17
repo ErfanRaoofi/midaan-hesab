@@ -1,9 +1,10 @@
-import {PGlite} from './vendor/index.js?v=7927592ecb09';
-import {allow,execute} from './engine/ops.js?v=7927592ecb09';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=7927592ecb09';
-import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=7927592ecb09';
-import {partyStatementQuery} from './engine/party-statement.js?v=7927592ecb09';
-import {choice,id,string,fail} from './engine/core.js?v=7927592ecb09';
+import {PGlite} from './vendor/index.js?v=bfe965d9850f';
+import {allow,execute} from './engine/ops.js?v=bfe965d9850f';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=bfe965d9850f';
+import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=bfe965d9850f';
+import {partyStatementQuery} from './engine/party-statement.js?v=bfe965d9850f';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=bfe965d9850f';
+import {choice,id,string,fail} from './engine/core.js?v=bfe965d9850f';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -81,6 +82,13 @@ export async function makeTraining(migrations,{empty=false}={}){
     if(active.role!=='admin'&&roles&&!roles.includes(active.role))return json({message:'دسترسی ندارید.'},403);
     const args=name==='dashboard'?[active.id,active.role]:name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
     return json((await db.query(sql,args)).rows);
+   }
+   if(path.startsWith('intake-manifest/')){
+    if(!['warehouse','accountant','admin'].includes(active.role))return json({message:'دسترسی ندارید.'},403);
+    const header=(await db.query(intakeManifestDetailQuery,[id(path.slice(16))])).rows[0];if(!header)fail('بارنامه پیدا نشد.');
+    const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
+    const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
+    return json({...header,lines});
    }
    if(path.startsWith('invoice/')){
     if(active.role==='warehouse')return json({message:'دسترسی ندارید.'},403);

@@ -1,6 +1,10 @@
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=7927592ecb09';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=7927592ecb09';
+import { intakeManifestDataset } from './intake-manifest.js?v=bfe965d9850f';
+import { inventoryCountsSql } from './inventory-count.js?v=bfe965d9850f';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=bfe965d9850f';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=bfe965d9850f';
 export const datasets = {
+    intakeManifests: intakeManifestDataset,
+    inventoryCounts: { sql: inventoryCountsSql, roles: ['warehouse', 'accountant'] },
     nearDueCheques, nearDueChequeTotals,
     partyStatementParties: { sql: 'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000', roles: ['accountant'] },
     fiscalYears: { sql: fiscalYearsSql, roles: ['accountant'] },

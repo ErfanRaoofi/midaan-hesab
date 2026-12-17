@@ -1,6 +1,8 @@
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=7927592ecb09';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=7927592ecb09';
-const writes = { party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=bfe965d9850f';
+import { executeIntakeManifest } from './intake-manifest.js?v=bfe965d9850f';
+import { executeInventoryCount } from './inventory-count.js?v=bfe965d9850f';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=bfe965d9850f';
+const writes = { intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -43,6 +45,8 @@ export async function execute(c, a, k, d) {
             fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
     }
     switch (k) {
+        case 'intakeManifest': return executeIntakeManifest(c, who, d, lotBody => execute(c, a, 'lot', lotBody));
+        case 'inventoryCount': return executeInventoryCount(c, who, d, (lotId, grams, note) => execute(c, a, 'loss', { lot: lotId, grams, note }));
         case 'party': return get(c, 'INSERT INTO party(name,phone)VALUES($1,$2)RETURNING id', [string(d.name, 'نام طرف حساب', true), string(d.phone, 'تلفن', false, 32)]);
         case 'product': return get(c, 'INSERT INTO product(code,name)VALUES($1,$2)RETURNING id', [string(d.code, 'کد کالا', true, 50), string(d.name, 'نام کالا', true)]);
         case 'warehouse': return get(c, 'INSERT INTO warehouse(name)VALUES($1)RETURNING id', [string(d.name, 'نام انبار', true)]);
