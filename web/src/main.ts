@@ -1,4 +1,5 @@
 import {ChangeDetectorRef, ElementRef, provideZonelessChangeDetection, Component, EventEmitter, HostListener, Input, Output, OnChanges} from '@angular/core';
+import {FaNumberInput} from './fa-number-input';
 import {FormsModule} from '@angular/forms';
 import {bootstrapApplication} from '@angular/platform-browser';
 import {access,names,ops,pages} from './config';
@@ -20,10 +21,10 @@ async function api(url:string,body?:any,key?:string){let r:Response;try{r=await 
  const data=await r.json().catch(()=>({}));if(!r.ok)throw new ApiError(Array.isArray(data.message)?data.message.join('، '):data.message||'عملیات انجام نشد.',r.status);return data;}
 
 let comboId=0;
-@Component({selector:'m-combo',imports:[FormsModule],template:`
+@Component({selector:'m-combo',imports:[FormsModule,FaNumberInput],template:`
 <div class="combo" (focusout)="blur($event)">
 <div class="combo-control">
-<input #input type="text" [id]="uid" role="combobox" autocomplete="off" [attr.aria-label]="label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" [attr.aria-activedescendant]="shown&&filtered.length?uid+'-'+index:null" [ngModel]="text" (ngModelChange)="type($event)" (click)="openFromInput($event)" (keydown)="key($event)" placeholder="جست‌وجو یا انتخاب…" />
+<input #input faNumber="identifier" type="text" [id]="uid" role="combobox" autocomplete="off" [attr.aria-label]="label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" [attr.aria-activedescendant]="shown&&filtered.length?uid+'-'+index:null" [ngModel]="text" (ngModelChange)="type($event)" (click)="openFromInput($event)" (keydown)="key($event)" placeholder="جست‌وجو یا انتخاب…" />
 <button type="button" class="combo-toggle" [attr.aria-label]="'فهرست '+label" [attr.aria-expanded]="shown" [attr.aria-controls]="shown?uid+'-list':null" (mousedown)="$event.preventDefault()" (click)="toggle($event)"><span aria-hidden="true">{{shown?'▴':'▾'}}</span></button>
 </div>
 @if(shown){<ul class="options" [id]="uid+'-list'" role="listbox" [attr.aria-label]="label">
@@ -50,7 +51,7 @@ class Combo implements OnChanges{
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
-@Component({selector:'midaan-app',imports:[FormsModule,Combo],templateUrl:'./main.html'})
+@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput],templateUrl:'./main.html'})
 class App {
  demo=document.documentElement.hasAttribute('data-midaan-demo');
  train=document.documentElement.hasAttribute('data-midaan-training');
@@ -143,7 +144,7 @@ class App {
  deleteLine(i:number){if(this.lines.length>1){this.weighRow=-1;this.lines.splice(i,1);this.dirty=true;}}
  addEntry(){this.entries.push({account:'',side:'debit',party:'',amount:''});this.dirty=true;}
  body(){
-   const out:Row={};for(const f of this.formFields){const v=this.model[f.key]??'';if(!v.trim()&&f.required)throw Error(f.label+' الزامی است.');if(!v.trim()&&!f.required)continue;out[f.key]=f.kind==='money'?this.money(v,this.labelUnit(f.label)):f.kind==='num'?integer(v,f.label):f.kind==='weight'?grams(v,f.label):f.key==='opening'&&this.panel==='manual'?v==='yes':v;}
+   const out:Row={};for(const f of this.formFields){const v=this.model[f.key]??'';if(!v.trim()&&f.required)throw Error(f.label+' الزامی است.');if(!v.trim()&&!f.required)continue;out[f.key]=f.kind==='money'?this.money(v,this.labelUnit(f.label)):f.kind==='num'?integer(v,f.label):f.kind==='weight'?grams(v,f.label):f.kind==='identifier'?asciiDigits(v):f.key==='opening'&&this.panel==='manual'?v==='yes':v;}
    if(this.panel==='sale'){out['lines']=this.lines.map(l=>{if(!l.lot)throw Error('بار هر ردیف را انتخاب کنید.');return {lot:l.lot,grams:grams(l.weight),price:this.money(l.price,'نرخ'),discount:this.money(l.discount||'0','تخفیف'),...(l.grossGrams!==undefined&&l.tareGrams!==undefined?{weightMode:'gross_tare',grossGrams:l.grossGrams,tareGrams:l.tareGrams}:{})};});}
    if(this.panel==='manual'){out['entries']=this.entries.map(e=>{if(!e.account)throw Error('حساب هر ردیف را انتخاب کنید.');return {...e,amount:this.money(e.amount,'مبلغ سند')};});}
    return out;

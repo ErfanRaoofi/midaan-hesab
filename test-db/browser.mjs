@@ -86,10 +86,11 @@ try {
  await stockToggle.tap();
  await phone.getByRole('option',{name:new RegExp('^بار '+new Intl.NumberFormat('fa-IR').format(Number(lot.id))+' ·')}).tap();
  await phone.getByRole('button',{name:'توزین ردیف 1'}).tap();
- await phone.getByRole('textbox',{name:'وزن ناخالص',exact:true}).fill('۳٫۲۵');
+ await phone.getByRole('textbox',{name:'وزن ناخالص',exact:true}).fill('3.٢5');
+ assert.equal(await phone.getByRole('textbox',{name:'وزن ناخالص',exact:true}).inputValue(),'۳٫۲۵');
  await phone.getByRole('textbox',{name:'وزن ظرف',exact:true}).fill('۰٫۷۵');
  await phone.getByRole('button',{name:'اعمال وزن خالص'}).tap();
- await phone.waitForFunction(()=>['2.5','۲٫۵'].includes(document.querySelector('input[aria-label="وزن ردیف 1"]')?.value??''),undefined,{timeout:5000});
+ await phone.waitForFunction(()=>document.querySelector('input[aria-label="وزن ردیف 1"]')?.value==='۲٫۵',undefined,{timeout:5000});
  await phone.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۱۲۰۰۰۰');
  await phone.getByRole('button',{name:'ردیف',exact:false}).filter({hasText:'＋ ردیف'}).tap();
  await phone.getByRole('button',{name:'حذف ردیف 2',exact:true}).tap();

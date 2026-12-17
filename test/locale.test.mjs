@@ -23,3 +23,10 @@ test('Persian spell-out preserves currency and remainder',()=>{
  assert.equal(l.amountWords(-8,'toman'),'منفی هشت ریال');
  assert.equal(l.amountWords(0,'rial'),'صفر ریال');
 });
+test('input digits convert in real time without grouping or altering identifier punctuation',()=>{
+ assert.equal(l.inputDigits('12٣۴.50'),'۱۲۳۴٫۵۰');
+ assert.equal(l.inputDigits('0001.'),'۰۰۰۱٫');
+ assert.equal(l.inputDigits('٠١٬۲۳۴٫۵'),'۰۱٬۲۳۴٫۵');
+ assert.equal(l.inputDigits('AB٠12.4-5',false),'AB۰۱۲.۴-۵');
+ assert.equal(l.inputDigits(''),'');
+});

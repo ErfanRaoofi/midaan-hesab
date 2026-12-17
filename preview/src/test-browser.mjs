@@ -8,7 +8,7 @@ const root=resolve(process.argv[3]??'dist');
 const require=createRequire(join(app,'test-db','package.json'));
 const {chromium}=require('playwright-core');
 const lambda=require('@sparticuz/chromium').default;
-const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.sql':'text/plain; charset=utf-8','.wasm':'application/wasm'};
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.sql':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2'};
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname;
  if(!path.startsWith('/training/')){res.writeHead(404).end();return;}
@@ -29,6 +29,11 @@ try{
  await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
  await page.goto(base+'/training/');
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ const fonts=await page.evaluate(async()=>{
+  const ready=await Promise.all([document.fonts.load('400 14px Vazir','وزیر ۱۲۳'),document.fonts.load('700 14px Vazir','وزیر ۱۲۳')]);
+  return {family:getComputedStyle(document.body).fontFamily,loaded:ready.map(list=>list.some(f=>f.family==='Vazir'&&f.status==='loaded'))};
+ });
+ assert.match(fonts.family,/^Vazir/);assert.deepEqual(fonts.loaded,[true,true]);
  await page.getByRole('button',{name:'تنظیمات نمایش'}).tap();
  const unit=page.getByLabel('واحد مبلغ',{exact:true});
  await unit.selectOption('toman');
@@ -46,19 +51,40 @@ try{
  await page.getByRole('button',{name:/فاکتور جدید/}).tap();
  await page.getByRole('button',{name:'پر کردن فاکتور نمونه'}).tap();
  await page.waitForFunction(()=>document.querySelector('input[aria-label="نرخ ردیف 1"]')?.value==='۸۵٬۰۰۰');
- await page.getByRole('textbox',{name:'نرخ ردیف 1',exact:true}).fill('۸۵٬۰۰۰٫۱');
+ const price=page.getByRole('textbox',{name:'نرخ ردیف 1',exact:true});
+ const weight=page.getByRole('textbox',{name:'وزن ردیف 1',exact:true});
+ assert.equal(await weight.inputValue(),'۲٫۵');
+ await price.fill('');
+ await price.pressSequentially('85000.1');
+ assert.equal(await price.inputValue(),'۸۵۰۰۰٫۱');
+ await price.evaluate(el=>el.setSelectionRange(1,2));
+ await page.keyboard.insertText('٥');
+ assert.equal(await price.inputValue(),'۸۵۰۰۰٫۱');
+ assert.equal(await price.evaluate(el=>el.selectionStart),2);
+ assert.match(await price.evaluate(el=>getComputedStyle(el).fontFamily),/^Vazir/);
+ await weight.focus();
+ assert.equal(await price.inputValue(),'۸۵٬۰۰۰٫۱');
+ const received=page.getByRole('textbox',{name:'دریافت نقدی (تومان)',exact:true});
+ await received.fill('0.٠');
+ assert.equal(await received.inputValue(),'۰٫۰');
  await page.locator('.live-total').getByText('۲۱۲٬۵۰۰٫۳ تومان',{exact:true}).first().waitFor();
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
  await page.getByRole('heading',{name:'فاکتور فروش',level:2,exact:true}).waitFor();
  assert.match(await page.locator('#print-area').innerText(),/۲۱۲٬۵۰۰٫۳ تومان/);
  assert.match(await page.locator('#print-area').innerText(),/دویست و دوازده هزار و پانصد تومان و سه ریال/);
+ await page.emulateMedia({media:'print'});
+ assert.match(await page.locator('#print-area').evaluate(el=>getComputedStyle(el).fontFamily),/^Vazir/);
+ await page.emulateMedia({media:'screen'});
  await page.getByRole('button',{name:'بستن فرم'}).tap();
  const go=async name=>{await page.getByRole('button',{name:'باز یا بسته کردن منو'}).tap();await page.getByRole('navigation',{name:'منوی اصلی'}).getByRole('button',{name,exact:false}).tap();await page.getByRole('heading',{name,exact:true}).waitFor();};
  await go('طرف‌حساب‌ها');
  await page.getByRole('button',{name:/طرف حساب جدید/}).tap();
  await page.getByRole('textbox',{name:'نام',exact:true}).fill('خریدار آزمایشی مرورگر');
+ const phone=page.getByRole('textbox',{name:'تلفن',exact:true});
+ await phone.fill('09١۲3456789');
+ assert.equal(await phone.inputValue(),'۰۹۱۲۳۴۵۶۷۸۹');
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
- await page.getByText('خریدار آزمایشی مرورگر',{exact:true}).waitFor();
+ await page.getByRole('row').filter({hasText:'خریدار آزمایشی مرورگر'}).getByText('۰۹۱۲۳۴۵۶۷۸۹',{exact:true}).waitFor();
  await go('صافی صاحب‌بار');
  await page.getByRole('button',{name:/صافی جدید/}).tap();
  await page.getByRole('button',{name:'فهرست صاحب‌بار'}).tap();
@@ -68,5 +94,5 @@ try{
  await page.getByRole('heading',{name:/صافی صاحب‌بار ·/}).waitFor();
  assert.match(await page.locator('#print-area').innerText(),/۸۶۰٬۲۰۰٫۳ تومان/);
  assert.deepEqual(errors,[]);
- console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, party and settlement; no external API.');
+ console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; no external API.');
 }catch(e){console.error(errors);throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}

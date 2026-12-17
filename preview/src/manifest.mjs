@@ -1,4 +1,4 @@
-import {readFile,readdir,mkdir,copyFile,writeFile} from 'node:fs/promises';
+import {readFile,readdir,mkdir,copyFile,writeFile,cp} from 'node:fs/promises';
 import {resolve,dirname,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -18,6 +18,7 @@ const rev=sum.digest('hex').slice(0,12);
 const revisionize=code=>code.replace(/(['"])(\.\/[^'"]+?\.(?:mjs|js))\1/g,(_,q,spec)=>q+spec+'?v='+rev+q);
 
 if(!main)throw Error('Build Angular before preparing the training app.');
+for(const folder of ['media','fonts'])if(entries.includes(folder))await cp(join(web,folder),join(out,folder),{recursive:true});
 for(const file of entries)if(/\.(css|js)$/.test(file))await copyFile(join(web,file),join(out,file));
 for(const file of await readdir(join(dep,'dist'))){
  if(/^(index|pglite|chunk-[A-Z0-9]+)\.js$|^(pglite\.data|(pglite|initdb)\.wasm)$/.test(file))await copyFile(join(dep,'dist',file),join(out,'vendor',file));

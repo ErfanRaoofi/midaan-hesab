@@ -4,6 +4,10 @@ const latin='0123456789';
 const faInteger=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:0});
 export const faDigits=(s:unknown)=>String(s??'').replace(/[0-9]/g,x=>persian[+x]);
 export const asciiDigits=(s:unknown)=>String(s??'').replace(/[۰-۹]/g,x=>latin[persian.indexOf(x)]).replace(/[٠-٩]/g,x=>String(x.charCodeAt(0)-1632));
+export function inputDigits(value:unknown,decimal=true):string{
+ const text=faDigits(asciiDigits(value));
+ return decimal?text.replace(/\./g,'٫'):text;
+}
 export const ungroup=(s:unknown)=>asciiDigits(s).replace(/[٬,\s\u200e\u200f]/g,'').replace(/٫/g,'.');
 export const unitName=(unit:CurrencyUnit)=>unit==='toman'?'تومان':'ریال';
 export function amountInRials(raw:unknown,unit:CurrencyUnit,label='مبلغ'):number{

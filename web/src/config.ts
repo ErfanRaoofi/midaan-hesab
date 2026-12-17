@@ -1,5 +1,5 @@
 export type Option={value:string;label:string};
-export type Field={key:string;label:string;kind?:'num'|'money'|'weight'|'pick'|'date'|'password';source?:string;options?:Option[];required?:boolean};
+export type Field={key:string;label:string;kind?:'num'|'money'|'weight'|'identifier'|'pick'|'date'|'password';source?:string;options?:Option[];required?:boolean};
 const opt=(s:string):Option[]=>s.split('|').map(x=>{const [value,label]=x.split(':');return {value,label};});
 const f=(key:string,label:string,kind?:Field['kind'],data?:string,required=true):Field=>({key,label,kind,required,...(data?.includes(':')?{options:opt(data)}:data?{source:data}:{})});
 export type Operation={title:string;fields:Field[]; initial?:Record<string,string>};
@@ -8,10 +8,10 @@ const r=(key:string,label:string)=>f(key,label,key==='rateBp'?'num':'money');
 const p=(key:string,label:string,source:string)=>f(key,label,'pick',source);
 const w=(key:string,label:string)=>f(key,label,'weight');
 export const ops:Record<string,Operation>={
- party:{title:'تعریف طرف حساب',fields:[f('name','نام'),f('phone','تلفن',undefined,undefined,false)]},
- product:{title:'تعریف کالا',fields:[f('code','کد کالا'),f('name','نام کالا')]},
+ party:{title:'تعریف طرف حساب',fields:[f('name','نام'),f('phone','تلفن','identifier',undefined,false)]},
+ product:{title:'تعریف کالا',fields:[f('code','کد کالا','identifier'),f('name','نام کالا')]},
  warehouse:{title:'تعریف انبار یا سردخانه',fields:[f('name','نام محل نگهداری')]},
- lot:{title:'ورود بار',fields:[p('product','کالا','products'),p('owner','صاحب‌بار / فروشنده','parties'),p('warehouse','محل نگهداری','warehouses'),p('kind','نوع بار','consignment:امانی|owned:خرید قطعی|partnership:شراکتی'),w('grams','وزن خالص (کیلوگرم)'),r('cost','بهای کل خرید قطعی (ریال)'),f('lotRef','شماره بارنامه',undefined,undefined,false),note],initial:{warehouse:'0',kind:'consignment',cost:'0'}},
+ lot:{title:'ورود بار',fields:[p('product','کالا','products'),p('owner','صاحب‌بار / فروشنده','parties'),p('warehouse','محل نگهداری','warehouses'),p('kind','نوع بار','consignment:امانی|owned:خرید قطعی|partnership:شراکتی'),w('grams','وزن خالص (کیلوگرم)'),r('cost','بهای کل خرید قطعی (ریال)'),f('lotRef','شماره بارنامه','identifier',undefined,false),note],initial:{warehouse:'0',kind:'consignment',cost:'0'}},
  loss:{title:'ثبت افت یا ضایعات',fields:[p('lot','بار','lots'),w('grams','وزن افت (کیلوگرم)'),note]},
  move:{title:'انتقال بار بین انبارها',fields:[p('lot','بار','lots'),p('warehouse','انبار مقصد','warehouses'),{...w('grams','وزن انتقال امانی/شراکتی (خالی = کل مانده)'),required:false},note]},
  open:{title:'بازکردن شیفت',fields:[p('cashbox','صندوق','cashboxes'),r('opening','وجه آغاز شیفت (ریال)')],initial:{opening:'0',cashbox:'0'}},
@@ -20,7 +20,7 @@ export const ops:Record<string,Operation>={
  return:{title:'مرجوعی فاکتور',fields:[p('line','ردیف فاکتور','invoiceLines'),w('grams','وزن برگشتی (کیلوگرم)'),note]},
  settle:{title:'صافی فروش‌های باز صاحب‌بار',fields:[p('owner','صاحب‌بار','parties'),r('rateBp','کارمزد به صدم درصد؛ ۸٪ = ۸۰۰'),r('charge','کسورات (ریال)'),note],initial:{rateBp:'0',charge:'0'}},
  payment:{title:'ثبت دریافت یا پرداخت',fields:[p('party','طرف حساب','parties'),p('kind','عملیات','receive:دریافت از خریدار|pay:پرداخت به صاحب‌بار'),p('method','روش','cash:نقدی|bank:بانکی'),r('amount','مبلغ (ریال)'),{...p('invoice','تخصیص به فاکتور فروش (اختیاری)','invoices'),required:false},note],initial:{kind:'receive',method:'cash'}},
- cheque:{title:'ثبت چک',fields:[p('direction','نوع چک','in:دریافتی|out:پرداختی'),p('party','طرف حساب','parties'),f('ref','شناسه چک'),f('bankName','نام بانک',undefined,undefined,false),r('amount','مبلغ (ریال)'),f('due','تاریخ سررسید (میلادی)','date'),note],initial:{direction:'in'}},
+ cheque:{title:'ثبت چک',fields:[p('direction','نوع چک','in:دریافتی|out:پرداختی'),p('party','طرف حساب','parties'),f('ref','شناسه چک','identifier'),f('bankName','نام بانک',undefined,undefined,false),r('amount','مبلغ (ریال)'),f('due','تاریخ سررسید (میلادی)','date'),note],initial:{direction:'in'}},
  chequeEvent:{title:'تغییر وضعیت چک',fields:[p('cheque','چک','cheques'),p('state','وضعیت جدید','collection:در جریان وصول|cleared:وصول شد|returned:برگشتی|endorsed:واگذارشده|paid:پاس‌شده (پرداختی)'),{...p('recipient','گیرنده برای واگذاری','parties'),required:false},note]},
  send:{title:'ارسال بار به بارکن',fields:[p('lot','بار مبدأ','lots'),p('partner','بارکن / شریک','parties'),p('kind','نوع','consignment:حق‌العملی|partnership:شراکتی'),w('grams','وزن ارسال (کیلوگرم)'),note],initial:{kind:'consignment'}},
  sentResult:{title:'ثبت نتیجهٔ ارسال',fields:[p('shipment','ارسال باز','shipments'),w('sold','وزن فروش اعلامی (کیلوگرم)'),w('returned','وزن برگشتی (کیلوگرم)'),r('proceeds','مبلغ فروش (ریال)'),r('fee','کسورات (ریال)'),note],initial:{sold:'0',returned:'0',fee:'0'}},
