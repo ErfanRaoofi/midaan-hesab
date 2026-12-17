@@ -36,13 +36,13 @@
     @if(actions.length){<button type="button" class="primary new-action" (click)="open(actions[0][0])"><span>＋</span> {{actions[0][1]}} <kbd>F2</kbd></button>}
    </div>
    @if(page.id==='dashboard'){
-    <div class="dash-toolbar">
+    <div class="dash-toolbar flex flex-wrap">
      @if(dashboard){<span>وضعیت {{format(dashboard['day'],'date')}}: <strong>{{dashboard['day_closed']?'روز کاری بسته است':'روز کاری باز است'}}</strong></span>}
      <div><button class="ghost" type="button" (click)="showSettings()">تنظیمات نمایش</button> <button class="icon-btn" type="button" (click)="load()" aria-label="به‌روزرسانی داشبورد">↻</button></div>
     </div>
     @if(pageError){<div class="alert" role="alert">{{pageError}}</div>}
     @else if(dashboard){
-     <section class="summary-grid" aria-label="خلاصهٔ امروز">
+     <section class="summary-grid grid" aria-label="خلاصهٔ امروز">
       @if(dashboard['gross']!==null){
        <article class="summary-card"><span>فروش امروز (پیش از برگشت)</span><strong>{{format(dashboard['gross'],'money')}} <small>{{currencyLabel}}</small></strong>@if(showWords){<span class="amount-spelling">{{words(dashboard['gross'])}}</span>}</article>
        <article class="summary-card"><span>ماندهٔ فاکتورهای امروز</span><strong>{{format(dashboard['due'],'money')}} <small>{{currencyLabel}}</small></strong>@if(showWords){<span class="amount-spelling">{{words(dashboard['due'])}}</span>}</article>

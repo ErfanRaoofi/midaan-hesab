@@ -29,6 +29,12 @@ try{
  await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
  await page.goto(base+'/training/');
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ const motion=el=>({name:getComputedStyle(el).animationName,seconds:parseFloat(getComputedStyle(el).animationDuration)});
+ const grid=page.getByRole('region',{name:'خلاصهٔ امروز'});
+ assert.equal(await grid.evaluate(el=>getComputedStyle(el).display),'grid');
+ assert.deepEqual(await page.locator('.dash-toolbar').evaluate(el=>[getComputedStyle(el).display,getComputedStyle(el).flexWrap]),['flex','wrap']);
+ const dashboardMotion=await grid.evaluate(motion);
+ assert.equal(dashboardMotion.name,'midaan-fade-in');assert(dashboardMotion.seconds>0&&dashboardMotion.seconds<=0.2);
  const fonts=await page.evaluate(async()=>{
   const ready=await Promise.all([document.fonts.load('400 14px Vazir','وزیر ۱۲۳'),document.fonts.load('700 14px Vazir','وزیر ۱۲۳')]);
   return {family:getComputedStyle(document.body).fontFamily,loaded:ready.map(list=>list.some(f=>f.family==='Vazir'&&f.status==='loaded'))};
@@ -49,6 +55,11 @@ try{
  await page.locator('.quick-pages').getByRole('button',{name:'فروش روزانه',exact:true}).tap();
  await page.getByRole('heading',{name:'فروش روزانه'}).waitFor();
  await page.getByRole('button',{name:/فاکتور جدید/}).tap();
+ const drawer=page.getByRole('region',{name:'فاکتور فروش جدید'});
+ assert.deepEqual(await drawer.evaluate(motion),{name:'midaan-drawer-in',seconds:.18});
+ await page.getByRole('button',{name:'فهرست خریدار'}).tap();
+ assert.deepEqual(await page.getByRole('listbox',{name:'خریدار'}).evaluate(motion),{name:'midaan-pop-in',seconds:.12});
+ await page.getByRole('listbox',{name:'خریدار'}).getByRole('option').first().tap();
  await page.getByRole('button',{name:'پر کردن فاکتور نمونه'}).tap();
  await page.waitForFunction(()=>document.querySelector('input[aria-label="نرخ ردیف 1"]')?.value==='۸۵٬۰۰۰');
  const price=page.getByRole('textbox',{name:'نرخ ردیف 1',exact:true});
@@ -74,6 +85,7 @@ try{
  assert.match(await page.locator('#print-area').innerText(),/دویست و دوازده هزار و پانصد تومان و سه ریال/);
  await page.emulateMedia({media:'print'});
  assert.match(await page.locator('#print-area').evaluate(el=>getComputedStyle(el).fontFamily),/^Vazir/);
+ assert.equal((await page.locator('.drawer').evaluate(motion)).name,'none');
  await page.emulateMedia({media:'screen'});
  await page.getByRole('button',{name:'بستن فرم'}).tap();
  const go=async name=>{await page.getByRole('button',{name:'باز یا بسته کردن منو'}).tap();await page.getByRole('navigation',{name:'منوی اصلی'}).getByRole('button',{name,exact:false}).tap();await page.getByRole('heading',{name,exact:true}).waitFor();};
@@ -93,6 +105,15 @@ try{
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
  await page.getByRole('heading',{name:/صافی صاحب‌بار ·/}).waitFor();
  assert.match(await page.locator('#print-area').innerText(),/۸۶۰٬۲۰۰٫۳ تومان/);
+ await page.getByRole('button',{name:'بستن فرم'}).tap();
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await go('فروش روزانه');
+ const newInvoice=page.getByRole('button',{name:/فاکتور جدید/});
+ await newInvoice.tap();
+ assert.deepEqual(await drawer.evaluate(motion),{name:'none',seconds:0});
+ assert.equal(await newInvoice.evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+ await page.getByRole('button',{name:'فهرست خریدار'}).tap();
+ assert.equal((await page.getByRole('listbox',{name:'خریدار'}).evaluate(motion)).name,'none');
  assert.deepEqual(errors,[]);
- console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; no external API.');
+ console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion and reduced-motion behavior; no external API.');
 }catch(e){console.error(errors);throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}
