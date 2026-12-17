@@ -5,3 +5,5 @@
 @media(min-width:581px){.entry-row.has-discount{grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,1fr) minmax(0,.85fr) auto}}
 
 @media(max-width:580px){.fields .form-field:first-child,.sale-rows .lot-field{grid-column:1/-1}.drawer .primary,.drawer .ghost,.drawer .icon-btn,.combo-toggle,.options button{min-height:44px}.drawer input,.drawer select{min-height:44px;font-size:16px}.combo-toggle{min-width:44px}.foot-actions .primary{flex:1 1 120px}.foot-actions .ghost{flex:1 1 auto}.sale-rows .entry-row>.icon-btn{width:44px}}
+
+.weigh-toggle{font-size:.875rem;min-height:32px;text-align:start;padding:4px 7px;border:1px solid var(--line);border-radius:8px;color:var(--accentDeep);background:#fff;white-space:normal}.weigh-toggle:hover{background:#e2f0e8}.weigh-helper{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) auto;gap:8px;align-items:end;padding:8px;border:1px solid #c8dfd0;border-radius:8px;background:#eef5ef}@media(max-width:580px){.weigh-toggle{min-height:44px}.weigh-helper{grid-template-columns:repeat(2,minmax(0,1fr))}.weigh-helper>.ghost{grid-column:1/-1}}

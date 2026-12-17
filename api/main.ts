@@ -10,6 +10,7 @@ import {createHash,randomBytes,scrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import {accounts,choice,fail,id,string} from './core.js';
 import {allow,execute} from './ops.js';
+import {datasets,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 import type {Actor} from './ops.js';
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
@@ -29,26 +30,7 @@ async function actor(req:Request):Promise<Actor>{
  if(!r.rows.length)throw new UnauthorizedException('نشست منقضی شده. دوباره وارد شوید.');
  return {...r.rows[0],id:Number(r.rows[0].id)};
 }
-const datasets:Record<string,{sql:string;roles?:string[]}>={
- parties:{sql:'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000'},
- products:{sql:'SELECT id,code,name FROM product WHERE active ORDER BY name,id LIMIT 1000'},
- warehouses:{sql:'SELECT id,name FROM warehouse ORDER BY id'},
- lots:{sql:`SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`},
- invoices:{sql:'SELECT i.id,i.total,i.received,i.bank_received,i.total-i.received-i.bank_received-coalesce((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)-coalesce((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0) AS due,i.created_at,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE ($1::bigint IS NULL OR i.actor=$1) ORDER BY i.id DESC LIMIT 500',roles:['seller','accountant']},
- movements:{sql:'SELECT sm.*, p.name product,w.name warehouse FROM stock_move sm JOIN lot l ON l.id=sm.lot_id JOIN product p ON p.id=l.product_id JOIN warehouse w ON w.id=sm.warehouse_id ORDER BY sm.id DESC LIMIT 500',roles:['warehouse','accountant']},
- settlements:{sql:'SELECT s.*,p.name owner FROM settlement s JOIN party p ON p.id=s.owner_id ORDER BY s.id DESC LIMIT 500',roles:['accountant']},
- shifts:{sql:'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200',roles:['seller','accountant']},
- payments:{sql:'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500',roles:['accountant','seller']},
- cheques:{sql:'SELECT c.*,p.name party FROM cheque c JOIN party p ON p.id=c.party_id ORDER BY c.id DESC LIMIT 500',roles:['accountant']},
- shipments:{sql:'SELECT s.*,p.name partner FROM shipment s JOIN party p ON p.id=s.partner_id ORDER BY s.id DESC LIMIT 500',roles:['accountant','warehouse']},
- journal:{sql:'SELECT j.id,j.source,j.ref,j.note,j.created_at,sum(l.debit) debit,sum(l.credit) credit FROM journal j JOIN journal_line l ON l.journal_id=j.id GROUP BY j.id ORDER BY j.id DESC LIMIT 500',roles:['accountant']},
- balances:{sql:"SELECT account,p.id party_id,p.name party,sum(j.debit) debit,sum(j.credit) credit,sum(j.debit-j.credit) balance FROM journal_line j LEFT JOIN party p ON p.id=j.party_id GROUP BY account,p.id,p.name ORDER BY account,p.name",roles:['accountant']},
- adjustments:{sql:"SELECT a.*, il.invoice_id,p.name buyer FROM adjustment a JOIN invoice_line il ON il.id=a.return_line_id JOIN invoice i ON i.id=il.invoice_id JOIN party p ON p.id=i.buyer_id ORDER BY a.id DESC LIMIT 500",roles:['accountant']},
- cashboxes:{sql:'SELECT c.id,c.name,s.id shift_id,s.opened_at FROM cashbox c LEFT JOIN shift_state s ON s.cashbox_id=c.id AND s.closed_at IS NULL ORDER BY c.name',roles:['accountant','seller']},
- transfers:{sql:'SELECT t.*,f.name from_box,d.name to_box FROM cash_transfer t JOIN shift_state sf ON sf.id=t.from_shift JOIN shift_state st ON st.id=t.to_shift JOIN cashbox f ON f.id=sf.cashbox_id JOIN cashbox d ON d.id=st.cashbox_id ORDER BY t.id DESC LIMIT 500',roles:['accountant']},
- days:{sql:"SELECT d.*,u.username FROM market_day d JOIN app_user u ON u.id=d.actor ORDER BY day DESC LIMIT 500",roles:['accountant']},
- users:{sql:'SELECT id,username,role,active FROM app_user ORDER BY id',roles:[]}
-};
+
 const tries=new Map<string,{count:number;until:number}>();
 function limit(k:string){const now=Date.now();if(tries.size>1000)for(const [x,v] of tries)if(v.until<now)tries.delete(x);const prior=tries.get(k);const v=prior&&prior.until>now?prior:{count:0,until:now+60_000};if(v.count>=12)throw new HttpException('درخواست ورود زیاد است. یک دقیقه صبر کنید.',429);v.count++;tries.set(k,v);}
 function safeError(e:any):never {
@@ -79,12 +61,12 @@ class Api {
  }
  @Get('invoice/:id')async invoice(@Req() req:Request,@Param('id') raw:string){
   const a=await actor(req);if(a.role==='warehouse')fail('دسترسی ندارید.');
-  const i=(await pool.query('SELECT i.*,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)',[id(raw),a.role==='seller'?a.id:null])).rows[0];if(!i)fail('فاکتور پیدا نشد.');
-  const lines=(await pool.query('SELECT id,product_label,lot_id,grams,price,amount,discount,returned_g,returned_amount FROM invoice_line WHERE invoice_id=$1 ORDER BY id',[i.id])).rows;return {...i,lines};
+  const i=(await pool.query(invoiceHeaderQuery,[id(raw),a.role==='seller'?a.id:null])).rows[0];if(!i)fail('فاکتور پیدا نشد.');
+  const lines=(await pool.query(invoiceLinesQuery,[i.id])).rows;return {...i,lines};
  }
  @Get('journal/:id')async journal(@Req() req:Request,@Param('id') raw:string){
   const a=await actor(req);if(!['accountant','admin'].includes(a.role))fail('دسترسی ندارید.');
-  return (await pool.query('SELECT j.*,p.name party FROM journal_line j LEFT JOIN party p ON p.id=j.party_id WHERE j.journal_id=$1 ORDER BY j.id',[id(raw)])).rows;
+  return (await pool.query(journalDetailQuery,[id(raw)])).rows;
  }
  @Post('op/:op')async operation(@Req() req:Request,@Param('op') op:string,@Body() b:any){
   const a=await actor(req);allow(op,a);

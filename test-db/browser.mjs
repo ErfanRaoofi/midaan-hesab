@@ -82,13 +82,21 @@ try {
  const stockToggle=phone.getByRole('button',{name:'فهرست بار ردیف 1',exact:true});
  await stockToggle.tap();
  await phone.getByRole('option',{name:new RegExp('^بار '+lot.id+' ·')}).tap();
- await phone.getByRole('textbox',{name:'وزن ردیف 1'}).fill('۲٫۵');
+ await phone.getByRole('button',{name:'توزین ردیف 1'}).tap();
+ await phone.getByRole('textbox',{name:'وزن ناخالص',exact:true}).fill('۳٫۲۵');
+ await phone.getByRole('textbox',{name:'وزن ظرف',exact:true}).fill('۰٫۷۵');
+ await phone.getByRole('button',{name:'اعمال وزن خالص'}).tap();
+ assert.equal(await phone.getByRole('textbox',{name:'وزن ردیف 1'}).inputValue(),'2.5');
  await phone.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۱۲۰۰۰۰');
  await phone.getByRole('button',{name:'ردیف',exact:false}).filter({hasText:'＋ ردیف'}).tap();
  await phone.getByRole('button',{name:'حذف ردیف 2',exact:true}).tap();
  await phone.getByRole('button',{name:/ثبت قطعی/}).tap();
  await phone.getByRole('heading',{name:'فاکتور فروش',exact:true,level:2}).waitFor();
  assert.match(await phone.locator('#print-area').innerText(),/۳۰۰٬۰۰۰/);
+ const last=(await (await mobile.request.get(base+'/api/data/invoices')).json())[0];
+ const recorded=(await (await mobile.request.get(base+'/api/invoice/'+last.id)).json()).lines[0];
+ assert.equal(recorded.weight_mode,'gross_tare');
+ assert.deepEqual([recorded.grams,recorded.gross_g,recorded.tare_g],['2500','3250','750']);
  await mobile.close();
  console.log('Browser: mouse selection and reopening, keyboard sale and reprint, touchscreen sale at 390px, Persian input and no WAN requests');
 }finally{await browser.close();}

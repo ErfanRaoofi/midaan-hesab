@@ -81,7 +81,15 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any) {
   case 'sale':{
     const s=await shift(c,a),buyer=id(d.buyer),party=await one(c,'party',buyer);
     if(!Array.isArray(d.lines)||d.lines.length<1||d.lines.length>80)fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
-    const lines:{lot:number;g:number;rate:number;value:number;discount:number}[]=d.lines.map((l:any)=>{const g=n(l.grams,'وزن خالص (گرم)',1,1e12),rate=n(l.price,'نرخ هر کیلو',1,1e12);const gross=n(prorate(g,rate,1000),'مبلغ ردیف',1),discount=n(l.discount??0,'تخفیف ردیف',0,gross-1);if(discount&&a.role==='seller')fail('ثبت تخفیف نیاز به حسابدار یا مدیر دارد.');return {lot:id(l.lot),g,rate,value:gross-discount,discount};});
+    const lines=d.lines.map((l:any)=>{
+      const g=n(l.grams,'وزن خالص (گرم)',1,1e12),rate=n(l.price,'نرخ هر کیلو',1,1e12),grossValue=n(prorate(g,rate,1000),'مبلغ ردیف',1),discount=n(l.discount??0,'تخفیف ردیف',0,grossValue-1);
+      if(discount&&a.role==='seller')fail('ثبت تخفیف نیاز به حسابدار یا مدیر دارد.');
+      const mode=choice(l.weightMode??'net',['net','gross_tare'],'روش وزن‌گیری');
+      const gross=mode==='gross_tare'?n(l.grossGrams,'وزن ناخالص',1,1e12):null;
+      const tare=mode==='gross_tare'?n(l.tareGrams,'وزن ظرف',0,1e12):null;
+      if(gross!==null&&tare!==null&&(gross<=tare||gross-tare!==g))fail('وزن خالص باید برابر ناخالص منهای وزن ظرف باشد.');
+      return {lot:id(l.lot),g,rate,value:grossValue-discount,discount,mode,gross,tare};
+    }) as {lot:number;g:number;rate:number;value:number;discount:number;mode:string;gross:number|null;tare:number|null}[];
     const ids=[...new Set(lines.map(l=>l.lot))].sort((a,b)=>a-b);
     const lots=new Map<number,any>();
     for(const key of ids)lots.set(key,await get(c,'SELECT l.*,p.name product_label FROM lot l JOIN product p ON p.id=l.product_id WHERE l.id=$1 FOR UPDATE OF l',[key],'بار پیدا نشد.'));
@@ -91,7 +99,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any) {
     for(const line of lines){
       const l=lots.get(line.lot);const before=Number(l.remaining_g);await stock(c,who,l,-line.g,'sale',Number(inv.id));
       const basis=l.kind==='owned'?prorate(Number(l.cost),before,Number(l.initial_g))-prorate(Number(l.cost),before-line.g,Number(l.initial_g)):0;
-      await c.query('INSERT INTO invoice_line(invoice_id,lot_id,grams,price,amount,cost_basis,product_label,discount)VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[inv.id,l.id,line.g,line.rate,line.value,basis,l.product_label,line.discount]);
+      await c.query('INSERT INTO invoice_line(invoice_id,lot_id,grams,price,amount,cost_basis,product_label,discount,weight_mode,gross_g,tare_g)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',[inv.id,l.id,line.g,line.rate,line.value,basis,l.product_label,line.discount,line.mode,line.gross,line.tare]);
       if(l.kind==='owned')e.push(row('sales',-line.value),row('cogs',basis),row('inventory',-basis));
       else e.push(row('payable',-line.value,Number(l.owner_id)));
     }

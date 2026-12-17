@@ -78,10 +78,17 @@
       <div class="sale-rows data-grid">
        @for(l of lines;track l;let i=$index){<div class="entry-row" [class.has-discount]="role!=='seller'">
         <div class="form-field lot-field">بار مبدأ <m-combo [label]="'بار ردیف '+(i+1)" [value]="l.lot" [options]="lots" (valueChange)="l.lot=$event;dirty=true" /></div>
-        <label>وزن (کیلو)<input inputmode="decimal" [attr.aria-label]="'وزن ردیف '+(i+1)" [(ngModel)]="l.weight" (ngModelChange)="dirty=true"></label>
+        <label>وزن (کیلو)<input inputmode="decimal" [attr.aria-label]="'وزن ردیف '+(i+1)" [ngModel]="l.weight" (ngModelChange)="setNet(l,$event)"><button class="weigh-toggle" type="button" [attr.aria-label]="'توزین ردیف '+(i+1)" [attr.aria-expanded]="weighRow===i" (click)="beginWeigh(i)">ناخالص و ظرف</button></label>
         <label>نرخ (ریال/کیلو)<input inputmode="numeric" [attr.aria-label]="'نرخ ردیف '+(i+1)" [(ngModel)]="l.price" (ngModelChange)="dirty=true"></label>
         @if(role!=='seller'){<label>تخفیف (ریال)<input inputmode="numeric" [attr.aria-label]="'تخفیف ردیف '+(i+1)" [(ngModel)]="l.discount" (ngModelChange)="dirty=true"></label>}
         <button type="button" class="icon-btn" [disabled]="lines.length===1" (click)="deleteLine(i)" [attr.aria-label]="'حذف ردیف '+(i+1)">×</button>
+        @if(weighRow===i){
+         <div class="weigh-helper" role="group" aria-label="محاسبه وزن خالص">
+          <label>ناخالص (کیلو)<input inputmode="decimal" aria-label="وزن ناخالص" [(ngModel)]="grossInput"></label>
+          <label>وزن ظرف (کیلو)<input inputmode="decimal" aria-label="وزن ظرف" [(ngModel)]="tareInput"></label>
+          <button type="button" class="ghost" (click)="useGrossTare()">اعمال وزن خالص</button>
+         </div>
+        }
        </div>}
       </div>
     }
