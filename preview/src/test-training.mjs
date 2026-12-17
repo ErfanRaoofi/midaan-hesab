@@ -14,6 +14,7 @@ try{
  const seed=t.seed;
  const ns=['parties','products','warehouses','lots','invoices','movements','settlements','shifts','payments','cheques','shipments','journal','balances','adjustments','cashboxes','transfers','days','users'];
  for(const n of ns)assert(Array.isArray(await list(n)),n);
+ const dash=(await list('dashboard'))[0];assert.equal(dash.gross,'7225000');assert.equal(dash.due,'5025000');assert.equal(dash.invoices,'1');assert.equal(dash.shift_open,true);
  const p=await op('party',{name:'خریدار تمرین'});
  const c=await op('product',{code:'P03',name:'کیوی'});
  const w=await op('warehouse',{name:'انبار تست'});
@@ -53,6 +54,7 @@ try{
  await call('logout',{},200);
  await call('data/invoices',undefined,401);
  await call('login',{username:'demo-seller',password:demoPassword});
+ assert.equal((await list('dashboard'))[0].gross,'0');
  await op('settle',{owner:seed.owner.id,rateBp:800},403);
  await op('close',{counted:3250000});
  await call('login',{username:'demo-admin',password:demoPassword});
@@ -61,6 +63,7 @@ try{
  await op('open',{cashbox:0,opening:20},400);
  await call('login',{username:'tester-d',password:'demo-testing-123456'});
  await call('data/journal',undefined,403);
+ assert.equal((await list('dashboard'))[0].gross,null);
  assert.equal((await list('lots')).length,4);
  console.log('18 datasets and valid write workflows, role checks, exact posting/idempotency and date closing passed in browser database engine.');
 }finally{await t.close();}

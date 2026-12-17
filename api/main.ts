@@ -56,7 +56,7 @@ class Api {
  @Get('data/:name')async list(@Req() req:Request,@Param('name') name:string){
   const a=await actor(req);if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');const node=datasets[name];
   if(a.role!=='admin'&&node.roles&&!node.roles.includes(a.role))fail('دسترسی ندارید.');
-  const args=name==='shifts'?[a.id]:['invoices','payments'].includes(name)?[a.role==='seller'?a.id:null]:[];
+  const args:(number|string|null)[]=name==='dashboard'?[a.id,a.role]:name==='shifts'?[a.id]:['invoices','payments'].includes(name)?[a.role==='seller'?a.id:null]:[];
   return (await pool.query(node.sql,args)).rows;
  }
  @Get('invoice/:id')async invoice(@Req() req:Request,@Param('id') raw:string){

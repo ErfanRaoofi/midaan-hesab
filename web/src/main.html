@@ -35,6 +35,36 @@
    <div class="page-head"><div><div class="kicker">عملیات حجره</div><h1>{{page.name}}</h1><p>{{page.blurb}}</p></div>
     @if(actions.length){<button type="button" class="primary new-action" (click)="open(actions[0][0])"><span>＋</span> {{actions[0][1]}} <kbd>F2</kbd></button>}
    </div>
+   @if(page.id==='dashboard'){
+    <div class="dash-toolbar">
+     @if(dashboard){<span>وضعیت {{format(dashboard['day'],'date')}}: <strong>{{dashboard['day_closed']?'روز کاری بسته است':'روز کاری باز است'}}</strong></span>}
+     <div><button class="ghost" type="button" (click)="showSettings()">تنظیمات نمایش</button> <button class="icon-btn" type="button" (click)="load()" aria-label="به‌روزرسانی داشبورد">↻</button></div>
+    </div>
+    @if(pageError){<div class="alert" role="alert">{{pageError}}</div>}
+    @else if(dashboard){
+     <section class="summary-grid" aria-label="خلاصهٔ امروز">
+      @if(dashboard['gross']!==null){
+       <article class="summary-card"><span>فروش امروز (پیش از برگشت)</span><strong>{{format(dashboard['gross'],'money')}} <small>{{currencyLabel}}</small></strong>@if(showWords){<span class="amount-spelling">{{words(dashboard['gross'])}}</span>}</article>
+       <article class="summary-card"><span>ماندهٔ فاکتورهای امروز</span><strong>{{format(dashboard['due'],'money')}} <small>{{currencyLabel}}</small></strong>@if(showWords){<span class="amount-spelling">{{words(dashboard['due'])}}</span>}</article>
+       <article class="summary-card"><span>تعداد فاکتور امروز</span><strong>{{asId(dashboard['invoices'])}}</strong></article>
+      }
+      <article class="summary-card"><span>ماندهٔ موجودی</span><strong>{{format(dashboard['stock_g'],'weight')}} <small>کیلوگرم</small></strong><span>{{asId(dashboard['open_lots'])}} بار دارای موجودی</span></article>
+      @if(role!=='warehouse'){<article class="summary-card"><span>شیفت صندوق شما</span><strong>{{dashboard['shift_open']?'باز':'بسته'}}</strong></article>}
+     </section>
+     @if(role==='seller'){<p class="muted dashboard-note">فروش و فاکتور فقط برای کاربر شما نمایش داده می‌شود.</p>}
+    }@else{<p class="muted" role="status">در حال دریافت خلاصهٔ روز…</p>}
+    @if(quickPages.length){<section class="quick-pages"><h2>دسترسی سریع</h2><div>@for(p of quickPages;track p.id){<button class="ghost" type="button" (click)="go(p)">{{p.name}}</button>}</div></section>}
+   }@else if(page.id==='settings'){
+    <section class="settings-card" aria-label="تنظیمات نمایش">
+     <h2>مبلغ و واحد</h2>
+     <label>واحد ورود و نمایش مبلغ<select aria-label="واحد مبلغ" [value]="unit" (change)="setUnit($any($event.target).value)"><option value="rial">ریال</option><option value="toman">تومان</option></select></label>
+     <p class="muted">مبلغ‌ها همیشه به ریال در پایگاه داده ذخیره می‌شوند. هر ۱۰ ریال یک تومان است و تبدیل گرد نمی‌شود.</p>
+     <label class="check-label"><input type="checkbox" [checked]="showWords" (change)="showWords=$any($event.target).checked;persistPrefs()"> نمایش مبلغ به حروف</label>
+     <div class="currency-example"><strong>{{format(12345678,'money')}} {{currencyLabel}}</strong>@if(showWords){<span class="amount-spelling">{{words(12345678)}}</span>}</div>
+     <label>صفحهٔ شروع<select aria-label="صفحهٔ شروع" [value]="startPage" (change)="setStart($any($event.target).value)"><option value="dashboard">داشبورد</option><option value="invoices">فروش روزانه (در صورت دسترسی)</option></select></label>
+     @if(prefsNotice){<p class="muted" role="status">{{prefsNotice}}</p>}
+    </section>
+   }@else{
    @if(page.id==='invoices'){<div class="info-bar"><div><b>ثبت سریع فروش</b><p>بار را انتخاب کنید، وزن و نرخ را بزنید و ثبت کنید. چاپ، فاکتور جدید نمی‌سازد.</p></div><span class="pill">فروش محلی</span></div>}
    @if(notice){<div class="toast" role="status"><span>{{notice}}</span><button type="button" class="icon-btn" (click)="notice=''" aria-label="بستن پیام">×</button></div>}
    <section class="list-card" [attr.aria-label]="page.name">
@@ -43,18 +73,20 @@
      <div class="tools">@for(a of actions.slice(1);track a[0]){<button class="ghost" type="button" (click)="open(a[0])">{{a[1]}}</button>}<button type="button" class="ghost" (click)="exportCsv()" [disabled]="!filtered.length">خروجی CSV</button><button type="button" class="icon-btn" aria-label="به‌روزرسانی فهرست" (click)="load()">↻</button></div>
     </div>
     @if(pageError){<p class="alert" role="alert">{{pageError}}</p>}
+    @if(hasMoney){<p class="table-currency muted">واحد مبالغ: {{currencyLabel}}</p>}
     <div class="table-area">
-     <table><thead><tr>@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{col[1]}}</th>}@if(showDetail()){<th scope="col">جزئیات</th>}</tr></thead>
+     <table><thead><tr>@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{labelUnit(col[1])}}</th>}@if(showDetail()){<th scope="col">جزئیات</th>}</tr></thead>
      <tbody>
      @for(rec of filtered;track $index;let i=$index){<tr [class.selected]="i===cursor" [id]="'row-'+i" [attr.tabindex]="i===cursor?0:-1" (click)="cursor=i" (keydown.enter)="detail(rec)">
-      @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'">{{format(rec[col[0]],col[2])}}</td>}
+      @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'"><span [attr.title]="showWords&&col[2]==='money'?words(rec[col[0]]):null">{{format(rec[col[0]],col[2])}}</span></td>}
       @if(showDetail()){<td><button class="link-btn" type="button" (click)="detail(rec)">مشاهده ←</button></td>}
      </tr>}
      @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+(showDetail()?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
      </tbody></table>
     </div>
-    <div class="list-foot"><span>{{filtered.length}} ردیف</span><span>↑ ↓ انتخاب ردیف · Enter جزئیات</span></div>
+    <div class="list-foot"><span>{{asId(filtered.length)}} ردیف</span><span>↑ ↓ انتخاب ردیف · Enter جزئیات</span></div>
    </section>
+   }
   </main>
  </div>
  @if(panel){
@@ -68,9 +100,10 @@
    <fieldset [disabled]="busy||uncertain">
     <div class="fields">
     @for(f of formFields;track f.key){<div class="form-field" [class.field-note]="f.key==='note'">
-      <span>{{f.label}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
+      <span>{{labelUnit(f.label)}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
       @if(f.kind==='pick'){<m-combo [label]="f.label" [options]="options(f)" [value]="model[f.key]||''" (valueChange)="change(f.key,$event)" />}
-      @else{<input [type]="f.kind==='date'?'date':f.kind==='password'?'password':'text'" [attr.inputmode]="f.kind==='num'?'numeric':f.kind==='weight'?'decimal':null" [attr.aria-label]="f.label" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
+      @else{<input [type]="f.kind==='date'?'date':f.kind==='password'?'password':'text'" [attr.inputmode]="f.kind==='num'?'numeric':f.kind==='money'?(unit==='toman'?'decimal':'numeric'):f.kind==='weight'?'decimal':null" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" (blur)="(f.kind==='money'||f.kind==='num'||f.kind==='weight')&&model[f.key]&&change(f.key,tidy(model[f.key]))" autocomplete="off">
+      @if(f.kind==='money'&&fieldWords(model[f.key]||'')){<span class="amount-spelling">{{fieldWords(model[f.key]||'')}}</span>}}
     </div>}
     </div>
     @if(panel==='sale'){
@@ -78,9 +111,9 @@
       <div class="sale-rows data-grid">
        @for(l of lines;track l;let i=$index){<div class="entry-row" [class.has-discount]="role!=='seller'">
         <div class="form-field lot-field">بار مبدأ <m-combo [label]="'بار ردیف '+(i+1)" [value]="l.lot" [options]="lots" (valueChange)="l.lot=$event;dirty=true" /></div>
-        <label>وزن (کیلو)<input inputmode="decimal" [attr.aria-label]="'وزن ردیف '+(i+1)" [ngModel]="l.weight" (ngModelChange)="setNet(l,$event)"><button class="weigh-toggle" type="button" [attr.aria-label]="'توزین ردیف '+(i+1)" [attr.aria-expanded]="weighRow===i" (click)="beginWeigh(i)">ناخالص و ظرف</button></label>
-        <label>نرخ (ریال/کیلو)<input inputmode="numeric" [attr.aria-label]="'نرخ ردیف '+(i+1)" [(ngModel)]="l.price" (ngModelChange)="dirty=true"></label>
-        @if(role!=='seller'){<label>تخفیف (ریال)<input inputmode="numeric" [attr.aria-label]="'تخفیف ردیف '+(i+1)" [(ngModel)]="l.discount" (ngModelChange)="dirty=true"></label>}
+        <label>وزن (کیلو)<input inputmode="decimal" [attr.aria-label]="'وزن ردیف '+(i+1)" [ngModel]="l.weight" (ngModelChange)="setNet(l,$event)" (blur)="l.weight=tidy(l.weight)"><button class="weigh-toggle" type="button" [attr.aria-label]="'توزین ردیف '+(i+1)" [attr.aria-expanded]="weighRow===i" (click)="beginWeigh(i)">ناخالص و ظرف</button></label>
+        <label>نرخ ({{currencyLabel}}/کیلو)<input [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [attr.aria-label]="'نرخ ردیف '+(i+1)" [(ngModel)]="l.price" (ngModelChange)="dirty=true" (blur)="l.price=tidy(l.price)">@if(fieldWords(l.price)){<span class="amount-spelling">{{fieldWords(l.price)}}</span>}</label>
+        @if(role!=='seller'){<label>تخفیف ({{currencyLabel}})<input [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [attr.aria-label]="'تخفیف ردیف '+(i+1)" [(ngModel)]="l.discount" (ngModelChange)="dirty=true" (blur)="l.discount=tidy(l.discount)"></label>}
         <button type="button" class="icon-btn" [disabled]="lines.length===1" (click)="deleteLine(i)" [attr.aria-label]="'حذف ردیف '+(i+1)">×</button>
         @if(weighRow===i){
          <div class="weigh-helper" role="group" aria-label="محاسبه وزن خالص">
@@ -98,7 +131,7 @@
       <div class="form-field">حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;dirty=true" /></div>
       <label>سمت<select [(ngModel)]="e.side" (ngModelChange)="dirty=true"><option value="debit">بدهکار</option><option value="credit">بستانکار</option></select></label>
       <div class="form-field">طرف حساب <m-combo label="طرف حساب ردیف" [options]="parties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></div>
-      <label>مبلغ (ریال)<input inputmode="numeric" [(ngModel)]="e.amount" (ngModelChange)="dirty=true"></label>
+      <label>مبلغ ({{currencyLabel}})<input [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="e.amount" (ngModelChange)="dirty=true" (blur)="e.amount=tidy(e.amount)">@if(fieldWords(e.amount)){<span class="amount-spelling">{{fieldWords(e.amount)}}</span>}</label>
       <button type="button" class="icon-btn" [disabled]="entries.length<3" (click)="entries.splice(i,1);dirty=true" aria-label="حذف ردیف سند">×</button>
      </div>}</div>
     }
@@ -106,27 +139,28 @@
   }
   @if(panel==='receipt'&&invoice){
    <article id="print-area" class="receipt">
-    <div class="receipt-head"><div><h3>فاکتور فروش</h3><p>خریدار: {{invoice['buyer']}}</p></div><div><b>شماره {{invoice['id']}}</b><p>{{format(invoice['created_at'],'date')}}</p></div></div>
-    <table><thead><tr><th>کالا</th><th>کیلوگرم</th><th>ریال/کیلو</th><th>تخفیف</th><th>جمع (ریال)</th></tr></thead><tbody>
+    <div class="receipt-head"><div><h3>فاکتور فروش</h3><p>خریدار: {{invoice['buyer']}}</p></div><div><b>شماره {{asId(invoice['id'])}}</b><p>{{format(invoice['created_at'],'date')}}</p></div></div>
+    <table><thead><tr><th>کالا</th><th>کیلوگرم</th><th>{{currencyLabel}}/کیلو</th><th>تخفیف</th><th>جمع ({{currencyLabel}})</th></tr></thead><tbody>
     @for(l of invoice['lines'];track l.id){<tr><td>{{l.product_label}}</td><td>{{format(l.grams,'weight')}}</td><td>{{format(l.price,'money')}}</td><td>{{format(l.discount,'money')}}</td><td>{{format(l.amount,'money')}}</td></tr>}</tbody></table>
-    <div class="receipt-totals"><div><span>جمع اولیه</span><b>{{format(invoice['total'],'money')}} ریال</b></div><div><span>نقدی هنگام ثبت</span><b>{{format(invoice['received'],'money')}} ریال</b></div><div><span>کارت یا حوالهٔ ثبت‌شده</span><b>{{format(invoice['bank_received'],'money')}} ریال</b></div><div><span>نسیه هنگام ثبت</span><b>{{format(invoice['total']-invoice['received']-invoice['bank_received'],'money')}} ریال</b></div></div>
+    <div class="receipt-totals"><div><span>جمع اولیه</span><b>{{format(invoice['total'],'money')}} {{currencyLabel}}</b></div><div><span>نقدی هنگام ثبت</span><b>{{format(invoice['received'],'money')}} {{currencyLabel}}</b></div><div><span>کارت یا حوالهٔ ثبت‌شده</span><b>{{format(invoice['bank_received'],'money')}} {{currencyLabel}}</b></div><div><span>نسیه هنگام ثبت</span><b>{{format(issuedDue,'money')}} {{currencyLabel}}</b></div></div>
+    @if(showWords){<p class="amount-spelling">جمع به حروف: {{words(invoice['total'])}}</p>}
     <p class="muted">این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</p>
    </article>
    @if(can('return')){<button class="ghost" type="button" (click)="open('return')">ثبت مرجوعی</button>}
   }
   @if(panel==='settlementItem'&&settlement){
-   <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{settlement['id']}}</h3><p>{{settlement['owner_name']||settlement['owner_id']}}</p>
-    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} ریال</b></div>}</div><p>{{settlement['note']}}</p>
+   <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{asId(settlement['id'])}}</h3><p>{{settlement['owner_name']||settlement['owner_id']}}</p>
+    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(settlement['net'])}}</p>}<p>{{settlement['note']}}</p>
    </article>
   }
   @if(panel==='journalItem'){
-   <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار</th><th>بستانکار</th></tr></thead><tbody>
+   <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار ({{currencyLabel}})</th><th>بستانکار ({{currencyLabel}})</th></tr></thead><tbody>
    @for(l of journal;track l['id']){<tr><td>{{format(l['account'],'label')}}</td><td>{{l['party']||'—'}}</td><td>{{format(l['debit'],'money')}}</td><td>{{format(l['credit'],'money')}}</td></tr>}
    </tbody></table>
   }
   </div>
   <footer class="drawer-foot">
-   @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} ریال</b></span><span>نسیه <b>{{format(owing,'money')}} ریال</b></span></div>}
+   @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly" (click)="save(false)">{{busy?'در حال ثبت…':uncertain?'بررسی دوباره':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}

@@ -63,7 +63,7 @@ export async function makeTraining(migrations){
     if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');
     const {sql,roles}=datasets[name];
     if(active.role!=='admin'&&roles&&!roles.includes(active.role))return json({message:'دسترسی ندارید.'},403);
-    const args=name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
+    const args=name==='dashboard'?[active.id,active.role]:name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
     return json((await db.query(sql,args)).rows);
    }
    if(path.startsWith('invoice/')){

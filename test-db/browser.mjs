@@ -16,6 +16,8 @@ try {
  await page.getByLabel('نام کاربری').fill('admin');
  await page.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
  await page.getByRole('button',{name:'ورود به میز کار'}).click();
+ await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ await page.locator('.quick-pages').getByRole('button',{name:'فروش روزانه',exact:true}).click();
  await page.getByRole('heading',{name:'فروش روزانه'}).waitFor();
  const op=async(action,data)=>{
   const response=await ctx.request.post(base+'/api/op/'+action,{data,headers:{'Idempotency-Key':randomUUID()}});
@@ -67,7 +69,7 @@ try {
  await page.getByRole('button',{name:'چاپ سند',exact:true}).click();
  await page.waitForFunction(()=>window.__printCount===2);
  const res=await ctx.request.get(base+'/api/data/invoices');const inv=(await res.json()).filter(x=>x.buyer==='خریدار آموزش');assert.equal(inv.length,1);assert.equal(inv[0].total,'3600000');
- await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'فروش روزانه'}).waitFor();
+ await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'mobile width should fit');
  assert.deepEqual(external,[],'no WAN requests');assert.deepEqual(errors,[]);
  const mobile=await browser.newContext({viewport:{width:390,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});
@@ -76,17 +78,18 @@ try {
  await phone.getByLabel('نام کاربری').fill('admin');
  await phone.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
  await phone.getByRole('button',{name:'ورود به میز کار'}).tap();
+ await phone.locator('.quick-pages').getByRole('button',{name:'فروش روزانه',exact:true}).tap();
  await phone.getByRole('button',{name:/فاکتور جدید/}).tap();
  await phone.getByRole('button',{name:'فهرست خریدار',exact:true}).tap();
  await phone.getByRole('option',{name:'خریدار آموزش',exact:true}).tap();
  const stockToggle=phone.getByRole('button',{name:'فهرست بار ردیف 1',exact:true});
  await stockToggle.tap();
- await phone.getByRole('option',{name:new RegExp('^بار '+lot.id+' ·')}).tap();
+ await phone.getByRole('option',{name:new RegExp('^بار '+new Intl.NumberFormat('fa-IR').format(Number(lot.id))+' ·')}).tap();
  await phone.getByRole('button',{name:'توزین ردیف 1'}).tap();
  await phone.getByRole('textbox',{name:'وزن ناخالص',exact:true}).fill('۳٫۲۵');
  await phone.getByRole('textbox',{name:'وزن ظرف',exact:true}).fill('۰٫۷۵');
  await phone.getByRole('button',{name:'اعمال وزن خالص'}).tap();
- assert.equal(await phone.getByRole('textbox',{name:'وزن ردیف 1'}).inputValue(),'2.5');
+ await phone.waitForFunction(()=>['2.5','۲٫۵'].includes(document.querySelector('input[aria-label="وزن ردیف 1"]')?.value??''),undefined,{timeout:5000});
  await phone.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۱۲۰۰۰۰');
  await phone.getByRole('button',{name:'ردیف',exact:false}).filter({hasText:'＋ ردیف'}).tap();
  await phone.getByRole('button',{name:'حذف ردیف 2',exact:true}).tap();

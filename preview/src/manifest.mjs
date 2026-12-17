@@ -1,5 +1,6 @@
 import {readFile,readdir,mkdir,copyFile,writeFile} from 'node:fs/promises';
 import {resolve,dirname,join} from 'node:path';
+import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 const here=dirname(fileURLToPath(import.meta.url));
 const root=resolve(process.argv[2]??join(here,'..','..'));
@@ -10,6 +11,12 @@ const web=join(root,'dist','web','browser');
 for(const folder of ['', 'vendor','engine','schema'])await mkdir(join(out,folder),{recursive:true});
 const entries=await readdir(web);
 const main=entries.find(x=>/^main-.+\.js$/.test(x));
+const sum=createHash('sha256').update(main??'');
+for(const f of ['ops.js','core.js','datasets.js'])sum.update(await readFile(join(root,'dist','api',f)));
+for(const f of ['bootstrap.mjs','training.mjs','compat.js'])sum.update(await readFile(join(here,f)));
+const rev=sum.digest('hex').slice(0,12);
+const revisionize=code=>code.replace(/(['"])(\.\/[^'"]+?\.(?:mjs|js))\1/g,(_,q,spec)=>q+spec+'?v='+rev+q);
+
 if(!main)throw Error('Build Angular before preparing the training app.');
 for(const file of entries)if(/\.(css|js)$/.test(file))await copyFile(join(web,file),join(out,file));
 for(const file of await readdir(join(dep,'dist'))){
@@ -20,11 +27,12 @@ await copyFile(join(dep,'LICENSE'),join(out,'vendor','PGlite-LICENSE.txt'));
 await writeFile(join(out,'vendor','package.json'),'{"type":"module"}\n');
 for(const file of ['ops.js','core.js','datasets.js']){
  const code=(await readFile(join(root,'dist','api',file),'utf8')).replace("'@nestjs/common'","'./compat.js'");
- await writeFile(join(out,'engine',file),code);
+ await writeFile(join(out,'engine',file),revisionize(code));
 }
 await writeFile(join(out,'engine','package.json'),'{"type":"module"}\n');
 await copyFile(join(here,'compat.js'),join(out,'engine','compat.js'));
-for(const f of ['bootstrap.mjs','training.mjs','training.css','guide.html'])await copyFile(join(here,f),join(out,f));
+for(const f of ['bootstrap.mjs','training.mjs'])await writeFile(join(out,f),revisionize(await readFile(join(here,f),'utf8')));
+for(const f of ['training.css','guide.html'])await copyFile(join(here,f),join(out,f));
 const migrations=(await readdir(join(root,'sql'))).filter(x=>/^\d{3}.*\.sql$/.test(x)).sort();
 for(const f of migrations)await copyFile(join(root,'sql',f),join(out,'schema',f));
 let html=await readFile(join(web,'index.html'),'utf8');
@@ -32,7 +40,7 @@ html=html.replace('<html lang="fa" dir="rtl">','<html lang="fa" dir="rtl" data-m
  .replace('<base href="/">','<base href="./">')
  .replace('</head>','<link rel="stylesheet" href="training.css"></head>')
  .replace('<midaan-app>','<aside class="training-banner"><strong>محیط تمرین میدان حساب</strong><span>فقط اطلاعات ساختگی وارد کنید؛ با تازه‌سازی صفحه، داده‌های تمرین پاک می‌شوند.</span><a href="guide.html" target="_blank" rel="noopener">راهنمای تست</a></aside><p id="training-status" role="status">در حال بارگیری پایگاه دادهٔ تمرین…</p><midaan-app>')
- .replace(/<script src="main-[^"]+\.js" type="module"><\/script>/,`<script>window.midaanMigrations=${JSON.stringify(migrations)}</script><script type="module" src="bootstrap.mjs" data-main-module="${main}"></script>`);
+ .replace(/<script src="main-[^"]+\.js" type="module"><\/script>/,`<script>window.midaanMigrations=${JSON.stringify(migrations)}</script><script type="module" src="bootstrap.mjs?v=${rev}" data-main-module="${main}"></script>`);
 if(!html.includes('data-main-module'))throw Error('Could not install training bootstrap.');
 await writeFile(join(out,'index.html'),html);
 await writeFile(join(out,'.nojekyll'),'');
