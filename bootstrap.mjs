@@ -1,4 +1,4 @@
-import {makeTraining} from './training.mjs?v=5c7fee8e0d04';
+import {makeTraining} from './training.mjs?v=79147395143d';
 const request=window.fetch.bind(window);
 const css=document.querySelector('[data-main-module]');
 const status=document.querySelector('#training-status');
