@@ -1,14 +1,14 @@
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=628854796b22';
-import { BadRequestException } from './compat.js?v=628854796b22';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=628854796b22';
-import { executeIntakeManifest } from './intake-manifest.js?v=628854796b22';
-import { executeInventoryCount } from './inventory-count.js?v=628854796b22';
-import { executeStorageService } from './storage-service.js?v=628854796b22';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=628854796b22';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=628854796b22';
-import { executePartnershipTerms } from './partnership-terms.js?v=628854796b22';
-import { prepareSettlement } from './settlement-preview.js?v=628854796b22';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=628854796b22';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=de75b6feed68';
+import { BadRequestException } from './compat.js?v=de75b6feed68';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=de75b6feed68';
+import { executeIntakeManifest } from './intake-manifest.js?v=de75b6feed68';
+import { executeInventoryCount } from './inventory-count.js?v=de75b6feed68';
+import { executeStorageService } from './storage-service.js?v=de75b6feed68';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=de75b6feed68';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=de75b6feed68';
+import { executePartnershipTerms } from './partnership-terms.js?v=de75b6feed68';
+import { prepareSettlement } from './settlement-preview.js?v=de75b6feed68';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=de75b6feed68';
 const writes = { confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
