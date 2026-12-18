@@ -13,7 +13,7 @@
             "index": "web/src/index.html",
             "browser": "web/src/main.ts",
             "tsConfig": "web/tsconfig.json",
-            "assets": [{"glob": "OFL.txt", "input": "web/src/fonts", "output": "fonts"}],
+            "assets": [{"glob": "OFL.txt", "input": "web/src/fonts", "output": "fonts"}, {"glob": "**/*", "input": "web/src/brand", "output": "brand"}],
             "styles": [
               "web/src/styles.css"
             ]

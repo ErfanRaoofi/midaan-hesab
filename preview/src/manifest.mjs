@@ -18,7 +18,7 @@ const rev=sum.digest('hex').slice(0,12);
 const revisionize=code=>code.replace(/(['"])(\.\/[^'"]+?\.(?:mjs|js))\1/g,(_,q,spec)=>q+spec+'?v='+rev+q);
 
 if(!main)throw Error('Build Angular before preparing the training app.');
-for(const folder of ['media','fonts'])if(entries.includes(folder))await cp(join(web,folder),join(out,folder),{recursive:true});
+for(const folder of ['media','fonts','brand'])if(entries.includes(folder))await cp(join(web,folder),join(out,folder),{recursive:true});
 for(const file of entries)if(/\.(css|js)$/.test(file))await copyFile(join(web,file),join(out,file));
 for(const file of await readdir(join(dep,'dist'))){
  if(/^(index|pglite|chunk-[A-Z0-9]+)\.js$|^(pglite\.data|(pglite|initdb)\.wasm)$/.test(file))await copyFile(join(dep,'dist',file),join(out,'vendor',file));
@@ -33,7 +33,7 @@ for(const file of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.j
 await writeFile(join(out,'engine','package.json'),'{"type":"module"}\n');
 await copyFile(join(here,'compat.js'),join(out,'engine','compat.js'));
 for(const f of ['bootstrap.mjs','training.mjs','organization-demo.mjs'])await writeFile(join(out,f),revisionize(await readFile(join(here,f),'utf8')));
-for(const f of ['training.css','guide.html','landing.html'])await copyFile(join(here,f),join(out,f));
+for(const f of ['training.css','guide.html'])await copyFile(join(here,f),join(out,f));
 const media=await readdir(join(web,'media'));
 let landingCss=await readFile(join(here,'landing.css'),'utf8');
 for(const weight of ['Regular','Bold']){
@@ -42,13 +42,16 @@ for(const weight of ['Regular','Bold']){
  landingCss=landingCss.replace('Vazir-'+weight+'.woff2',actual);
 }
 await writeFile(join(out,'landing.css'),landingCss);
+const landingRev=createHash('sha256').update(landingCss).digest('hex').slice(0,12);
+const landing=await readFile(join(here,'landing.html'),'utf8');
+await writeFile(join(out,'landing.html'),landing.replace('href="./landing.css"',`href="./landing.css?v=${landingRev}"`));
 const migrations=(await readdir(join(root,'sql'))).filter(x=>/^\d{3}.*\.sql$/.test(x)).sort();
 for(const f of migrations)await copyFile(join(root,'sql',f),join(out,'schema',f));
 let html=await readFile(join(web,'index.html'),'utf8');
 html=html.replace('<html lang="fa" dir="rtl">','<html lang="fa" dir="rtl" data-midaan-demo data-midaan-training>')
  .replace('<base href="/">','<base href="./">')
  .replace('</head>',`<link rel="stylesheet" href="training.css?v=${rev}"></head>`)
- .replace('<midaan-app>','<aside class="training-banner"><strong>محیط تمرین میدان حساب</strong><span>فقط اطلاعات ساختگی وارد کنید؛ با تازه‌سازی صفحه، داده‌های تمرین پاک می‌شوند.</span><a href="guide.html" target="_blank" rel="noopener">راهنمای تست</a><a href="landing.html">معرفی میدان حساب</a></aside><p id="training-status" role="status">در حال بارگیری پایگاه دادهٔ تمرین…</p><midaan-app>')
+ .replace('<midaan-app>','<aside class="training-banner"><strong>محیط تمرین حجره‌بان</strong><span>فقط اطلاعات ساختگی وارد کنید؛ با تازه‌سازی صفحه، داده‌های تمرین پاک می‌شوند.</span><a href="guide.html" target="_blank" rel="noopener">راهنمای تست</a><a href="landing.html">معرفی حجره‌بان</a></aside><p id="training-status" role="status">در حال بارگیری پایگاه دادهٔ تمرین…</p><midaan-app>')
  .replace(/<script src="main-[^"]+\.js" type="module"><\/script>/,`<script>window.midaanMigrations=${JSON.stringify(migrations)}</script><script type="module" src="bootstrap.mjs?v=${rev}" data-main-module="${main}"></script>`);
 if(!html.includes('data-main-module'))throw Error('Could not install training bootstrap.');
 await writeFile(join(out,'index.html'),html);

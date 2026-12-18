@@ -1,9 +1,9 @@
 <div class="entry" dir="rtl">
-  <aside class="entry-intro" aria-label="معرفی میدان حساب">
-    <strong class="entry-brand"><span class="entry-mark" aria-hidden="true">م</span> میدان حساب</strong>
+  <aside class="entry-intro" aria-label="معرفی حجره‌بان">
+    <strong class="entry-brand"><img class="entry-mark" src="brand/arch-compact.svg" width="44" height="44" alt=""> حجره‌بان</strong>
     <div class="entry-intro-copy">
       <p class="entry-eyebrow">حسابداری تخصصی حجره</p>
-      <p class="entry-tagline">از بارِ صبح<br>تا صافیِ آخر روز.</p>
+      <p class="entry-tagline">بار و حساب،<br>سرِ جاش.</p>
       <p>برای هر ثبت، ابتدا وارد حساب خود شوید، حجره را انتخاب کنید و سال مالی را مشخص کنید.</p>
     </div>
     <p class="entry-intro-footer">میز کار عملیات میدان بار</p>
@@ -20,7 +20,7 @@
 
       @if(!user){
         <header class="entry-heading">
-          <h1>{{mode==='login'?'ورود به میدان':'ایجاد حساب کاربری'}}</h1>
+          <h1>{{mode==='login'?'ورود به حجره‌بان':'ایجاد حساب کاربری'}}</h1>
           <p>{{mode==='login'?'با حساب کاربری خود وارد شوید تا حجره‌های در دسترس را ببینید.':'حساب کاربری بسازید؛ عضویت در حجره را مدیر همان حجره تعیین می‌کند.'}}</p>
         </header>
         <form class="entry-form auth-form" (ngSubmit)="sendCredentials()" #loginForm="ngForm">

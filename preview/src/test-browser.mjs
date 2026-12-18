@@ -8,7 +8,7 @@ const root=resolve(process.argv[3]??'dist');
 const require=createRequire(join(app,'test-db','package.json'));
 const {chromium}=require('playwright-core');
 const lambda=require('@sparticuz/chromium').default;
-const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.sql':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2'};
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.sql':'text/plain; charset=utf-8','.wasm':'application/wasm','.woff2':'font/woff2','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png'};
 const server=createServer(async(req,res)=>{
  const path=new URL(req.url,'http://127.0.0.1').pathname;
  if(!path.startsWith('/training/')){res.writeHead(404).end();return;}
@@ -59,6 +59,13 @@ try{
  await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
  await page.goto(base+'/training/landing.html');
  await page.getByRole('heading',{name:/از بارِ صبح/}).waitFor();
+ const loaded=async image=>assert(await image.evaluate(async el=>{await el.decode();return el.complete&&el.naturalWidth>0;}),'Brand artwork must decode locally');
+ assert.match(await page.title(),/حجره‌بان/);
+ await loaded(page.locator('.site-header .brand-mark'));
+ await page.locator('.brand-story').scrollIntoViewIfNeeded();
+ await loaded(page.locator('.brand-story figure img'));
+ await loaded(page.locator('.brand-lockup'));
+ await page.evaluate(()=>window.scrollTo(0,0));
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'landing must fit mobile');
  assert(await page.evaluate(async()=>(await document.fonts.load('400 14px Vazir','میدان')).some(f=>f.status==='loaded')));
  await page.getByText('آیا برای دیدن دمو نصب لازم است؟',{exact:true}).tap();
@@ -67,6 +74,8 @@ try{
  await page.getByRole('link',{name:/دموی تعاملی را باز کنید/}).tap();
  await page.waitForURL(/training\/index\.html$/);
  await chooseDemo(page);
+ assert.match(await page.title(),/حجره‌بان/);
+ assert.equal(await page.locator('link[rel=icon]').getAttribute('href'),'brand/arch-compact.svg');
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  const motion=el=>({name:getComputedStyle(el).animationName,seconds:parseFloat(getComputedStyle(el).animationDuration)});
  const grid=page.getByRole('region',{name:'خلاصهٔ امروز'});
@@ -180,6 +189,7 @@ try{
  await page.emulateMedia({media:'screen'});
  const invoicePrint=page.getByRole('button',{name:'چاپ سند A5',exact:true});
  await invoicePrint.waitFor();
+ await loaded(page.locator('#print-area .paper-mark'));
  await checkPdf(page,'A5','Midaan-Sample-Invoice-A5.pdf');
  const receiptPaper=page.getByRole('combobox',{name:'کاغذ فاکتور',exact:true});
  for(const width of ['80','58']){
@@ -188,6 +198,8 @@ try{
   await page.locator('#print-area').getByRole('list',{name:'اقلام رسید حرارتی'}).waitFor();
   const fit=await page.locator('.thermal-content').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
   assert(fit.scroll<=fit.width+1,'Thermal receipt content must fit the paper');
+  await loaded(page.locator('#print-area .thermal-brand-mark'));
+  assert.match(await page.locator('#print-area .thermal-brand-mark').getAttribute('src'),/arch-thermal\.svg$/);
   await checkPdf(page,width,'Midaan-Sample-Thermal-'+width+'mm.pdf');
  }
  await receiptPaper.selectOption('A5');
@@ -212,6 +224,8 @@ try{
  };
  await menuToggle.tap();
  await topNav.waitFor();
+ await loaded(page.locator('.nav .brand-mark'));
+ assert.match(await page.locator('.nav .logo').innerText(),/حجره‌بان/);
  assert.deepEqual(await topNav.locator('.nav-group-toggle').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[◇◫▧▦▱⇄≋▥⚙] */,'').replace(/ *[⌄‹]$/,''))),
   ['تعاریف','دفتر روزانه','حسابداری','بخش سردخانه','بانک','باربارکن','صافی و فاکتور','گزارشات حسابداری','امکانات']);
  const bankToggle=topNav.getByRole('button',{name:'بانک',exact:true});
@@ -879,7 +893,7 @@ try{
   await wide.getByRole('button',{name:'ورود به میز کار',exact:true}).click();
   await wide.getByRole('heading',{name:'انتخاب حجره'}).waitFor();
  };
- await wide.getByRole('heading',{name:/ورود به میدان|ایجاد حساب کاربری/}).waitFor();
+ await wide.getByRole('heading',{name:/ورود به حجره‌بان|ایجاد حساب کاربری/}).waitFor();
  await signIn('demo-admin','Demo-Midaan-1405');
  await newOrg.click();
  await wide.getByLabel('نام کاربری عضو').fill('ui-member');
@@ -887,7 +901,7 @@ try{
  await wide.getByRole('button',{name:'ثبت عضویت'}).click();
  await wide.getByRole('list',{name:'فهرست اعضای حجره'}).getByText('ui-member',{exact:true}).waitFor();
  await wide.getByRole('button',{name:'خروج',exact:true}).click();
- await wide.getByRole('heading',{name:/ورود به میدان|ایجاد حساب کاربری/}).waitFor();
+ await wide.getByRole('heading',{name:/ورود به حجره‌بان|ایجاد حساب کاربری/}).waitFor();
  await signIn('ui-member','A-Demo-Password-123');
  await newOrg.waitFor();
  assert.equal(await wide.locator('[data-org="demo-market"]').count(),0);

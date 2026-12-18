@@ -4,8 +4,8 @@ import {Component,Input} from '@angular/core';
  selector:'m-paper-heading',
  template:`
 <header class="paper-masthead">
- <div class="paper-brand"><span class="paper-mark" aria-hidden="true"><i></i><i></i><i></i></span>
-  <div><strong>{{organization||'میدان حساب'}}</strong><span>حسابداری میدان بار</span></div>
+ <div class="paper-brand"><img class="paper-mark" src="brand/arch-compact.svg" width="31" height="31" alt="">
+  <div><strong>{{organization||'حجره‌بان'}}</strong><span>{{organization?'حجره‌بان · ':''}}حسابداری میدان بار</span></div>
  </div>
  <div class="paper-format"><span dir="ltr">{{size}}</span>@if(demo){<small>سند تمرینی، فاقد اعتبار</small>}</div>
 </header>

@@ -1,11 +1,11 @@
-:host{display:block;color:var(--text,#1b3329);--entry-forest:#183e31;--entry-deep:#102f26;--entry-lime:#d8f39b;--entry-paper:#fbfaf4;--entry-edge:#d6e2d7;--entry-muted:#4f6257}
+:host{display:block;color:var(--text,#1b3329);--entry-forest:var(--brand-tile,#073e3a);--entry-deep:#102f2c;--entry-lime:var(--brand-paper,#f9ebd5);--entry-paper:#fcfaf5;--entry-edge:#d6e2d7;--entry-muted:#4f6257}
 .entry{display:grid;grid-template-columns:minmax(0,.82fr) minmax(0,1.18fr);min-height:100dvh;background:var(--entry-paper)}
-.entry-intro{isolation:isolate;position:sticky;inset-block-start:0;min-height:540px;height:100dvh;overflow:hidden;padding:clamp(24px,5vw,71px);display:flex;flex-direction:column;justify-content:space-between;color:#e9f4e3;background:radial-gradient(ellipse at 2% 5%,#3b7653,transparent 58%),linear-gradient(146deg,var(--entry-forest),var(--entry-deep) 82%)}
+.entry-intro{isolation:isolate;position:sticky;inset-block-start:0;min-height:540px;height:100dvh;overflow:hidden;padding:clamp(24px,5vw,71px);display:flex;flex-direction:column;justify-content:space-between;color:#e9f4e3;background:radial-gradient(ellipse at 2% 5%,#276755,transparent 58%),linear-gradient(146deg,var(--entry-forest),var(--entry-deep) 82%)}
 .entry-intro::before,.entry-intro::after{content:"";z-index:-1;position:absolute;pointer-events:none}
 .entry-intro::before{inset:0;background:repeating-linear-gradient(45deg,transparent 0 43px,#98c58220 44px,#98c58220 45px,transparent 46px 88px)}
 .entry-intro::after{inline-size:420px;block-size:420px;border-radius:50%;border:1px solid #b1d87e48;box-shadow:0 0 0 27px #b1d87e11,0 0 0 54px #b1d87e0a;inset-block-end:-240px;inset-inline-end:-160px}
 .entry-brand{display:flex;align-items:center;gap:12px;font-size:23px}
-.entry-mark{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:13px;background:var(--entry-lime);color:var(--entry-deep);font-size:25px;line-height:1}
+.entry-mark{display:block;flex:none;width:44px;height:44px;border-radius:11px;outline:1px solid #c3894770}
 .entry-intro-copy{max-width:29rem}
 .entry-eyebrow{color:var(--entry-lime);font-size:13px;font-weight:700}
 .entry-tagline{color:#f4faed;font-size:clamp(32px,4.2vw,62px);font-weight:700;line-height:1.38;margin-block:7px 15px;letter-spacing:-.04em}

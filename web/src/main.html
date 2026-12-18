@@ -1,4 +1,4 @@
-@if(booting){<div class="splash"><div class="brand-mark">م</div><p>در حال باز کردن میز کار…</p></div>}
+@if(booting){<div class="splash"><img class="brand-mark" src="brand/arch-compact.svg" width="56" height="56" alt="حجره‌بان"><p>در حال باز کردن میز کار…</p></div>}
 @else if(archiveMode){
  <main class="archive-shell">
   <header class="archive-head"><div><p class="kicker">{{identity?.organization?.name}}</p><h1>بایگانی سال مالی</h1><p>این محیط فقط‌خواندنی است؛ عملیات روزانه در سال بسته در دسترس نیست.</p></div>
@@ -22,7 +22,7 @@
 @else{
  <div class="shell" [class.collapsed]="!navOpen">
  <aside id="workspace-nav" class="nav" [attr.inert]="navOpen?null:''">
-  <div class="nav-head"><div class="logo"><span class="brand-mark">م</span><div><b>میدان</b><small>حسابداری حجره</small></div></div>
+  <div class="nav-head"><div class="logo"><img class="brand-mark" src="brand/arch-compact.svg" width="42" height="42" alt=""><div><b>حجره‌بان</b><small>حسابداری میدان بار</small></div></div>
    <button class="icon-btn inverse nav-close" type="button" aria-label="بستن منوی اصلی" (click)="hideNav()">×</button></div>
   <div class="nav-caption">فضای کاری</div>
   <m-workspace-menu [groups]="menu" [pageId]="page.id" [activeGroup]="activeMenu" [(expanded)]="expandedMenu" (select)="selectMenu($event.entry,$event.group)" />
@@ -368,7 +368,7 @@
     <footer class="paper-note">مبالغ به {{currencyLabel}}. این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</footer>
    }@else{
     <div class="thermal-content">
-     <header class="thermal-header"><b>{{paperOrganization||'میدان حساب'}}</b><h3>رسید فروش</h3>
+     <header class="thermal-header"><img class="thermal-brand-mark" src="brand/arch-thermal.svg" width="34" height="34" alt=""><b>{{paperOrganization||'حجره‌بان'}}</b><h3>رسید فروش</h3>
       @if(demo){<span>سند تمرینی، فاقد اعتبار</span>}
       <p>فاکتور {{asId(invoice['id'])}}<br>{{format(invoice['created_at'],'date')}}</p>
       <p>{{invoice['buyer']}}</p>

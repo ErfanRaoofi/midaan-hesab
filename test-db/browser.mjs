@@ -12,6 +12,9 @@ try {
  await page.addInitScript(()=>{window.print=()=>{window.__printCount=(window.__printCount||0)+1;};});
  await page.goto(base);
  page.setDefaultTimeout(7500);
+ assert.match(await page.title(),/حجره‌بان/);
+ const localLogo=async loc=>assert(await loc.evaluate(async el=>{await el.decode();return el.complete&&el.naturalWidth>0;}));
+ await localLogo(page.locator('.entry-mark'));
 
  await page.getByLabel('نام کاربری').fill('admin');
  await page.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
@@ -19,6 +22,7 @@ try {
  await page.locator('[data-org="local"]').click();
  await page.getByRole('button',{name:'ورود برای تنظیم سال مالی'}).click();
  await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ await localLogo(page.locator('.nav .brand-mark'));
  await page.locator('.quick-pages').getByRole('button',{name:'فروش روزانه',exact:true}).click();
  await page.getByRole('heading',{name:'فروش روزانه'}).waitFor();
  const context=async context=>({'X-Midaan-Context':(await (await context.request.get(base+'/api/me')).json()).contextToken});
@@ -74,6 +78,7 @@ try {
  await page.getByRole('heading',{name:'فاکتور فروش',exact:true,level:2}).waitFor();
  await page.waitForFunction(()=>window.__printCount===1);
  assert.match(await page.locator('#print-area').innerText(),/۳٬۶۰۰٬۰۰۰/);
+ await localLogo(page.locator('#print-area .paper-mark'));
  if(process.env.MIDAAN_PDF)await page.pdf({path:process.env.MIDAAN_PDF,preferCSSPageSize:true,printBackground:true});
  await page.getByRole('button',{name:'چاپ سند A5',exact:true}).click();
  await page.waitForFunction(()=>window.__printCount===2);
