@@ -1,12 +1,12 @@
-import { accounts } from './core.js?v=de75b6feed68';
-import { partnershipLotsDataset } from './partnership-lot.js?v=de75b6feed68';
-import { partnershipTermsDataset } from './partnership-terms.js?v=de75b6feed68';
-import { storageServiceDataset } from './storage-service.js?v=de75b6feed68';
-import { commissionRulesDataset } from './commission-rules.js?v=de75b6feed68';
-import { intakeManifestDataset } from './intake-manifest.js?v=de75b6feed68';
-import { inventoryCountsSql } from './inventory-count.js?v=de75b6feed68';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=de75b6feed68';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=de75b6feed68';
+import { accounts } from './core.js?v=51115adddf9c';
+import { partnershipLotsDataset } from './partnership-lot.js?v=51115adddf9c';
+import { partnershipTermsDataset } from './partnership-terms.js?v=51115adddf9c';
+import { storageServiceDataset } from './storage-service.js?v=51115adddf9c';
+import { commissionRulesDataset } from './commission-rules.js?v=51115adddf9c';
+import { intakeManifestDataset } from './intake-manifest.js?v=51115adddf9c';
+import { inventoryCountsSql } from './inventory-count.js?v=51115adddf9c';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=51115adddf9c';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=51115adddf9c';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,h.vehicle,(h.truck_gross_g-h.truck_tare_g) AS truck_net_g,
@@ -88,8 +88,13 @@ export const datasets = {
     shifts: { sql: 'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200', roles: ['seller', 'accountant'] },
     payments: { sql: 'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500', roles: ['accountant', 'seller'] },
     cheques: { sql: 'SELECT c.*,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500', roles: ['accountant'] },
-    shipments: { sql: `SELECT s.*,p.name partner,s.grams-s.sold_g-s.returned_g-s.loss_g AS remaining_g
-  FROM shipment s JOIN party p ON p.id=s.partner_id ORDER BY (s.state='open') DESC,s.id DESC LIMIT 500`, roles: ['accountant', 'warehouse'] },
+    shipments: { sql: `SELECT s.*,p.name partner,g.name product,l.owner_id,owner.name owner,
+  COALESCE(s.group_root_id,s.id) AS group_no,
+  EXISTS(SELECT 1 FROM shipment peer WHERE peer.state='open' AND (peer.id=COALESCE(s.group_root_id,s.id) OR peer.group_root_id=COALESCE(s.group_root_id,s.id))) AS group_open,
+  s.grams-s.sold_g-s.returned_g-s.loss_g AS remaining_g
+  FROM shipment s JOIN party p ON p.id=s.partner_id JOIN lot l ON l.id=s.lot_id
+   JOIN product g ON g.id=l.product_id JOIN party owner ON owner.id=l.owner_id
+  ORDER BY group_open DESC,group_no DESC,s.id ASC LIMIT 500`, roles: ['accountant', 'warehouse'] },
     shipmentResults: { sql: `SELECT r.id,r.shipment_id,r.work_day,p.name partner,r.sold_g,r.returned_g,r.loss_g,
    r.proceeds,r.fee,r.proceeds-r.fee AS net,r.before_g,r.remaining_g,r.note
    FROM shipment_result r JOIN shipment s ON s.id=r.shipment_id JOIN party p ON p.id=s.partner_id
