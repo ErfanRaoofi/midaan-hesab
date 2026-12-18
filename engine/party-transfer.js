@@ -1,4 +1,4 @@
-import { fail, get, id, n, post, row, string } from './core.js?v=08cd1e7f8ea4';
+import { fail, get, id, n, post, row, string } from './core.js?v=e78b8827882e';
 const invoiceApplied = `COALESCE((SELECT sum(t.amount) FROM active_party_transfer t WHERE t.invoice_id=i.id),0)`;
 export const invoiceDueSql = `i.total-i.received-i.bank_received
  -COALESCE((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id AND t.kind='receive'),0)

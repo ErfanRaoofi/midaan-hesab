@@ -1,4 +1,4 @@
-import { choice, fail, get, id, n, post, row, string } from './core.js?v=08cd1e7f8ea4';
+import { choice, fail, get, id, n, post, row, string } from './core.js?v=e78b8827882e';
 const openingAccounts = ['receivable', 'payable', 'bank', 'opening'];
 const record = (v) => {
     if (!v || typeof v !== 'object' || Array.isArray(v))

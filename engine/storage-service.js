@@ -1,4 +1,4 @@
-import { fail, get, id, n, post, row, string } from './core.js?v=08cd1e7f8ea4';
+import { fail, get, id, n, post, row, string } from './core.js?v=e78b8827882e';
 const storageProjection = `SELECT s.id,s.ref,s.lot_id,s.lot_ref,s.owner_id,s.warehouse_id,s.product_id,
  s.owner_label AS owner,s.warehouse_label AS warehouse,s.product_label AS product,
  s.starts_on::text,s.ends_on::text,s.days,s.rate,s.total,s.note,s.work_day::text,s.created_at

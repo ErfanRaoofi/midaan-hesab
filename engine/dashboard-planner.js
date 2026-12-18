@@ -1,4 +1,4 @@
-import { choice, fail, get, id, n, string } from './core.js?v=08cd1e7f8ea4';
+import { choice, fail, get, id, n, string } from './core.js?v=e78b8827882e';
 const todaySql = "(now() AT TIME ZONE 'Asia/Tehran')::date";
 const noteProjection = 'id::text,note_text AS text,note_day::text AS "noteDay",reminder_on::text AS "reminderOn"';
 const plannerRole = (actor) => {
@@ -20,21 +20,34 @@ function reminderDate(v, today) {
     return iso;
 }
 /** Use the caller's scoped tenant transaction and local tenant actor, never an id from the body. */
-export async function dashboardPlanner(c, actor) {
+export async function dashboardPlanner(c, actor, rawPage = null) {
     const actorId = plannerRole(actor);
     const today = (await get(c, 'SELECT ' + todaySql + '::text AS today', [])).today;
     const notes = (await c.query(`SELECT ${noteProjection} FROM dashboard_note
   WHERE actor=$1 AND note_day BETWEEN $2::date-29 AND $2::date ORDER BY note_day DESC,id DESC LIMIT 100`, [actorId, today])).rows;
     const reminders = (await c.query(`SELECT ${noteProjection} FROM dashboard_note
   WHERE actor=$1 AND reminder_on IS NOT NULL AND dismissed_at IS NULL ORDER BY reminder_on,id LIMIT 100`, [actorId])).rows;
-    let cheques = null;
+    let cheques = null, chequePages = null;
     if (['admin', 'accountant'].includes(actor.role)) {
-        cheques = (await c.query(`SELECT q.id::text,q.ref,p.name AS party,q.direction,q.state,q.due::text,q.amount::text
+        const requested = n(rawPage ?? 1, 'صفحهٔ چک‌ها', 1, 2147483647), size = 20;
+        // Count and page from the same statement snapshot; clamp if rows were cleared between requests.
+        const result = await get(c, `WITH eligible AS MATERIALIZED (
+    SELECT q.id AS sort_id,q.id::text,q.ref,p.name AS party,q.direction,q.state,q.due::text,q.amount::text
     FROM cheque q JOIN party p ON p.id=q.party_id WHERE q.due BETWEEN $1::date AND $1::date+6
     AND ((q.direction='in' AND q.state IN('received','collection')) OR (q.direction='out' AND q.state='issued'))
-    ORDER BY q.due,q.id LIMIT 100`, [today])).rows;
+   ), totals AS (SELECT count(*)::int AS total FROM eligible),
+   bounds AS (SELECT total,GREATEST(1,ceil(total::numeric/$3::int)::int) AS pages FROM totals),
+   numbered AS (SELECT total,pages,LEAST($2::int,pages) AS page FROM bounds),
+   visible AS (
+    SELECT * FROM eligible ORDER BY due,sort_id
+    LIMIT $3::int OFFSET (SELECT (page-1)::bigint*$3::int FROM numbered)
+   )
+   SELECT total,page,pages,COALESCE((SELECT jsonb_agg(to_jsonb(v)-'sort_id' ORDER BY due,sort_id) FROM visible v),'[]'::jsonb) AS cheques
+   FROM numbered`, [today, requested, size]);
+        cheques = result.cheques;
+        chequePages = { total: result.total, page: result.page, pages: result.pages };
     }
-    return { today, notes, reminders, cheques };
+    return { today, notes, reminders, cheques, chequePages };
 }
 export async function writeDashboardPlanner(c, actor, raw) {
     const actorId = plannerRole(actor);

@@ -1,4 +1,4 @@
-import {makeTraining,demoPassword} from './training.mjs?v=08cd1e7f8ea4';
+import {makeTraining,demoPassword} from './training.mjs?v=e78b8827882e';
 
 const roles=new Set(['admin','accountant','seller','warehouse']);
 const archives=new Set(['admin','accountant']);
