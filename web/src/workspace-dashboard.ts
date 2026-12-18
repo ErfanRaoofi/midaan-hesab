@@ -16,7 +16,7 @@ export type DashboardData={
 };
 type PersonalNote={id:string;text:string;noteDay:string;reminderOn:string|null};
 type DueCheque={id:string;ref:string;party:string;direction:'in'|'out';state:string;due:string;amount:string};
-export type DashboardPlannerData={today:string;notes:PersonalNote[];reminders:PersonalNote[];cheques:DueCheque[]|null};
+export type DashboardPlannerData={today:string;notes:PersonalNote[];reminders:PersonalNote[];cheques:DueCheque[]|null;chequePages:{total:number;page:number;pages:number}|null};
 export type DashboardPlannerAction={action:'create';text:string;reminderOn:string|null}|{action:'dismiss';id:string};
 const timeZone='Asia/Tehran';
 const dayFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long',weekday:'long',year:'numeric',timeZone});
@@ -51,6 +51,7 @@ export class WorkspaceDashboard implements OnChanges,OnDestroy{
  @Output() invoice=new EventEmitter<string>();
  @Output() plannerAction=new EventEmitter<DashboardPlannerAction>();
  @Output() plannerRefresh=new EventEmitter<void>();
+ @Output() chequePage=new EventEmitter<number>();
  period=7;
  draftNote='';draftDate='';draftError='';
  readonly now=signal(new Date());

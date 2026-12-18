@@ -57,7 +57,7 @@
    @if(page.id==='dashboard'){
     <m-workspace-dashboard [data]="dashboard" [pages]="quickPages" [unit]="unit" [showWords]="showWords" [role]="role"
      [loading]="loading" [error]="pageError" [planner]="planner" [plannerLoading]="plannerLoading" [plannerError]="plannerError" [plannerSavedVersion]="plannerSavedVersion"
-     (plannerAction)="plannerAction($event)" (plannerRefresh)="loadPlanner()" (settings)="showSettings()" (refresh)="refreshDashboard()" (navigate)="goFromDashboard($event)"
+     (plannerAction)="plannerAction($event)" (plannerRefresh)="loadPlanner()" (chequePage)="loadPlanner($event)" (settings)="showSettings()" (refresh)="refreshDashboard()" (navigate)="goFromDashboard($event)"
      (sale)="newDashboardSale()" (invoice)="detail({id:$event},'invoices')" />
    }@else if(page.id==='bankStatementMatch'){
     <section class="info-bar"><div><b>تطبیق بدون ثبت سند مالی</b><p>ردیف صورت‌حساب را برای یک حساب ثبت کنید. از فهرست، سندهای هم‌مبلغ و هم‌جهت همان حساب را بررسی و یکی را صریحاً تأیید کنید.</p>

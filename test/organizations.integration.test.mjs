@@ -311,14 +311,35 @@ test('PostgreSQL: creator-only chamber setup and private planner with Tehran wee
  assert.deepEqual(after.reminders,[]);
  assertDenied(await owner.call('dashboard-planner/notes',{body:{action:'create',text:'نامعتبر',reminderOn:offset(today,-1)},idempotencyKey:randomUUID()}),'past reminder');
  const subject=await owner.op('party',{name:'طرف چک '+suffix});
- const cheques=[[-1,'past'],[0,'today'],[2,'cleared'],[6,'six'],[7,'seven']];
+ const cheques=[[-1,'past'],[0,'today'],[2,'cleared'],[7,'seven']];
  for(const [step,ref] of cheques){
   const issued=await owner.op('cheque',{party:subject.id,ref,amount:2000,due:offset(today,step),direction:'in'});
   if(ref==='cleared'){await owner.op('chequeEvent',{cheque:issued.id,state:'collection'});await owner.op('chequeEvent',{cheque:issued.id,state:'cleared'});}
  }
  await owner.op('cheque',{party:subject.id,ref:'out',amount:2000,due:offset(today,1),direction:'out',bankName:'بانک تمرین'});
- assert.deepEqual((await manager.get('dashboard-planner')).cheques.map(q=>q.ref),['today','out','six']);
- assert.equal((await seller.get('dashboard-planner')).cheques,null);
+ let one;
+ for(let i=0;i<98;i++)one=await owner.op('cheque',{party:subject.id,ref:'bulk-'+i,amount:2000,due:offset(today,1+i%5),direction:'in'});
+ await owner.op('cheque',{party:subject.id,ref:'six',amount:2000,due:offset(today,6),direction:'out',bankName:'بانک تمرین'});
+ const refs=[];
+ for(let page=1;page<=6;page++){
+  const result=await manager.get('dashboard-planner?chequePage='+page);
+  assert.deepEqual(result.chequePages,{total:101,page,pages:6});
+  assert.equal(result.cheques.length,page===6?1:20);
+  refs.push(...result.cheques.map(q=>q.ref));
+  if(page===6)assert.equal(result.cheques[0].direction,'out');
+ }
+ assert.equal(new Set(refs).size,101);
+ assert.equal(refs[0],'today');
+ assert.equal(refs.at(-1),'six');
+ for(const excluded of ['past','cleared','seven'])assert(!refs.includes(excluded));
+ assert.equal((await manager.call('dashboard-planner?chequePage=0')).status,400);
+ assert.equal((await manager.get('dashboard-planner?chequePage=1000')).chequePages.page,6);
+ await owner.op('chequeEvent',{cheque:one.id,state:'collection'});
+ await owner.op('chequeEvent',{cheque:one.id,state:'cleared'});
+ assert.deepEqual((await manager.get('dashboard-planner?chequePage=6')).chequePages,{total:100,page:5,pages:5});
+ const sellerPlanner=await seller.get('dashboard-planner?chequePage=6');
+ assert.equal(sellerPlanner.cheques,null);
+ assert.equal(sellerPlanner.chequePages,null);
  await postNote(seller,{action:'create',text:'یادداشت فروشنده'});
  assert.equal((await seller.get('dashboard-planner')).notes.length,1);
  assert.equal((await owner.get('dashboard-planner')).notes.length,1);

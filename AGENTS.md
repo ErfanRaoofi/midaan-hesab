@@ -47,3 +47,5 @@ These rules apply to this repository. Developer coordination is in this file; ta
 - Use the test matrix in the maintenance skill. Tests use synthetic records. Clearly distinguish local verification, a published GitHub Pages training demo, and a production installation. Never imply that hardware, Portainer, or a real accounting workflow was validated by the browser demo.
 - Treat dashboard aggregates, trends, and recent items as role-scoped server data. Keep illustrative landing figures and demo-only history separate from operational data; do not remove the pilot and training disclosures.
 - Version source and docs on `main`; publish only the generated training output to `gh-pages` when a demo release is in scope. Do not publish production data or secrets, or overwrite unrelated repository changes.
+
+- For the seven-day dashboard cheque alert, test a 101-row fixture (including outgoing day six), excluded day seven and cleared controls, truthful total, all pages without duplicates, and no data or count for nonfinancial roles. Keep the pager inside the existing card.

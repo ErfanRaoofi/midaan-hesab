@@ -60,7 +60,7 @@ class Api {
  @Post('context/organization')organization(@Req() r:Request,@Body() b:any){return tenant.pickOrganization(r,b);}
  @Get('context/years')years(@Req() r:Request){return tenant.years(r);}
  @Post('context/year')year(@Req() r:Request,@Body() b:any){return tenant.pickYear(r,b);}
- @Get('dashboard-planner')planner(@Req() r:Request){return tenant.work(r,'read',async ({c,a})=>dashboardPlanner(c,a));}
+ @Get('dashboard-planner')planner(@Req() r:Request,@Query('chequePage') page?:string){return tenant.work(r,'read',async ({c,a})=>dashboardPlanner(c,a,page));}
  @Post('dashboard-planner/notes')plannerNote(@Req() r:Request,@Body() b:any){return this.operation(r,'dashboardPlannerNote',b);}
  @Get('data/:name')async list(@Req() r:Request,@Param('name') name:string){
   if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');

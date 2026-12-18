@@ -129,11 +129,18 @@
  @if(canSeeCheques){
   <section class="dash-panel planner-panel planner-cheques" aria-labelledby="planner-cheques-title">
    <div class="dash-section-head"><div><p>از امروز تا شش روز بعد</p><h2 id="planner-cheques-title">سررسید چک‌های هفت روز آینده</h2></div><button class="dash-text-button" type="button" (click)="navigate.emit('cheques')">همهٔ چک‌ها <span aria-hidden="true">↖</span></button></div>
-   @if(planner;as p){
-    <p class="dash-panel-note">چک دریافت‌شده، در جریان وصول یا صادرشده در این فهرست می‌آید.</p>
-    <ul class="planner-list planner-cheque-list" aria-label="چک‌های باز نزدیک سررسید">@for(cheque of p.cheques??[];track cheque.id){
+   @if(planner?.chequePages;as page){
+    <p class="dash-panel-note" role="status">{{id(''+page.total)}} چک باز در این بازه</p>
+    <ul class="planner-list planner-cheque-list" aria-label="چک‌های باز نزدیک سررسید">@for(cheque of planner?.cheques??[];track cheque.id){
      <li><div><strong>{{cheque.party}}</strong><small>چک {{cheque.direction==='in'?'دریافتی':'پرداختی'}} · {{cheque.ref}} · {{fullDate(cheque.due)}}</small></div><strong>{{money(cheque.amount)}} <small>{{currency}}</small></strong></li>
     }@empty{<li class="dash-empty">در این بازه چک بازی سررسید نمی‌شود.</li>}</ul>
+    @if(page.pages>1){
+     <div class="planner-cheque-pages" role="group" aria-label="صفحه‌بندی سررسید چک‌ها">
+      <button class="dash-text-button" type="button" [disabled]="plannerLoading||page.page===1" (click)="chequePage.emit(page.page-1)">قبلی</button>
+      <span role="status">صفحهٔ {{id(''+page.page)}} از {{id(''+page.pages)}}</span>
+      <button class="dash-text-button" type="button" [disabled]="plannerLoading||page.page===page.pages" (click)="chequePage.emit(page.page+1)">بعدی</button>
+     </div>
+    }
    }@else if(plannerLoading){<p class="dash-empty" role="status">در حال دریافت سررسید چک‌ها…</p>}
   </section>
  }

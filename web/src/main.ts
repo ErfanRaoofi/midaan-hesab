@@ -319,10 +319,10 @@ class App {
  }
  planner:DashboardPlannerData|null=null;plannerLoading=false;plannerError='';plannerSavedVersion=0;
  private plannerRetry:{json:string;key:string}|null=null;
- async loadPlanner(){
+ async loadPlanner(page=1){
   const context=requestContext;if(!context||this.page.id!=='dashboard'||this.plannerLoading)return;
   this.plannerLoading=true;this.plannerError='';
-  try{const data=await api('dashboard-planner');if(context===requestContext)this.planner=data;}
+  try{const data=await api('dashboard-planner?chequePage='+page);if(context===requestContext)this.planner=data;}
   catch(e){if(context===requestContext)this.plannerError=this.msg(e);}
   finally{if(context===requestContext){this.plannerLoading=false;this.cd.markForCheck();}}
  }
@@ -337,7 +337,7 @@ class App {
    if(context!==requestContext)return;
    this.plannerRetry=null;
    if(body.action==='create')this.plannerSavedVersion++;
-   const data=await api('dashboard-planner');if(context===requestContext)this.planner=data;
+   const data=await api('dashboard-planner?chequePage='+(this.planner?.chequePages?.page??1));if(context===requestContext)this.planner=data;
   }catch(e){if(context===requestContext)this.plannerError=this.msg(e);}
   finally{if(context===requestContext){this.plannerLoading=false;this.cd.markForCheck();}}
  }

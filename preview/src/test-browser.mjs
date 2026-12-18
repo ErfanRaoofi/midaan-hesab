@@ -1346,13 +1346,33 @@ try{
   const party=await post('party',{name:'طرف چک هشدار تمرین'});
   const dates=await (await fetch('/api/context/years')).json();
   const shifted=n=>new Date(Date.parse(dates.status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
-  await post('cheque',{party:party.id,ref:'ALERT-IN',direction:'in',amount:1200,due:shifted(6)});
+  // The earlier opening-balance workflow already left one eligible received cheque.
+  for(let i=0;i<99;i++)await post('cheque',{party:party.id,ref:'ALERT-BULK-'+i,direction:'in',amount:1200,due:shifted(i%6)});
+  await post('cheque',{party:party.id,ref:'ALERT-DAY-SIX',direction:'out',bankName:'بانک تمرین',amount:1200,due:shifted(6)});
   await post('cheque',{party:party.id,ref:'ALERT-OUTSIDE',direction:'in',amount:1200,due:shifted(7)});
+  const cleared=await post('cheque',{party:party.id,ref:'ALERT-CLEARED',direction:'in',amount:1200,due:shifted(6)});
+  await post('chequeEvent',{cheque:cleared.id,state:'collection'});
+  await post('chequeEvent',{cheque:cleared.id,state:'cleared'});
  });
  await wide.getByRole('button',{name:'تازه‌سازی یادداشت‌ها و یادآوری‌ها'}).click();
  const upcomingCheques=wide.getByRole('list',{name:'چک‌های باز نزدیک سررسید'});
- await upcomingCheques.getByText(/ALERT-IN/).waitFor();
- assert.equal(await upcomingCheques.getByText(/ALERT-OUTSIDE/).count(),0);
+ await wide.setViewportSize({width:390,height:844});
+ const pager=wide.getByRole('group',{name:'صفحه‌بندی سررسید چک‌ها'});
+ await wide.getByText('۱۰۱ چک باز در این بازه',{exact:true}).waitFor();
+ const seen=new Set();
+ for(const [index,digit] of ['۱','۲','۳','۴','۵','۶'].entries()){
+  if(index)await pager.getByRole('button',{name:'بعدی',exact:true}).click();
+  await pager.getByText('صفحهٔ '+digit+' از ۶',{exact:true}).waitFor();
+  for(const row of await upcomingCheques.getByRole('listitem').allTextContents())seen.add(row.match(/ALERT-[A-Z0-9-]+|123456/)?.[0]);
+ }
+ assert.equal(seen.size,101);
+ assert(seen.has('123456'),'the existing opening cheque counts exactly once');
+ assert(!seen.has(undefined)&&!seen.has('ALERT-OUTSIDE')&&!seen.has('ALERT-CLEARED'));
+ await upcomingCheques.getByText(/چک پرداختی.*ALERT-DAY-SIX/).waitFor();
+ assert.equal(await pager.getByRole('button',{name:'بعدی',exact:true}).isDisabled(),true);
+ await pager.getByRole('button',{name:'قبلی',exact:true}).click();
+ await pager.getByText('صفحهٔ ۵ از ۶',{exact:true}).waitFor();
+ await wide.setViewportSize({width:1440,height:940});
  await wide.getByRole('button',{name:'خروج',exact:true}).click();
  await wide.getByRole('button',{name:'ثبت‌نام',exact:true}).click();
  await wide.getByLabel('نام کاربری',{exact:true}).fill('ui-member');
