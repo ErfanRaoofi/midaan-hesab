@@ -1,15 +1,15 @@
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=805c59d1e77d';
-import { BadRequestException } from './compat.js?v=805c59d1e77d';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=805c59d1e77d';
-import { executeIntakeManifest } from './intake-manifest.js?v=805c59d1e77d';
-import { executeInventoryCount } from './inventory-count.js?v=805c59d1e77d';
-import { executeStorageService } from './storage-service.js?v=805c59d1e77d';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=805c59d1e77d';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=805c59d1e77d';
-import { executePartnershipTerms } from './partnership-terms.js?v=805c59d1e77d';
-import { prepareSettlement } from './settlement-preview.js?v=805c59d1e77d';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=805c59d1e77d';
-const writes = { bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=a9fd4b8aa071';
+import { BadRequestException } from './compat.js?v=a9fd4b8aa071';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=a9fd4b8aa071';
+import { executeIntakeManifest } from './intake-manifest.js?v=a9fd4b8aa071';
+import { executeInventoryCount } from './inventory-count.js?v=a9fd4b8aa071';
+import { executeStorageService } from './storage-service.js?v=a9fd4b8aa071';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=a9fd4b8aa071';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=a9fd4b8aa071';
+import { executePartnershipTerms } from './partnership-terms.js?v=a9fd4b8aa071';
+import { prepareSettlement } from './settlement-preview.js?v=a9fd4b8aa071';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=a9fd4b8aa071';
+const writes = { userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -175,7 +175,7 @@ export async function execute(c, a, k, d) {
     const who = a.id, m = string(d.note);
     // Serialize closing against financial operations; parallel operations acquire a shared lock.
     const day = await get(c, "SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day", []);
-    if (!['party', 'product', 'warehouse', 'cashbox'].includes(k)) {
+    if (!['party', 'partyEdit', 'product', 'productEdit', 'measurementUnit', 'chequebook', 'userDisplayName', 'warehouse', 'cashbox'].includes(k)) {
         await c.query(k === 'closeDay' ? 'SELECT pg_advisory_xact_lock(790131)' : 'SELECT pg_advisory_xact_lock_shared(790131)');
         await fiscalGate(c, day.day);
         if (k !== 'closeDay' && (await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL', [day.day])).rowCount)
@@ -197,8 +197,49 @@ export async function execute(c, a, k, d) {
         case 'inventoryCount': return executeInventoryCount(c, who, d, (lotId, grams, note) => execute(c, a, 'loss', { lot: lotId, grams, note }));
         case 'storageService': return executeStorageService(c, who, d);
         case 'commissionRuleCreate': return executeCommissionRule(c, a, d);
-        case 'party': return get(c, 'INSERT INTO party(name,phone)VALUES($1,$2)RETURNING id', [string(d.name, 'نام طرف حساب', true), string(d.phone, 'تلفن', false, 32)]);
-        case 'product': return get(c, 'INSERT INTO product(code,name)VALUES($1,$2)RETURNING id', [string(d.code, 'کد کالا', true, 50), string(d.name, 'نام کالا', true)]);
+        case 'userDisplayName':
+            return get(c, 'UPDATE app_user SET display_name=$1 WHERE id=$2 AND active RETURNING id', [string(d.name, 'نام نمایشی', true, 80), id(d.recordId)], 'کاربر فعال در این حجره پیدا نشد.');
+        case 'measurementUnit': {
+            const name = string(d.name, 'نام واحد', true, 60).replace(/\s+/gu, ' ').replace(/[يى]/g, 'ی').replace(/ك/g, 'ک');
+            const result = await c.query('INSERT INTO measurement_unit(name) VALUES($1) ON CONFLICT DO NOTHING RETURNING id', [name]);
+            if (!result.rowCount)
+                fail('این نام واحد قبلاً تعریف شده است.');
+            return result.rows[0];
+        }
+        case 'party':
+        case 'partyEdit': {
+            const code = string(d.code, 'کد طرف‌حساب', false, 40).toUpperCase() || null;
+            const kinds = ['buyer', 'owner', 'partner'];
+            const roles = d.businessRoles ?? [];
+            if (!Array.isArray(roles) || roles.length > 3 || new Set(roles).size !== roles.length || roles.some(x => !kinds.includes(x)))
+                fail('دسته‌بندی طرف‌حساب نامعتبر است.');
+            const values = [string(d.name, 'نام طرف حساب', true), string(d.phone, 'تلفن', false, 32), code, string(d.city, 'شهر', false, 80), roles];
+            const result = k === 'party' ? await c.query('INSERT INTO party(name,phone,code,city,business_roles) VALUES($1,$2,$3,$4,$5) ON CONFLICT (upper(code)) WHERE code IS NOT NULL DO NOTHING RETURNING id', values) :
+                await c.query('UPDATE party SET name=$1,phone=$2,code=$3,city=$4,business_roles=$5 WHERE id=$6 AND active AND NOT is_cash_customer RETURNING id', [...values, id(d.recordId)]);
+            if (!result.rowCount)
+                fail(k === 'party' ? 'کد طرف‌حساب تکراری است.' : 'طرف‌حساب فعال پیدا نشد.');
+            return result.rows[0];
+        }
+        case 'product':
+        case 'productEdit': {
+            const unit = d.unit ? await get(c, 'SELECT id FROM measurement_unit WHERE id=$1', [id(d.unit)], 'واحد کالا پیدا نشد.') :
+                await get(c, "SELECT id FROM measurement_unit WHERE name='کیلوگرم'", []);
+            const code = string(d.code, 'کد کالا', true, 50), name = string(d.name, 'نام کالا', true), desc = string(d.description, 'توضیحات کالا');
+            if (k === 'productEdit')
+                return get(c, 'UPDATE product SET name=$1,unit_id=$2,description=$3 WHERE id=$4 AND active AND code=$5 RETURNING id', [name, unit.id, desc, id(d.recordId), code], 'کالای فعال یا کد اصلی آن پیدا نشد.');
+            const result = await c.query('INSERT INTO product(code,name,unit_id,description) VALUES($1,$2,$3,$4) ON CONFLICT(code) DO NOTHING RETURNING id', [code, name, unit.id, desc]);
+            if (!result.rowCount)
+                fail('کد کالا تکراری است.');
+            return result.rows[0];
+        }
+        case 'chequebook': {
+            const bank = await get(c, 'SELECT id FROM bank_account WHERE id=$1 AND active FOR UPDATE', [id(d.account)], 'حساب بانکی فعال پیدا نشد.');
+            const first = n(d.first, 'اولین شمارهٔ برگ', 1, 999999999999), last = n(d.last, 'آخرین شمارهٔ برگ', first, 999999999999);
+            const code = string(d.code, 'کد دسته‌چک', true, 40).toUpperCase(), title = string(d.title, 'عنوان دسته‌چک', true, 80);
+            if ((await c.query('SELECT 1 FROM chequebook WHERE bank_account_id=$1 AND (code=$2 OR (leaf_first<=$4 AND leaf_last>=$3))', [bank.id, code, first, last])).rowCount)
+                fail('کد یا بازهٔ شمارهٔ برگ با دسته‌چک همین حساب تداخل دارد.');
+            return get(c, 'INSERT INTO chequebook(bank_account_id,code,title,leaf_first,leaf_last) VALUES($1,$2,$3,$4,$5) RETURNING id', [bank.id, code, title, first, last]);
+        }
         case 'warehouse': return get(c, 'INSERT INTO warehouse(name)VALUES($1)RETURNING id', [string(d.name, 'نام انبار', true)]);
         case 'lot': {
             const p = id(d.product), o = id(d.owner), w = n(d.warehouse ?? 0), kind = choice(d.kind, ['owned', 'consignment', 'partnership']), g = n(d.grams, 'وزن خالص (گرم)', 1, 1e12), cost = kind === 'owned' ? n(d.cost, 'بهای خرید (ریال)', 1) : 0;
@@ -345,8 +386,21 @@ export async function execute(c, a, k, d) {
             if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
                 fail('تاریخ سررسید نامعتبر است.');
             const direction = choice(d.direction ?? 'in', ['in', 'out']), state = direction === 'in' ? 'received' : 'issued';
-            const bank = string(d.bankName, 'نام بانک', direction === 'out', 100);
-            const q = await get(c, 'INSERT INTO cheque(party_id,ref,amount,due,state,direction,bank_name)VALUES($1,$2,$3,$4,$5,$6,$7)RETURNING id', [p, string(d.ref, 'شناسه چک', true, 64), v, date, state, direction, bank]);
+            let bookId = null, leaf = null;
+            let bank;
+            if (d.book || d.leaf) {
+                if (direction !== 'out' || !d.book || !d.leaf)
+                    fail('دسته‌چک و شمارهٔ برگ، هر دو فقط برای چک پرداختی‌اند.');
+                bookId = id(d.book);
+                const book = await get(c, 'SELECT b.*,a.bank_name,a.label FROM chequebook b JOIN bank_account a ON a.id=b.bank_account_id WHERE b.id=$1 AND a.active FOR UPDATE OF b', [bookId], 'دسته‌چک یک حساب فعال را انتخاب کنید.');
+                leaf = n(d.leaf, 'شمارهٔ برگ', Number(book.leaf_first), Number(book.leaf_last));
+                if ((await c.query('SELECT 1 FROM cheque WHERE chequebook_id=$1 AND book_leaf=$2', [bookId, leaf])).rowCount)
+                    fail('این برگ دسته‌چک قبلاً صادر شده است.');
+                bank = book.bank_name || book.label;
+            }
+            else
+                bank = string(d.bankName, 'نام بانک', direction === 'out', 100);
+            const q = await get(c, 'INSERT INTO cheque(party_id,ref,amount,due,state,direction,bank_name,chequebook_id,book_leaf)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)RETURNING id', [p, string(d.ref, 'شناسه چک', true, 64), v, date, state, direction, bank, bookId, leaf]);
             await c.query('INSERT INTO cheque_event(cheque_id,actor,state)VALUES($1,$2,$3)', [q.id, who, state]);
             const e = direction === 'in' ? [row('cheque', v), row('receivable', -v, p)] : [row('payable', v, p), row('issued_cheque', -v, p)];
             await post(c, who, direction === 'in' ? 'cheque_received' : 'cheque_issued', Number(q.id), e, m);
@@ -371,7 +425,14 @@ export async function execute(c, a, k, d) {
             }
             else
                 fail('این تغییر وضعیت برای این چک مجاز نیست.');
-            const bankAccount = await bankDimension(c, d.bankAccount, e.some(x => x.account === 'bank'));
+            let picked = d.bankAccount;
+            if (next === 'paid' && q.chequebook_id !== null) {
+                const book = await get(c, 'SELECT bank_account_id FROM chequebook WHERE id=$1', [q.chequebook_id]);
+                if (picked != null && picked !== '' && id(picked) !== id(book.bank_account_id))
+                    fail('چک باید از حساب همان دسته‌چک پاس شود.');
+                picked = book.bank_account_id;
+            }
+            const bankAccount = await bankDimension(c, picked, e.some(x => x.account === 'bank'));
             for (const entry of e)
                 if (entry.account === 'bank' && bankAccount !== null)
                     entry.bankAccount = bankAccount;

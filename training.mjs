@@ -1,15 +1,15 @@
-import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=3e7b0a39a283';
-import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=3e7b0a39a283';
-import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=3e7b0a39a283';
-import {PGlite} from './vendor/index.js?v=3e7b0a39a283';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=3e7b0a39a283';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=3e7b0a39a283';
-import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=3e7b0a39a283';
-import {partyStatementQuery} from './engine/party-statement.js?v=3e7b0a39a283';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=3e7b0a39a283';
-import {choice,id,string,fail} from './engine/core.js?v=3e7b0a39a283';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=3e7b0a39a283';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=3e7b0a39a283';
+import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=a9fd4b8aa071';
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=a9fd4b8aa071';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=a9fd4b8aa071';
+import {PGlite} from './vendor/index.js?v=a9fd4b8aa071';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=a9fd4b8aa071';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=a9fd4b8aa071';
+import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=a9fd4b8aa071';
+import {partyStatementQuery} from './engine/party-statement.js?v=a9fd4b8aa071';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=a9fd4b8aa071';
+import {choice,id,string,fail} from './engine/core.js?v=a9fd4b8aa071';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=a9fd4b8aa071';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=a9fd4b8aa071';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -38,8 +38,8 @@ export async function makeTraining(migrations,{empty=false}={}){
   await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'accountant'),($3,$2,'warehouse')",['demo-accountant',digest,'demo-warehouse']);
   if(empty)return {admin,seller};
   const op=(k,d={},a=admin)=>execute(c,a,k,d);
-  const buyer=await op('party',{name:'خریدار نمونهٔ بهار'});
-  const owner=await op('party',{name:'صاحب‌بار نمونهٔ سرو'});
+  const buyer=await op('party',{name:'خریدار نمونهٔ بهار',businessRoles:['buyer']});
+  const owner=await op('party',{name:'صاحب‌بار نمونهٔ سرو',businessRoles:['owner']});
   await op('party',{name:'بارکن نمونهٔ دنا'});
   const first=await op('product',{code:'P01',name:'سیب قرمز'});
   const second=await op('product',{code:'P02',name:'پرتقال'});

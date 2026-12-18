@@ -1,11 +1,12 @@
-import { partnershipLotsDataset } from './partnership-lot.js?v=805c59d1e77d';
-import { partnershipTermsDataset } from './partnership-terms.js?v=805c59d1e77d';
-import { storageServiceDataset } from './storage-service.js?v=805c59d1e77d';
-import { commissionRulesDataset } from './commission-rules.js?v=805c59d1e77d';
-import { intakeManifestDataset } from './intake-manifest.js?v=805c59d1e77d';
-import { inventoryCountsSql } from './inventory-count.js?v=805c59d1e77d';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=805c59d1e77d';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=805c59d1e77d';
+import { accounts } from './core.js?v=a9fd4b8aa071';
+import { partnershipLotsDataset } from './partnership-lot.js?v=a9fd4b8aa071';
+import { partnershipTermsDataset } from './partnership-terms.js?v=a9fd4b8aa071';
+import { storageServiceDataset } from './storage-service.js?v=a9fd4b8aa071';
+import { commissionRulesDataset } from './commission-rules.js?v=a9fd4b8aa071';
+import { intakeManifestDataset } from './intake-manifest.js?v=a9fd4b8aa071';
+import { inventoryCountsSql } from './inventory-count.js?v=a9fd4b8aa071';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=a9fd4b8aa071';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=a9fd4b8aa071';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,
@@ -65,8 +66,12 @@ export const datasets = {
  EXISTS (SELECT 1 FROM shift_state WHERE actor=$1 AND closed_at IS NULL) AS shift_open,
  EXISTS (SELECT 1 FROM market_day WHERE day=today.d AND reopened_at IS NULL) AS day_closed
  FROM today,sales,stock` },
-    parties: { sql: 'SELECT id,name,phone FROM party WHERE active ORDER BY name,id LIMIT 1000' },
-    products: { sql: 'SELECT id,code,name FROM product WHERE active ORDER BY name,id LIMIT 1000' },
+    parties: { sql: 'SELECT id,name,phone,code,city,business_roles FROM party WHERE active AND NOT is_cash_customer ORDER BY name,id LIMIT 1000' },
+    products: { sql: "SELECT p.id,p.code,p.name,p.description,u.id unit_id,COALESCE(u.name,'کیلوگرم') unit FROM product p LEFT JOIN measurement_unit u ON u.id=p.unit_id WHERE p.active ORDER BY p.name,p.id LIMIT 1000" },
+    measurementUnits: { sql: 'SELECT id,name FROM measurement_unit ORDER BY id' },
+    chartSetup: { roles: ['accountant'], sql: `SELECT key AS id,key AS code,key AS name FROM unnest(ARRAY[${accounts.map(k => "'" + k + "'").join(',')}]::text[]) WITH ORDINALITY AS a(key,position) ORDER BY position` },
+    chequebooks: { roles: ['accountant'], sql: `SELECT b.id,b.code,b.title,b.title || ' · ' || a.label AS name,a.label AS bank,b.leaf_first,b.leaf_last,
+  (SELECT count(*) FROM cheque q WHERE q.chequebook_id=b.id) AS issued_count FROM chequebook b JOIN bank_account a ON a.id=b.bank_account_id WHERE a.active ORDER BY a.label,b.code` },
     warehouses: { sql: 'SELECT id,name FROM warehouse ORDER BY id' },
     lots: { sql: lotList() },
     consignmentLots: { sql: lotList(true) },
@@ -75,7 +80,7 @@ export const datasets = {
     settlements: { sql: 'SELECT s.*,p.name owner FROM settlement s JOIN party p ON p.id=s.owner_id ORDER BY s.id DESC LIMIT 500', roles: ['accountant'] },
     shifts: { sql: 'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200', roles: ['seller', 'accountant'] },
     payments: { sql: 'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500', roles: ['accountant', 'seller'] },
-    cheques: { sql: 'SELECT c.*,p.name party FROM cheque c JOIN party p ON p.id=c.party_id ORDER BY c.id DESC LIMIT 500', roles: ['accountant'] },
+    cheques: { sql: 'SELECT c.*,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500', roles: ['accountant'] },
     shipments: { sql: `SELECT s.*,p.name partner,s.grams-s.sold_g-s.returned_g-s.loss_g AS remaining_g
   FROM shipment s JOIN party p ON p.id=s.partner_id ORDER BY (s.state='open') DESC,s.id DESC LIMIT 500`, roles: ['accountant', 'warehouse'] },
     shipmentResults: { sql: `SELECT r.id,r.shipment_id,r.work_day,p.name partner,r.sold_g,r.returned_g,r.loss_g,
@@ -88,7 +93,7 @@ export const datasets = {
     cashboxes: { sql: 'SELECT c.id,c.name,s.id shift_id,s.opened_at FROM cashbox c LEFT JOIN shift_state s ON s.cashbox_id=c.id AND s.closed_at IS NULL ORDER BY c.name', roles: ['accountant', 'seller'] },
     transfers: { sql: 'SELECT t.*,f.name from_box,d.name to_box FROM cash_transfer t JOIN shift_state sf ON sf.id=t.from_shift JOIN shift_state st ON st.id=t.to_shift JOIN cashbox f ON f.id=sf.cashbox_id JOIN cashbox d ON d.id=st.cashbox_id ORDER BY t.id DESC LIMIT 500', roles: ['accountant'] },
     days: { sql: "SELECT d.*,u.username FROM market_day d JOIN app_user u ON u.id=d.actor WHERE d.reopened_at IS NULL ORDER BY day DESC LIMIT 500", roles: ['accountant'] },
-    users: { sql: 'SELECT id,username,role,active FROM app_user ORDER BY id', roles: [] }
+    users: { sql: 'SELECT id,username,role,active,display_name FROM app_user ORDER BY id', roles: [] }
 };
 export const consignmentCaseQuery = consignmentCaseProjection + ' AND h.id=$1';
 export const consignmentCaseLotsQuery = `SELECT l.id,l.lot_ref,l.remaining_g,l.initial_g,p.name AS product,w.name AS warehouse
