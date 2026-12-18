@@ -1,3 +1,4 @@
+import {partnershipLotsDataset} from './partnership-lot.js';
 import {partnershipTermsDataset} from './partnership-terms.js';
 import {storageServiceDataset} from './storage-service.js';
 import {commissionRulesDataset} from './commission-rules.js';
@@ -17,7 +18,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  bankAccounts:{roles:['accountant'],sql:`SELECT a.id,a.code,a.label,a.bank_name,
   COALESCE(sum(l.debit-l.credit),0)::text AS balance FROM bank_account a LEFT JOIN journal_line l
   ON l.bank_account_id=a.id AND l.account='bank' GROUP BY a.id ORDER BY a.label,a.id`},
- partnershipTerms:partnershipTermsDataset,
+ partnershipTerms:partnershipTermsDataset,partnershipLots:partnershipLotsDataset,
  storageServices:storageServiceDataset,
  commissionRules:commissionRulesDataset,
  intakeManifests:intakeManifestDataset,

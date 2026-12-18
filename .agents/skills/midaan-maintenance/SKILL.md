@@ -20,6 +20,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For partnership contract assignment, test Tehran intake date eligibility, membership, ledger neutrality and the same locked version for transferred lots. Keep declarations separate from money allocation.
 - For print changes, use Chromium preferCSSPageSize, assert every PDF MediaBox, and test a long A4 report for pagination; avoid masking page-size CSS by passing a test paper format. Inspect embedded Persian fonts and the test training label.
 - For bank statement matching, exercise same-account/exact-amount filtering, a rejected cross-account link, competing links, audit on reversal, and unchanged ledger/stock. Run the browser path with fixture statement data.
 - For bank-account scope, compare legacy aggregate totals with per-account results before/after a new payment, cash rejection, and cheque clearing. Keep real bank statements and full account identifiers out of synthetic tests and public demo.

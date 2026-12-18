@@ -271,7 +271,7 @@ try{
  await page.getByRole('button',{name:'محاسبهٔ پیش‌نمایش',exact:true}).tap();
  await preview.getByText('۸۶۰٬۲۰۰٫۳ تومان',{exact:true}).waitFor();
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
- await page.getByRole('heading',{name:'صافی صاحب‌بار',exact:true}).waitFor();
+ await page.getByRole('dialog',{name:'برگهٔ صافی',exact:true}).getByRole('heading',{name:'صافی صاحب‌بار',exact:true}).waitFor();
  assert.match(await page.locator('#print-area').innerText(),/۸۶۰٬۲۰۰٫۳ تومان/);
  await page.getByRole('table',{name:'اقلام صافی قطعی'}).waitFor();
  await page.getByRole('button',{name:'بستن فرم'}).tap();
@@ -493,6 +493,25 @@ try{
  await termsView.getByRole('cell',{name:'۶۰٪',exact:true}).waitFor();
  await termsView.getByRole('button',{name:'بستن فرم'}).tap();
  await termsView.waitFor({state:'hidden'});
+ await page.evaluate(async ()=>{
+  const parties=await (await window.__demoScoped('/api/data/parties')).json();
+  const products=await (await window.__demoScoped('/api/data/products')).json();
+  const owner=parties.find(x=>x.name==='صاحب‌بار نمونهٔ سرو'),product=products.find(x=>x.name==='سیب قرمز');
+  const r=await window.__demoScoped('/api/op/lot',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({kind:'partnership',warehouse:0,product:product.id,owner:owner.id,grams:7000,lotRef:'PARTNERSHIP-UI'})});
+  if(!r.ok)throw Error(await r.text());
+ });
+ await go('قرارداد بارهای شراکتی','تعاریف');
+ await page.getByRole('row').filter({hasText:'سیب قرمز'}).filter({hasText:'صاحب‌بار نمونهٔ سرو'}).getByRole('button',{name:/مشاهده/}).tap();
+ const unassigned=page.getByRole('dialog',{name:'قرارداد بار شراکتی',exact:true});
+ await unassigned.getByText('برای این بار قراردادی ثبت نشده است.',{exact:true}).waitFor();
+ await unassigned.getByRole('button',{name:'انتساب قرارداد',exact:true}).tap();
+ const assign=page.getByRole('dialog',{name:'انتساب قرارداد به بار شراکتی',exact:true});
+ await assign.getByRole('button',{name:'فهرست نسخهٔ معتبر قرارداد',exact:true}).tap();
+ await page.getByRole('option',{name:/PART-DEMO/}).tap();
+ await assign.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await unassigned.getByRole('table',{name:'سهم‌های قرارداد بار'}).getByRole('cell',{name:'۶۰٪',exact:true}).waitFor();
+ await unassigned.getByRole('button',{name:'بستن فرم',exact:true}).tap();
+
 
  await menuToggle.tap();
  const browserShipment=await page.evaluate(async ()=>{

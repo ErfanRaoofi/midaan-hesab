@@ -118,7 +118,7 @@ class App {
  consignmentCase:Row|null=null;receiptConsignment:string|null=null;receiptManifest=false;
  batchLines:BatchLine[]=[];batchReceipt:{scope:string;manifest:boolean;id:string;invoices:string[]}|null=null;
  statementRows:Row|null=null;statementCandidates:Row|null=null;statementHistory:Row|null=null;chosenStatementJournal:Row|null=null;statementFilter:Row|null=null;statementForm:Record<string,string>={};
- bankResult:Row|null=null;termsResult:Row|null=null;termsShares:{party:string;percent:string}[]=[];
+ bankResult:Row|null=null;termsResult:Row|null=null;partnershipLotResult:Row|null=null;termsShares:{party:string;percent:string}[]=[];
  readonly bankMetrics=[['opening','ماندهٔ ابتدا'],['deposits','واریز'],['withdrawals','برداشت'],['closing','ماندهٔ پایان']];
  settlePreview:Row|null=null;settleRows:Row[]=[];settleHasMore=false;settlePick:Set<string>|null=null;
  intakeLines:IntakeLine[]=[];
@@ -202,7 +202,7 @@ class App {
    this.panel==='chequeEvent'?['paid','cleared'].includes(this.model['state']):false;
  }
  get formFields(){return this.cfg?.fields.filter(f=>(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>this.scopedSettlement&&f.key==='rateBp'?{...f,label:'درصد کارمزد'}:f.key==='bankAccount'?{...f,required:true}:f)??[];}
- get currentTitle(){return this.panel==='statementRows'?'ردیف‌های صورت‌حساب بانک':this.panel==='statementCandidates'?'سندهای پیشنهادی برای تطبیق':this.panel==='statementHistory'?'تاریخچهٔ تطبیق بانک':this.panel==='bankReviewItem'?'نتیجهٔ مقایسهٔ بانک':this.panel==='partnershipTermsItem'?'نسخهٔ قرارداد شراکت':this.panel==='consignmentItem'?(this.consignmentCase?.['lots']?'پروندهٔ چندکالایی حق‌العمل‌کاری':'پروندهٔ بار حق‌العمل‌کاری'):this.scopedSale?'فروش همین بار':this.scopedSettlement?(this.model['settleManifest']?'صافی همین پرونده':'صافی همین بار'):this.panel==='storageItem'?'رسید خدمت سردخانه':this.panel==='intakeItem'?'جزئیات بارنامهٔ ورودی':this.panel==='partyStatementItem'?'گردش طرف‌حساب':this.panel==='fiscalItem'?'پروندهٔ سال مالی':this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.cfg?.title??'';}
+ get currentTitle(){return this.panel==='partnershipLotItem'?'قرارداد بار شراکتی':this.panel==='statementRows'?'ردیف‌های صورت‌حساب بانک':this.panel==='statementCandidates'?'سندهای پیشنهادی برای تطبیق':this.panel==='statementHistory'?'تاریخچهٔ تطبیق بانک':this.panel==='bankReviewItem'?'نتیجهٔ مقایسهٔ بانک':this.panel==='partnershipTermsItem'?'نسخهٔ قرارداد شراکت':this.panel==='consignmentItem'?(this.consignmentCase?.['lots']?'پروندهٔ چندکالایی حق‌العمل‌کاری':'پروندهٔ بار حق‌العمل‌کاری'):this.scopedSale?'فروش همین بار':this.scopedSettlement?(this.model['settleManifest']?'صافی همین پرونده':'صافی همین بار'):this.panel==='storageItem'?'رسید خدمت سردخانه':this.panel==='intakeItem'?'جزئیات بارنامهٔ ورودی':this.panel==='partyStatementItem'?'گردش طرف‌حساب':this.panel==='fiscalItem'?'پروندهٔ سال مالی':this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.cfg?.title??'';}
  get draftTotal(){return this.lines.reduce((a,l)=>{try{const n=(BigInt(grams(l.weight))*BigInt(this.money(l.price,'نرخ'))+500n)/1000n-BigInt(this.money(l.discount||'0','تخفیف'));return a+(n>0n?n:0n);}catch{return a;}},0n);}
  get demoReadOnly(){return this.demo&&!this.train&&this.panel!=='sale';}
  fillSample(){this.weighRow=-1;if(!this.demo||this.panel!=='sale'||this.busy||this.uncertain)return;const buyer=this.parties.find(p=>p.label.includes('خریدار نمونه'))??this.parties[0],lot=this.lots[0];if(!buyer||!lot)return;this.model={...this.model,buyer:buyer.value,received:'0',bankReceived:'0'};this.lines=[{lot:lot.value,weight:'2.5',price:this.format(850000,'money'),discount:'۰'}];this.dirty=true;this.error='';}
@@ -239,7 +239,7 @@ class App {
  }
  private async setIdentity(value:WorkspaceIdentity|null){
   this.identity=value;requestContext=value?.contextToken??null;requestOrganization=value?.organization?.id??null;
-  this.me=null;this.statementRows=null;this.statementCandidates=null;this.statementHistory=null;this.statementFilter=null;this.statementForm={};this.chosenStatementJournal=null;this.bankResult=null;this.termsResult=null;this.consignmentCase=null;this.receiptConsignment=null;this.batchReceipt=null;this.refs={};this.rows=[];this.filters={};this.query='';this.panel='';this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.fiscal=null;this.fiscalStatus=null;this.partyStatement=null;this.manifest=null;this.storageReceipt=null;this.clearSettle();this.archiveRecord=null;this.help=false;
+  this.me=null;this.statementRows=null;this.statementCandidates=null;this.statementHistory=null;this.statementFilter=null;this.statementForm={};this.chosenStatementJournal=null;this.bankResult=null;this.termsResult=null;this.partnershipLotResult=null;this.consignmentCase=null;this.receiptConsignment=null;this.batchReceipt=null;this.refs={};this.rows=[];this.filters={};this.query='';this.panel='';this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.fiscal=null;this.fiscalStatus=null;this.partyStatement=null;this.manifest=null;this.storageReceipt=null;this.clearSettle();this.archiveRecord=null;this.help=false;
   this.organizations=[];this.yearCatalog=null;this.members=[];
   if(!value)return;
   if(!value.organization){this.organizations=await api('organizations');return;}
@@ -288,6 +288,14 @@ class App {
  async lookup(keys:string[]){const context=requestContext;const toLoad=[...new Set(keys)].filter(k=>k!=='invoiceLines'); await Promise.all(toLoad.map(async k=>{const value=await api('data/'+k);if(context===requestContext)this.refs[k]=value; }));}
  options(f:Field){if(f.options){if(this.role==='seller'&&this.panel==='payment'){if(f.key==='kind')return f.options.filter(o=>o.value==='receive');if(f.key==='method')return f.options.filter(o=>o.value==='cash');}return f.options;}
  const key=f.source??'';let rows=key==='invoiceLines'?this.invoice?.['lines']??[]:this.refs[key]??[];
+ if(key==='partnershipLots')return (rows as Row[]).filter(r=>!r['terms_id']).map(r=>({value:String(r['id']),
+  label:'بار '+this.asId(r['id'])+' · '+r['product']+' · '+r['owner']+' · '+r['warehouse']}));
+ if(key==='partnershipTerms'){
+  const lot=(this.refs['partnershipLots']??[]).find(r=>String(r['id'])===this.model['lot']);
+  return !lot?[]:(rows as Row[]).filter(r=>r['effective_on']<=lot['intake_day']&&
+    r['shares']?.some((share:Row)=>String(share['party_id'])===String(lot['owner_id']))).map(r=>({value:String(r['id']),
+    label:r['agreement_code']+' · '+r['agreement_title']+' · '+this.format(r['effective_on'],'date')}));
+ }
  if(key==='commissionRules')rows=rows.filter((r:Row)=>String(r['owner_id'])===this.model['owner']&&r['status']==='active');
  if(key==='fiscalYears')rows=rows.filter((r:Row)=>this.panel==='fiscalActivate'?r['state']==='fiscal_planned':this.panel==='fiscalClose'?r['state']==='fiscal_active':this.panel==='fiscalReopen'?r['state']==='fiscal_closed':true);
  return (rows as Row[]).filter(r=>key==='lots'?this.panel==='inventoryCount'||Number(r['remaining_g'])>0:key==='shipments'?r['state']==='open':true).map(r=>({value:String(r['id']),
@@ -318,6 +326,7 @@ class App {
  private clearSettle(){this.settlePreview=null;this.settleRows=[];this.settlePick=null;this.settleHasMore=false;}
  change(k:string,v:string){
   if(this.uncertain||this.model[k]===v)return;
+  if(this.panel==='partnershipLotAssign'&&k==='lot')this.model['terms']='';
   if(this.panel==='settle'){
    if(k==='owner'){this.clearSettle();this.model['commissionRule']='';}
    else if(['rateBp','charge','commissionRule'].includes(k))this.settlePreview=null;
@@ -575,6 +584,7 @@ class App {
     }
     else if(['bankStatementLink','bankStatementReverse'].includes(op)&&this.statementFilter)
      await this.statementRead('rows',this.statementFilter,'statementRows');
+    else if(op==='partnershipLotAssign')await this.detail({id:body.lot},'partnershipLots');
     else if(op==='settle')await this.detail({id:r.id},'settlements');
     else if(op==='storageService')await this.detail({id:r.id},'storageServices');
     else setTimeout(()=>this.origin?.focus(),0);
@@ -585,6 +595,7 @@ class App {
    if(source==='invoices'){this.invoice=await api('invoice/'+r['id']);this.receiptConsignment=consignment;this.receiptManifest=manifest;this.begin('receipt');}
    else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.journalReference=this.asId(r['id']);this.begin('journalItem');}
    else if(source==='settlements'){this.settlement=await api('settlement/'+r['id']);this.begin('settlementItem');}
+   else if(source==='partnershipLots'){this.partnershipLotResult=await api('partnership-lot/'+r['id']);this.begin('partnershipLotItem');}
    else if(source==='partnershipTerms'){this.termsResult=r;this.begin('partnershipTermsItem');}
    else if(source==='consignmentCases'){this.consignmentCase=await api('consignment-case/'+r['id']);this.begin('consignmentItem');}
    else if(source==='consignmentLots'){this.consignmentCase=await api('consignment-lot/'+r['id']);this.begin('consignmentItem');}
@@ -595,7 +606,7 @@ class App {
    setTimeout(()=>document.getElementById('panel-close')?.focus(),0);
   }catch(e){this.notice=this.msg(e);}finally{this.cd.detectChanges();}
  }
- showDetail(){return ['invoices','journal','settlements','fiscalYears','partyStatementParties','intakeManifests','storageServices','consignmentLots','consignmentCases','partnershipTerms'].includes(this.page.id);}
+ showDetail(){return ['invoices','journal','settlements','fiscalYears','partyStatementParties','intakeManifests','storageServices','consignmentLots','consignmentCases','partnershipTerms','partnershipLots'].includes(this.page.id);}
  format(x:any,kind?:string){if(x===undefined||x===null||x==='')return '—';if(kind==='label')return names[x]??x;if(kind==='money'){try{return displayAmount(x,this.unit);}catch{return faDigits(x);}}if(kind==='number')return this.asId(x);if(kind==='weight')return fWeight.format(Number(x)/1000);if(kind==='date'){try{if(/^\d{4}-\d{2}-\d{2}$/.test(x))return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(x+'T12:00:00Z'));return dateFa.format(new Date(x));}catch{return faDigits(x);}}if(typeof x==='number'||typeof x==='bigint')return this.asId(x);return /^[+0-9][0-9 -]*$/.test(String(x))?faDigits(x):String(x);}
  ngAfterViewChecked(){this.syncPrintPaper();}
  private syncPrintPaper(){

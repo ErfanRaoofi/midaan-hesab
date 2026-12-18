@@ -80,7 +80,7 @@ try {
  const res=await ctx.request.get(base+'/api/data/invoices',{headers:await context(ctx)});const inv=(await res.json()).filter(x=>x.buyer==='خریدار آموزش');assert.equal(inv.length,1);assert.equal(inv[0].total,'3600000');
  await page.emulateMedia({media:'screen'});
  await page.setViewportSize({width:390,height:844});await page.reload();
- try{await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();}catch(e){console.error((await page.locator('body').innerText()).slice(0,600),errors);throw e;}
+ await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor({timeout:20000});
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'mobile width should fit');
  assert.deepEqual(external,[],'no WAN requests');assert.deepEqual(errors,[]);
  await ctx.close();

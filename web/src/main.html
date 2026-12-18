@@ -111,6 +111,7 @@
    }
    @if(panel==='bankStatementReverse'){<p class="demo-info">با برگشت تطبیق، دلیل و زمان در تاریخچه می‌ماند. سند و ردیف صورت‌حساب حذف نمی‌شوند.</p>}
    @if(panel==='bankReview'){<p class="demo-info">بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار جمع‌ها را مقایسه می‌کند و تراکنش‌ها را تک‌تک تطبیق نمی‌دهد.</p>}
+   @if(panel==='partnershipLotAssign'){<p class="demo-info">نسخه باید در تاریخ ورود بار اصلی معتبر بوده و صاحب‌بار جزو شرکا باشد. انتخاب فرزندِ انتقالی هم قرارداد را برای کل خانوادهٔ بار ثبت می‌کند. پس از ثبت، نسخه عوض نمی‌شود و مبلغی بین شرکا تقسیم نمی‌شود.</p>}
    @if(panel==='partnershipTermsCreate'){<p class="demo-info">درصدهای واقعاً توافق‌شده را ثبت کنید. نسخه‌ها تغییر نمی‌کنند و این فرم مبلغ یا سندی ثبت نمی‌کند.</p>}
    @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
    @if(demo&&panel==='sale'&&!scopedSale){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
@@ -256,6 +257,20 @@
      </div>}</div>
     }
    </fieldset>
+  }
+  @if(panel==='partnershipLotItem'&&partnershipLotResult;as linked){
+   <div class="fiscal-summary"><h3>بار {{asId(linked['selected_lot_id'])}} · ریشه {{asId(linked['root_lot_id'])}}</h3>
+    <p>تاریخ ورود بار اصلی: {{format(linked['intake_day'],'date')}}</p>
+   </div>
+   @if(linked['assignment'];as rule){
+    <h3>{{rule.agreement_title}}</h3><p>{{rule.agreement_code}} · اعتبار از {{format(rule.effective_on,'date')}}</p>
+    <div class="table-area"><table aria-label="سهم‌های قرارداد بار"><thead><tr><th>شریک</th><th>درصد توافق</th></tr></thead><tbody>
+     @for(s of rule.shares;track s.party_id){<tr><td>{{s.party_name}}</td><td>{{percentText(s.share_bp)}}</td></tr>}
+    </tbody></table></div><p class="muted">این نسخه برای بار اصلی و انتقال‌های آن ثابت است؛ ثبت این قرارداد سند مالی نمی‌سازد.</p>
+   }@else{
+    <p class="muted">برای این بار قراردادی ثبت نشده است.</p>
+    @if(can('partnershipLotAssign')){<button class="primary" type="button" (click)="open('partnershipLotAssign',{lot:linked['selected_lot_id']})">انتساب قرارداد</button>}
+   }
   }
   @if(panel==='partnershipTermsItem'&&termsResult;as terms){
    <div class="fiscal-summary"><h3>{{terms['agreement_title']}}</h3><p>{{terms['agreement_code']}} · تاریخ اثر: {{format(terms['effective_on'],'date')}}</p><p>{{terms['terms_note']}}</p></div>

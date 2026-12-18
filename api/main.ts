@@ -1,3 +1,4 @@
+import {readPartnershipLotAssignment} from './partnership-lot.js';
 import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './bank-statement-matching.js';
 import 'reflect-metadata';
 import {Body, Controller,HttpCode, Get, Post, Param, Query, Req, Res, Module, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
@@ -81,6 +82,9 @@ class Api {
  }
  @Post('bank-reconciliation')@HttpCode(200)bankReconciliation(@Req() r:Request,@Body() b:unknown){
   return tenant.work(r,'read',async ({c,a})=>prepareBankReconciliation(c,a.role,b));
+ }
+ @Get('partnership-lot/:id')partnershipLot(@Req() r:Request,@Param('id') raw:string){
+  return tenant.work(r,'read',async ({c,a})=>readPartnershipLotAssignment(c,a,raw));
  }
  @Get('consignment-case/:id')consignmentCase(@Req() r:Request,@Param('id') raw:string){
   return tenant.work(r,'read',async ({c,a})=>{

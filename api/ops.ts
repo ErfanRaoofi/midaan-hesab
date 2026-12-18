@@ -6,12 +6,13 @@ import {executeIntakeManifest} from './intake-manifest.js';
 import {executeInventoryCount} from './inventory-count.js';
 import {executeStorageService} from './storage-service.js';
 import {executeCommissionRule,resolveCommissionRule} from './commission-rules.js';
+import {executePartnershipLotAssignment} from './partnership-lot.js';
 import {executePartnershipTerms} from './partnership-terms.js';
 import {prepareSettlement} from './settlement-preview.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
-const writes:Record<string,string[]>={bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
+const writes:Record<string,string[]>={bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
 export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
@@ -150,6 +151,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     return get(c,'INSERT INTO bank_account(code,label,bank_name,created_by)VALUES($1,$2,$3,$4) RETURNING id',
      [code,string(d.label,'عنوان حساب',true,80),string(d.bankName,'نام بانک',false,80),who]);
   }
+  case 'partnershipLotAssign':return executePartnershipLotAssignment(c,a,d);
   case 'partnershipTermsCreate': return executePartnershipTerms(c,a,d);
   case 'intakeManifest': return executeIntakeManifest(c,who,d,lotBody=>execute(c,a,'lot',lotBody));
   case 'inventoryCount': return executeInventoryCount(c,who,d,(lotId,grams,note)=>execute(c,a,'loss',{lot:lotId,grams,note}));

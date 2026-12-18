@@ -280,6 +280,20 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await c('data/partnershipTerms')).data.find(x=>x.id===contract.id).status,'active');
  assert.notEqual((await other('data/partnershipTerms')).status,200);
  assert.deepEqual(await countDocuments(),snapshotBefore);
+ const partnershipRoot=(await op('lot',{kind:'partnership',product,owner,grams:10000})).id;
+ const initialRule=await c('partnership-lot/'+partnershipRoot);
+ assert.equal(initialRule.data.assignment,null);
+ await op('partnershipLotAssign',{lot:partnershipRoot,terms:contract.id});
+ const afterLink=(await c('partnership-lot/'+partnershipRoot)).data;
+ assert.equal(String(afterLink.assignment.terms_id),String(contract.id));
+ const teamTransfer=await op('move',{lot:partnershipRoot,warehouse:w,grams:1000});
+ const inherited=(await c('partnership-lot/'+teamTransfer.id)).data;
+ assert.equal(String(inherited.root_lot_id),String(partnershipRoot));
+ assert.equal(String(inherited.assignment.terms_id),String(contract.id));
+ assert.equal((await c('op/partnershipLotAssign',{lot:teamTransfer.id,terms:contract.id},id())).status,400);
+ assert.notEqual((await other('partnership-lot/'+partnershipRoot)).status,200);
+ assert.deepEqual(await countDocuments(),snapshotBefore);
+
  const bA=(await op('bankAccountCreate',{code:'BA-'+suffix,label:'حساب آزمایشی الف',bankName:'بانک نمونه'})).id;
  const bB=(await op('bankAccountCreate',{code:'BB-'+suffix,label:'حساب آزمایشی ب'})).id;
  const bC=(await op('bankAccountCreate',{code:'BC-'+suffix,label:'حساب آزمایشی ج'})).id;

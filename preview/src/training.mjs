@@ -1,3 +1,4 @@
+import {readPartnershipLotAssignment} from './engine/partnership-lot.js';
 import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js';
 import {prepareBankReconciliation} from './engine/bank-reconciliation.js';
 import {PGlite} from './vendor/index.js';
@@ -107,6 +108,7 @@ export async function makeTraining(migrations,{empty=false}={}){
    if(path==='bank-reconciliation'){
     return db.transaction(async trx=>json(await prepareBankReconciliation(wrap(trx),active.role,JSON.parse(opts.body??'null'))));
    }
+   if(path.startsWith('partnership-lot/'))return db.transaction(async trx=>json(await readPartnershipLotAssignment(wrap(trx),active,path.slice('partnership-lot/'.length))));
    if(path.startsWith('consignment-case/')){
     const caseId=id(path.slice('consignment-case/'.length));
     const item=(await db.query(consignmentCaseQuery,[caseId])).rows[0];if(!item)fail('پروندهٔ حق‌العمل‌کاری پیدا نشد.');
