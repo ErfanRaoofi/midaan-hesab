@@ -1,16 +1,17 @@
-import { executeOpeningImport } from './opening-import.js?v=711368b1c306';
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=711368b1c306';
-import { BadRequestException } from './compat.js?v=711368b1c306';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=711368b1c306';
-import { executeIntakeManifest } from './intake-manifest.js?v=711368b1c306';
-import { executeInventoryCount } from './inventory-count.js?v=711368b1c306';
-import { executeStorageService } from './storage-service.js?v=711368b1c306';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=711368b1c306';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=711368b1c306';
-import { executePartnershipTerms } from './partnership-terms.js?v=711368b1c306';
-import { prepareSettlement } from './settlement-preview.js?v=711368b1c306';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=711368b1c306';
-const writes = { cashBankDeposit: ['accountant'], openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { recordPartyTransfer, reverseSupportedJournal, activeInvoiceTransfer } from './party-transfer.js?v=0646b91d1c87';
+import { executeOpeningImport } from './opening-import.js?v=0646b91d1c87';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=0646b91d1c87';
+import { BadRequestException } from './compat.js?v=0646b91d1c87';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=0646b91d1c87';
+import { executeIntakeManifest } from './intake-manifest.js?v=0646b91d1c87';
+import { executeInventoryCount } from './inventory-count.js?v=0646b91d1c87';
+import { executeStorageService } from './storage-service.js?v=0646b91d1c87';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=0646b91d1c87';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=0646b91d1c87';
+import { executePartnershipTerms } from './partnership-terms.js?v=0646b91d1c87';
+import { prepareSettlement } from './settlement-preview.js?v=0646b91d1c87';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=0646b91d1c87';
+const writes = { partyTransfer: ['accountant'], journalCorrection: ['accountant'], cashBankDeposit: ['accountant'], openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -26,7 +27,7 @@ async function cashExpected(c, s) {
  +coalesce((SELECT sum(CASE WHEN kind='receive' THEN amount ELSE -amount END) FROM payment WHERE shift_id=$1 AND method='cash'),0)
  +coalesce((SELECT sum(amount) FROM cash_transfer WHERE to_shift=$1),0)
  -coalesce((SELECT sum(amount) FROM cash_transfer WHERE from_shift=$1),0)
- -coalesce((SELECT sum(amount) FROM cash_bank_deposit WHERE shift_id=$1),0)
+ -coalesce((SELECT sum(d.amount) FROM cash_bank_deposit d WHERE d.shift_id=$1 AND NOT EXISTS(SELECT 1 FROM journal_correction c WHERE c.deposit_id=d.id)),0)
  -coalesce((SELECT sum(gross) FROM adjustment WHERE refund_shift_id=$1),0) AS v`, [s.id]);
     const value = Number(s.opening) + Number(v.v);
     if (!Number.isSafeInteger(value))
@@ -190,9 +191,11 @@ export async function execute(c, a, k, d) {
     }
     // All operations that can touch receivables take the same tenant-local lock
     // before acquiring a till, invoice, or stock row. Reprints never take it.
-    if (['sale', 'consignmentBatch', 'return', 'payment', 'cheque', 'chequeEvent', 'manual', 'sentResult', 'storageService'].includes(k))
+    if (['sale', 'consignmentBatch', 'return', 'payment', 'cheque', 'chequeEvent', 'manual', 'sentResult', 'storageService', 'settle', 'partyTransfer', 'journalCorrection'].includes(k))
         await c.query("SELECT pg_advisory_xact_lock(790132,hashtext(current_setting('search_path')))");
     switch (k) {
+        case 'partyTransfer': return recordPartyTransfer(c, who, d);
+        case 'journalCorrection': return reverseSupportedJournal(c, who, d, day.day);
         case 'openingImport': return executeOpeningImport(c, who, d);
         case 'bankStatementRecord': return recordBankStatementRow(c, a, d);
         case 'bankStatementLink': return linkBankStatementRow(c, a, d);
@@ -368,7 +371,7 @@ export async function execute(c, a, k, d) {
             if (await cashExpected(c, till) < v)
                 fail('موجودی صندوق همین شیفت برای واریز کافی نیست.');
             const deposit = await get(c, `INSERT INTO cash_bank_deposit(shift_id,actor,account_id,receipt_ref,amount,note)
-     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,receipt_ref) DO NOTHING RETURNING id`, [till.id, who, account, ref, v, m], 'این رسید قبلاً برای همین حساب بانکی ثبت شده است.');
+     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,receipt_ref) WHERE correction_journal_id IS NULL DO NOTHING RETURNING id`, [till.id, who, account, ref, v, m], 'این رسید قبلاً برای همین حساب بانکی ثبت شده است.');
             const note = 'واریز از صندوق به بانک · رسید ' + ref + (m ? ' · ' + m : '');
             const journal_id = await post(c, who, 'cash_bank_deposit', id(deposit.id), [row('bank', v, null, account), row('cash', -v)], note);
             return { id: deposit.id, journal_id, note };
@@ -390,6 +393,9 @@ export async function execute(c, a, k, d) {
             const g = n(d.grams, 'وزن برگشتی', 1, Number(l.grams) - Number(l.returned_g));
             const aNext = prorate(Number(l.amount), Number(l.returned_g) + g, Number(l.grams)), refund = aNext - Number(l.returned_amount);
             const cNext = prorate(Number(l.cost_basis), Number(l.returned_g) + g, Number(l.grams)), basis = cNext - Number(l.returned_cost);
+            const assignment = await activeInvoiceTransfer(c, id(l.invoice_id));
+            if (assignment.transferred > 0n && BigInt(refund) > assignment.due)
+                fail('ابتدا حوالهٔ فعال این فاکتور را بررسی و در صورت اشتباه با سند اصلاحی برگردانید.');
             if (refundShift && await cashExpected(c, refundShift) < refund)
                 fail('موجودی صندوق برای بازپرداخت نقدی کافی نیست.');
             const lot = await one(c, 'lot', Number(l.lot_id), true);
@@ -438,9 +444,7 @@ export async function execute(c, a, k, d) {
                 const inv = await one(c, 'invoice', invoice, true);
                 if (Number(inv.buyer_id) !== party || (a.role === 'seller' && Number(inv.actor) !== a.id))
                     fail('فاکتور برای این خریدار یا کاربر مجاز نیست.');
-                const prev = (await get(c, "SELECT coalesce(sum(amount),0) as v FROM payment WHERE invoice_id=$1 AND kind='receive'", [invoice])).v;
-                const back = (await get(c, 'SELECT coalesce(sum(returned_amount),0) as v FROM invoice_line WHERE invoice_id=$1', [invoice])).v;
-                if (amount > Number(inv.total) - Number(inv.received) - Number(inv.bank_received) - Number(prev) - Number(back))
+                if (BigInt(amount) > (await activeInvoiceTransfer(c, invoice)).due)
                     fail('وجه از ماندهٔ باز فاکتور بیشتر است.');
             }
             const v = await get(c, 'INSERT INTO payment(actor,party_id,shift_id,kind,method,amount,note,invoice_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8)RETURNING id', [who, party, s?.id ?? null, kind, method, amount, m, invoice]);

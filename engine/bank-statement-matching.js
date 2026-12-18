@@ -1,4 +1,4 @@
-import { choice, fail, get, id, string } from './core.js?v=711368b1c306';
+import { choice, fail, get, id, string } from './core.js?v=0646b91d1c87';
 export const bankStatementRoles = ['admin', 'accountant'];
 const MAX_ITEMS = 200;
 const MAX_DAYS = 366;
@@ -72,6 +72,7 @@ export async function readBankStatementCandidates(c, role, body) {
   CASE WHEN l.debit>0 THEN 'deposit' ELSE 'withdrawal' END AS direction,(l.debit+l.credit)::text AS amount
   FROM journal_line l JOIN journal j ON j.id=l.journal_id
   WHERE l.account='bank' AND l.bank_account_id=$1 AND j.source<>'opening_import'
+  AND NOT EXISTS(SELECT 1 FROM journal_correction c WHERE c.deposit_id IS NOT NULL AND j.id IN(c.original_journal_id,c.inverse_journal_id))
   AND (($2='deposit' AND l.debit=$3::bigint AND l.credit=0) OR ($2='withdrawal' AND l.credit=$3::bigint AND l.debit=0))
   AND j.created_at>=($4::date::timestamp AT TIME ZONE 'Asia/Tehran')
   AND j.created_at<(($5::date+1)::timestamp AT TIME ZONE 'Asia/Tehran')
@@ -111,10 +112,12 @@ export async function linkBankStatementRow(c, a, body) {
     const b = input(body, ['statementId', 'journalLineId']);
     const statement = await get(c, `SELECT id::text,bank_account_id::text,direction,amount::text
   FROM bank_statement_row WHERE id=$1 FOR UPDATE`, [id(b.statementId)], 'ردیف صورت‌حساب پیدا نشد.');
-    const journal = await get(c, `SELECT l.id::text,l.bank_account_id::text,l.account,l.debit::text,l.credit::text,j.source
+    const journal = await get(c, `SELECT l.id::text,l.bank_account_id::text,l.account,l.debit::text,l.credit::text,j.source,j.id AS journal_id
   FROM journal_line l JOIN journal j ON j.id=l.journal_id WHERE l.id=$1 FOR UPDATE OF l`, [id(b.journalLineId)], 'ردیف ثبت‌شدهٔ دفتر پیدا نشد.');
     if (journal.source === 'opening_import')
         fail('ماندهٔ افتتاحیه تراکنش بانکی نیست.');
+    if ((await c.query('SELECT 1 FROM journal_correction WHERE deposit_id IS NOT NULL AND $1 IN(original_journal_id,inverse_journal_id)', [journal.journal_id])).rowCount)
+        fail('واریز اصلاح‌شده یا سند اصلاح آن تراکنش قابل تطبیق نیست.');
     const exact = journal.account === 'bank' && journal.bank_account_id === statement.bank_account_id && (statement.direction === 'deposit' ? journal.debit === statement.amount && journal.credit === '0' :
         journal.credit === statement.amount && journal.debit === '0');
     if (!exact)
