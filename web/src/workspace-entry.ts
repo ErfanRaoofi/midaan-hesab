@@ -25,23 +25,18 @@ export class WorkspaceEntry{
  @Input() user:WorkspaceIdentity|null=null;
  @Input() organizations:OrganizationChoice[]=[];
  @Input() catalog:YearCatalog|null=null;
- @Input() members:WorkspaceMember[]=[];
  @Input() pilot=false;
  @Input() busy=false;
  @Input() error='';
  @Output() authenticate=new EventEmitter<Credentials>();
  @Output() pickOrganization=new EventEmitter<string>();
  @Output() pickYear=new EventEmitter<string|null>();
- @Output() createOrganization=new EventEmitter<string>();
- @Output() assignMember=new EventEmitter<WorkspaceMember>();
+ @Output() owner=new EventEmitter<void>();
  @Output() back=new EventEmitter<void>();
  @Output() signOut=new EventEmitter<void>();
  mode:Credentials['mode']='login';
  username='';
  password='';
- organizationName='';
- memberName='';
- memberRole='seller';
 
  readonly roles=[
   {id:'admin',label:'مدیر'},
@@ -52,7 +47,6 @@ export class WorkspaceEntry{
  private readonly dateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 
  get step(){return !this.user?1:!this.user.organization?2:3;}
- get canAssign(){return this.user?.organization?.role==='admin';}
  roleLabel(role:string){return this.roles.find(x=>x.id===role)?.label??role;}
  yearMode(year:Year):YearMode{
   if(this.catalog?.status.usable&&String(this.catalog.status.id)===String(year.id))return 'work';
@@ -75,15 +69,5 @@ export class WorkspaceEntry{
   const username=this.username.trim();
   if(this.busy||!username||!this.password)return;
   this.authenticate.emit({mode:this.mode,username,password:this.password});
- }
- sendOrganization(){
-  const name=this.organizationName.trim();
-  if(this.busy||!this.user?.platformAdmin||!name)return;
-  this.createOrganization.emit(name);
- }
- sendMember(){
-  const username=this.memberName.trim();
-  if(this.busy||!this.canAssign||!username)return;
-  this.assignMember.emit({username,role:this.memberRole});
  }
 }

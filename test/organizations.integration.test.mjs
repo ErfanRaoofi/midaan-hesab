@@ -263,3 +263,66 @@ test('PostgreSQL: initial balance with old cheques and new parties posts atomica
  assert.deepEqual(await c.get('data/cheques'),[]);
  assert.deepEqual(await c.get('data/journal'),[]);
 });
+
+test('PostgreSQL: creator-only chamber setup and private planner with Tehran week boundaries',{skip:!base||!secret},async()=>{
+ const suffix=randomUUID().slice(0,8), owner=browserSession(), manager=browserSession(), seller=browserSession();
+ await owner.post('login',{username:platformUser,password:secret});
+ const first=await owner.post('organizations',{name:'دفتر الف '+suffix}),second=await owner.post('organizations',{name:'دفتر ب '+suffix});
+ const user='manager-'+suffix,sellerName='sellerscope-'+suffix,pwd='Fixture-Only-'+suffix+'!';
+ const route=(org,path='')=>'owner/organizations/'+org.id+path;
+ assert.equal((await owner.post(route(first,'/members'),{username:user,password:pwd,role:'admin'})).role,'admin');
+ await owner.post(route(second,'/members'),{username:user,role:'admin'});
+ await owner.post(route(first,'/members'),{username:sellerName,password:pwd,role:'seller'});
+ assertDenied(await owner.call(route(first,'/members'),{body:{username:user,password:pwd,role:'seller'}}),'existing password cannot be overwritten by role assignment');
+ await owner.selectOrg(second.id);await owner.selectYear(null);
+ const today=(await owner.get('context/years')).status.today;
+ const firstYear=await owner.post(route(first,'/years'),{name:'سال اول',starts:today,ends:offset(today,20)});
+ const secondYear=await owner.post(route(second,'/years'),{name:'سال دوم',starts:today,ends:offset(today,20)});
+ assert.equal((await owner.get('me')).organization.id,second.id,'owner console must not change active tenant');
+ assert.deepEqual((await owner.get(route(first))).years.map(y=>y.name),['سال اول']);
+ assert.deepEqual((await owner.get(route(second))).years.map(y=>y.name),['سال دوم']);
+ assertDenied(await owner.call(route(first,'/years'),{body:{name:'هم‌پوشان',starts:today,ends:today}}),'overlapping year');
+ await manager.post('login',{username:user,password:pwd});
+ await manager.selectOrg(first.id);await manager.selectYear(null);
+ for(const [path,opts] of [
+  [route(first),{}],[route(first,'/years'),{body:{name:'غیرمجاز',starts:offset(today,21),ends:offset(today,29)}}],
+  [route(first,'/members'),{body:{username:sellerName,role:'admin'}}],['organizations/members',{}],
+  ['organizations/members',{body:{username:sellerName,role:'admin'}}],
+  ['op/fiscalCreate',{body:{name:'قدیمی',starts:offset(today,21),ends:offset(today,28)},idempotencyKey:randomUUID()}]
+ ])assertDenied(await manager.call(path,opts),path);
+ await manager.op('fiscalActivate',{year:firstYear.id});
+ await manager.selectOrg(first.id);await manager.selectYear(String(firstYear.id));
+ assertDenied(await manager.call('op/user',{body:{username:'forged-'+suffix,password:pwd,role:'admin'},idempotencyKey:randomUUID()}),'tenant manager cannot create and assign a user');
+ await owner.op('fiscalActivate',{year:secondYear.id});
+ await owner.selectOrg(second.id);await owner.selectYear(String(secondYear.id));
+ await owner.selectOrg(first.id);await owner.selectYear(String(firstYear.id));
+ await seller.post('login',{username:sellerName,password:pwd});await seller.selectOrg(first.id);await seller.selectYear(String(firstYear.id));
+
+ const postNote=(session,body,key=randomUUID())=>session.post('dashboard-planner/notes',body,{idempotencyKey:key});
+ const note={action:'create',text:'فقط سازنده '+suffix,reminderOn:today},key=randomUUID();
+ const saved=await postNote(owner,note,key);
+ assert.deepEqual(await postNote(owner,note,key),saved);
+ assert.equal((await owner.get('dashboard-planner')).notes.length,1);
+ assert.equal((await manager.get('dashboard-planner')).notes.length,0);
+ assertDenied(await manager.call('dashboard-planner/notes',{body:{action:'dismiss',id:saved.id},idempotencyKey:randomUUID()}),'another actor cannot dismiss the private reminder');
+ await postNote(owner,{action:'dismiss',id:saved.id});
+ const after=await owner.get('dashboard-planner');
+ assert.equal(after.notes[0].text,note.text,'checking off a reminder does not delete the note');
+ assert.deepEqual(after.reminders,[]);
+ assertDenied(await owner.call('dashboard-planner/notes',{body:{action:'create',text:'نامعتبر',reminderOn:offset(today,-1)},idempotencyKey:randomUUID()}),'past reminder');
+ const subject=await owner.op('party',{name:'طرف چک '+suffix});
+ const cheques=[[-1,'past'],[0,'today'],[2,'cleared'],[6,'six'],[7,'seven']];
+ for(const [step,ref] of cheques){
+  const issued=await owner.op('cheque',{party:subject.id,ref,amount:2000,due:offset(today,step),direction:'in'});
+  if(ref==='cleared'){await owner.op('chequeEvent',{cheque:issued.id,state:'collection'});await owner.op('chequeEvent',{cheque:issued.id,state:'cleared'});}
+ }
+ await owner.op('cheque',{party:subject.id,ref:'out',amount:2000,due:offset(today,1),direction:'out',bankName:'بانک تمرین'});
+ assert.deepEqual((await manager.get('dashboard-planner')).cheques.map(q=>q.ref),['today','out','six']);
+ assert.equal((await seller.get('dashboard-planner')).cheques,null);
+ await postNote(seller,{action:'create',text:'یادداشت فروشنده'});
+ assert.equal((await seller.get('dashboard-planner')).notes.length,1);
+ assert.equal((await owner.get('dashboard-planner')).notes.length,1);
+ await owner.selectOrg(second.id);await owner.selectYear(String(secondYear.id));
+ const isolated=await owner.get('dashboard-planner');
+ assert.deepEqual([isolated.notes,isolated.reminders,isolated.cheques],[[],[],[]]);
+});

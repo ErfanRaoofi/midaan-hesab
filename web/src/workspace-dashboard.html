@@ -10,8 +10,11 @@
   </div>
  </div>
  <div class="dash-hero-meta">
+  <div class="dash-live" aria-label="تاریخ و ساعت تهران">
+   <time class="dash-clock" aria-live="off"><span dir="ltr">{{liveClock}}</span><small>به وقت تهران</small></time>
+   <div class="dash-live-date">{{liveDate}}</div>
+  </div>
   @if(data;as d){
-   <div class="dash-clock">{{fullDate(d.day)}}</div>
    <div class="dash-status-list"><span class="dash-status" [class.status-closed]="d.day_closed"><i></i>{{d.day_closed?'روز کاری بسته است':'روز کاری باز است'}}</span>
    @if(role!=='warehouse'){<span class="dash-status" [class.status-closed]="!d.shift_open"><i></i>{{d.shift_open?'شیفت شما باز است':'شیفت شما بسته است'}}</span>}</div>
   }
@@ -93,6 +96,48 @@
   </section>
  }
 }@else{<p class="dash-empty" role="status">در حال دریافت خلاصهٔ روز…</p>}
+<div class="dash-planner" [class.dash-planner-admin]="canSeeCheques">
+ <section class="dash-panel planner-panel planner-notes" aria-labelledby="planner-notes-title">
+  <div class="dash-section-head"><div><p>دفتر شخصی</p><h2 id="planner-notes-title">یادداشت‌های روزانه</h2></div>
+   <button class="dash-text-button" type="button" aria-label="تازه‌سازی یادداشت‌ها و یادآوری‌ها" (click)="plannerRefresh.emit()" [disabled]="plannerLoading">↻</button>
+  </div>
+  <p class="dash-panel-note">یادداشت فقط برای حساب شما در این حجره دیده می‌شود.</p>
+  @if(plannerError){<p class="alert" role="alert">{{plannerError}}</p>}
+  <form class="planner-form" (ngSubmit)="saveNote()">
+   <label for="dash-note-text">متن یادداشت</label>
+   <textarea id="dash-note-text" name="draftNote" rows="2" maxlength="500" required [(ngModel)]="draftNote" [disabled]="plannerLoading"></textarea>
+   <div class="planner-form-tools">
+    <m-persian-date label="تاریخ یادآوری (اختیاری)" [value]="draftDate" (valueChange)="draftDate=$event;draftError=''"></m-persian-date>
+    <button class="dash-primary" type="submit" [disabled]="plannerLoading||!draftNote.trim()">ثبت یادداشت</button>
+   </div>
+   @if(draftError){<p class="alert" role="alert">{{draftError}}</p>}
+  </form>
+  @if(planner;as p){
+   <ul class="planner-list" aria-label="یادداشت‌های شخصی اخیر">@for(note of p.notes;track note.id){
+    <li><div><p class="planner-note-text">{{note.text}}</p><small>{{fullDate(note.noteDay)}}</small></div></li>
+   }@empty{<li class="dash-empty">هنوز یادداشتی در این دفتر ثبت نشده است.</li>}</ul>
+  }@else if(plannerLoading){<p class="dash-empty" role="status">در حال دریافت یادداشت‌ها…</p>}
+ </section>
+ <section class="dash-panel planner-panel" aria-labelledby="planner-reminders-title">
+  <div class="dash-section-head"><div><p>پیگیری کارها</p><h2 id="planner-reminders-title">یادآوری‌ها</h2></div></div>
+  @if(planner;as p){<ul class="planner-list" aria-label="فهرست یادآوری‌ها">@for(note of p.reminders;track note.id){
+    <li><div><p class="planner-note-text">{{note.text}}</p>@if(note.reminderOn){<small>{{fullDate(note.reminderOn)}} · {{reminderState(note.reminderOn)}}</small>}</div>
+     <button class="dash-text-button planner-dismiss" type="button" (click)="plannerAction.emit({action:'dismiss',id:note.id})" [disabled]="plannerLoading">انجام شد</button></li>
+   }@empty{<li class="dash-empty">یادآوری فعالی ندارید.</li>}</ul>}
+  @else if(plannerLoading){<p class="dash-empty" role="status">در حال دریافت یادآوری‌ها…</p>}
+ </section>
+ @if(canSeeCheques){
+  <section class="dash-panel planner-panel planner-cheques" aria-labelledby="planner-cheques-title">
+   <div class="dash-section-head"><div><p>از امروز تا شش روز بعد</p><h2 id="planner-cheques-title">سررسید چک‌های هفت روز آینده</h2></div><button class="dash-text-button" type="button" (click)="navigate.emit('cheques')">همهٔ چک‌ها <span aria-hidden="true">↖</span></button></div>
+   @if(planner;as p){
+    <p class="dash-panel-note">چک دریافت‌شده، در جریان وصول یا صادرشده در این فهرست می‌آید.</p>
+    <ul class="planner-list planner-cheque-list" aria-label="چک‌های باز نزدیک سررسید">@for(cheque of p.cheques??[];track cheque.id){
+     <li><div><strong>{{cheque.party}}</strong><small>چک {{cheque.direction==='in'?'دریافتی':'پرداختی'}} · {{cheque.ref}} · {{fullDate(cheque.due)}}</small></div><strong>{{money(cheque.amount)}} <small>{{currency}}</small></strong></li>
+    }@empty{<li class="dash-empty">در این بازه چک بازی سررسید نمی‌شود.</li>}</ul>
+   }@else if(plannerLoading){<p class="dash-empty" role="status">در حال دریافت سررسید چک‌ها…</p>}
+  </section>
+ }
+</div>
 @if(pages.length){
  <section class="quick-pages dash-quick"><h2>دسترسی سریع</h2>
   <div>@for(p of pages;track p.id){<button class="ghost" type="button" (click)="navigate.emit(p.id)"><span aria-hidden="true">{{p.icon}}</span>{{p.name}}</button>}</div>

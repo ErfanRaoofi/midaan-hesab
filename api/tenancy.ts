@@ -5,7 +5,7 @@ import {createHash,randomBytes,randomUUID,scrypt,timingSafeEqual} from 'node:cry
 import {promisify} from 'node:util';
 import {readFile,readdir} from 'node:fs/promises';
 import {choice,fail,id,string} from './core.js';
-import {fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
+import {executeFiscal,fiscalStatusSql,fiscalYearsSql} from './fiscal.js';
 
 export const hash=(s:string)=>createHash('sha256').update(s).digest('hex');
 const scryptAsync=promisify(scrypt);
@@ -59,6 +59,7 @@ export class Tenancy{
       digest text NOT NULL, active boolean NOT NULL DEFAULT true, platform_admin boolean NOT NULL DEFAULT false,
       created_at timestamptz NOT NULL DEFAULT now()
     );
+    CREATE UNIQUE INDEX IF NOT EXISTS midaan_only_platform_owner ON midaan_identity.account(platform_admin) WHERE platform_admin;
     CREATE TABLE IF NOT EXISTS midaan_identity.organization(
       id text PRIMARY KEY, name text NOT NULL, schema_name text NOT NULL UNIQUE,
       owner_account bigint REFERENCES midaan_identity.account, created_at timestamptz NOT NULL DEFAULT now()
@@ -215,22 +216,56 @@ export class Tenancy{
   await c.query('UPDATE midaan_identity.session SET year_id=$2,year_mode=$3,context_token=$4 WHERE token=$1',[hash(cookie(r)!),yearId,mode,token]);
   return this.view(a,org,{id:yearId,mode,name},token);
  });}
+ private requireOwner(a:Account){
+  if(!a.platform_admin)return deny('این عملیات فقط برای سازندهٔ سامانه مجاز است.');
+ }
+ private async memberRows(c:PoolClient,orgId:string){
+  return (await c.query('SELECT a.username,m.role FROM midaan_identity.member m JOIN midaan_identity.account a ON a.id=m.account_id WHERE m.org_id=$1 AND a.active ORDER BY a.username',[orgId])).rows;
+ }
+ private async ownerScope(c:PoolClient,a:Session,key:unknown){
+  this.requireOwner(a);
+  const org=await this.member(c,a,key,true);
+  await scope(c,org.schema_name);
+  return org;
+ }
+ async ownerDetails(r:Request,key:unknown){return this.tx(async c=>{
+  const a=await this.session(c,r),org=await this.ownerScope(c,a,key);
+  const members=await this.memberRows(c,org.id),years=(await c.query(fiscalYearsSql)).rows;
+  return {organization:{id:org.id,name:org.name},members,years};
+ });}
+ async ownerCreateYear(r:Request,key:unknown,b:any){return this.tx(async c=>{
+  const a=await this.session(c,r),org=await this.ownerScope(c,a,key);
+  return executeFiscal(c,{id:id(org.local_actor),role:org.role},'fiscalCreate',b);
+ });}
+ async ownerAssign(r:Request,key:unknown,b:any){return this.tx(async c=>{
+  const a=await this.session(c,r),org=await this.ownerScope(c,a,key);
+  return this.assignRole(c,a,org,b,true);
+ });}
  async members(r:Request){return this.tx(async c=>{
-  const a=await this.session(c,r);const org=await this.organization(c,a,true);
-  if(org.role!=='admin')return deny();
-  return (await c.query('SELECT a.username,m.role FROM midaan_identity.member m JOIN midaan_identity.account a ON a.id=m.account_id WHERE m.org_id=$1 AND a.active ORDER BY a.username',[org.id])).rows;
+  const a=await this.session(c,r);this.requireOwner(a);
+  const org=await this.organization(c,a,true);
+  return this.memberRows(c,org.id);
  });}
  async assign(r:Request,b:any){return this.tx(async c=>{
-  const a=await this.session(c,r);const org=await this.organization(c,a);
-  if(org.role!=='admin')return deny();
-  // Verify organization context for membership mutations even before a year has been selected.
+  const a=await this.session(c,r);this.requireOwner(a);
+  const org=await this.organization(c,a);
+  // Retain the old route for the creator only, bound to the selected context.
   if(r.get('X-Midaan-Organization')!==org.id&&!(a.context_token&&r.get('X-Midaan-Context')===a.context_token))return deny('سازمان در برگهٔ دیگری تغییر کرده است.');
-  const target=(await c.query('SELECT id,username FROM midaan_identity.account WHERE username=$1 AND active',[cleanUsername(b?.username)])).rows[0];
-  if(!target)fail('کاربر باید ابتدا ثبت‌نام کند.');
-  const role=choice(b?.role,roles,'نقش');
-  if(String(target.id)===String(a.id)||String(target.id)===String(org.owner_account))return deny('نقش مالک یا حساب خود را نمی‌توان اینجا تغییر داد.');
-  const local=await this.link(c,org,target,role);return {id:Number(local),username:target.username,role};
+  return this.assignRole(c,a,org,b,false);
  });}
+ private async assignRole(c:PoolClient,a:Session,org:Member,b:any,canCreate:boolean){
+  const u=cleanUsername(b?.username),role=choice(b?.role,roles,'نقش');
+  let target=(await c.query('SELECT id,username FROM midaan_identity.account WHERE username=$1 AND active',[u])).rows[0];
+  if(canCreate&&b?.password!==undefined){
+   if(target)throw new ConflictException('این حساب قبلاً ساخته شده است؛ برای تخصیص نقش، رمز وارد نکنید.');
+   const secret=await digest(password(b.password));
+   target=(await c.query('INSERT INTO midaan_identity.account(username,digest) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id,username',[u,secret])).rows[0];
+   if(!target)throw new ConflictException('این نام کاربری در دسترس نیست.');
+  }
+  if(!target)fail('حساب کاربر پیدا نشد؛ حساب موجود را انتخاب کنید یا حساب تازه بسازید.');
+  if(String(target.id)===String(a.id)||String(target.id)===String(org.owner_account))return deny('نقش سازندهٔ سامانه یا مالک این حجره را نمی‌توان اینجا تغییر داد.');
+  const local=await this.link(c,org,target,role);return {id:Number(local),username:target.username,role};
+ }
  private async link(c:PoolClient,org:Member,target:{id:string;username:string},role:string){
   await c.query('SELECT id FROM midaan_identity.organization WHERE id=$1 FOR UPDATE',[org.id]);
   const m=(await c.query('SELECT local_actor FROM midaan_identity.member WHERE org_id=$1 AND account_id=$2 FOR UPDATE',[org.id,target.id])).rows[0];
@@ -245,7 +280,7 @@ export class Tenancy{
   return local;
  }
  async createTenantUser(w:Workspace,b:any){
-  if(w.a.role!=='admin')return deny();
+  this.requireOwner(w.account);
   const u=cleanUsername(b?.username),role=choice(b?.role,roles,'نقش'),secret=await digest(password(b?.password));
   const result=await w.c.query('INSERT INTO midaan_identity.account(username,digest) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING id,username',[u,secret]);
   if(!result.rows.length)throw new ConflictException('این حساب موجود است؛ از تخصیص کاربر به سازمان استفاده کنید.');

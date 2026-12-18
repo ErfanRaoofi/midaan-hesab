@@ -49,21 +49,10 @@
               <span class="entry-choice-arrow" aria-hidden="true">←</span>
             </button></li>
           }@empty {
-            <li class="entry-empty">{{busy?'در حال دریافت فهرست حجره‌ها…':'هنوز به هیچ حجره‌ای دسترسی ندارید.'}} @if(!user.platformAdmin&&!busy){از مدیر حجره بخواهید نام کاربری‌تان را به اعضا اضافه کند.}</li>
+            <li class="entry-empty">{{busy?'در حال دریافت فهرست حجره‌ها…':'هنوز به هیچ حجره‌ای دسترسی ندارید.'}} @if(!user.platformAdmin&&!busy){از سازندهٔ سامانه بخواهید دسترسی این حجره را به حسابتان بدهد.}</li>
           }
         </ul>
-        @if(user.platformAdmin){
-          <section class="entry-box" aria-labelledby="create-org-heading">
-            <h2 id="create-org-heading">تعریف حجرهٔ جدید</h2>
-            <form class="entry-form" (ngSubmit)="sendOrganization()" #orgForm="ngForm">
-              <label for="entry-org">نام حجره</label>
-              <div class="entry-inline">
-                <input id="entry-org" name="organizationName" [(ngModel)]="organizationName" maxlength="120" required [disabled]="busy">
-                <button type="submit" class="entry-button entry-secondary" [disabled]="busy||orgForm.invalid||!organizationName.trim()">ساخت حجره</button>
-              </div>
-            </form>
-          </section>
-        }
+        @if(user.platformAdmin){<button class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
       }@else{
         <div class="entry-context">
           <span><bdi>{{user.organization.name}}</bdi> · {{roleLabel(user.organization.role)}}</span>
@@ -87,28 +76,11 @@
         @if(catalog?.canSetup){
           <section class="entry-box entry-setup" aria-labelledby="year-setup-heading">
             <h2 id="year-setup-heading">راه‌اندازی سال مالی</h2>
-            <p>تعریف و فعال‌سازی سال مالی قبل از ثبت‌های عملیاتی انجام می‌شود.</p>
+            <p>پس از تعریف سال توسط سازندهٔ سامانه، سال را پیش از شروع ثبت فعال کنید.</p>
             <button type="button" class="entry-button entry-primary" [disabled]="busy" (click)="pickYear.emit(null)">ورود برای تنظیم سال مالی</button>
           </section>
         }
-        @if(canAssign){
-          <section class="entry-box" aria-labelledby="members-heading">
-            <h2 id="members-heading">اعضای حجره</h2>
-            <p>برای افزودن عضو، نام کاربری حسابی را که قبلاً ساخته شده وارد کنید.</p>
-            <form class="entry-form" (ngSubmit)="sendMember()" #memberForm="ngForm">
-              <div class="entry-member-form">
-                <div><label for="entry-member">نام کاربری عضو</label><input id="entry-member" name="memberName" [(ngModel)]="memberName" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="40" required [disabled]="busy"></div>
-                <div><label for="entry-role">نقش عضو</label><select id="entry-role" name="memberRole" [(ngModel)]="memberRole" [disabled]="busy">@for(role of roles;track role.id){<option [value]="role.id">{{role.label}}</option>}</select></div>
-                <button type="submit" class="entry-button entry-secondary" [disabled]="busy||memberForm.invalid||!memberName.trim()">ثبت عضویت</button>
-              </div>
-            </form>
-            @if(members.length){
-              <ul class="entry-members" aria-label="فهرست اعضای حجره">
-                @for(member of members;track member.username){<li><bdi>{{member.username}}</bdi><span>{{roleLabel(member.role)}}</span></li>}
-              </ul>
-            }
-          </section>
-        }
+        @if(user.platformAdmin){<button class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
       }
     </div>
   </main>

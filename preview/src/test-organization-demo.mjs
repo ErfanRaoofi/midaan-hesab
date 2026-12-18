@@ -43,7 +43,11 @@ test('training organizations keep scoped databases, membership and context separ
   const management=(path,body,status=201)=>call('op/'+path,{status,body,key:crypto.randomUUID()});
   const dates=await call('context/years');
   const end=dates.status.today;
-  const {id:year}=await management('fiscalCreate',{name:'سال آزمایشی سازمان مستقل',starts:end,ends:end});
+  const createYear={name:'سال آزمایشی سازمان مستقل',starts:end,ends:end};
+  const {id:year}=await created('owner/organizations/'+alternate.id+'/years',createYear);
+  const ownerDetails=await call('owner/organizations/'+alternate.id);
+  assert.deepEqual(ownerDetails.years.map(y=>y.name),[createYear.name]);
+  assert.equal((await call('me')).organization.id,alternate.id);
   await management('fiscalActivate',{year});
   await management('party',{name:'نباید با انتخاب قبلی ثبت شود'},409);
   const yearPick=await created('context/year',{id:String(year)});
@@ -51,6 +55,23 @@ test('training organizations keep scoped databases, membership and context separ
   context=yearPick.contextToken;
   await management('party',b);
   assert.deepEqual((await call('data/parties')).map(p=>p.name),[newParty]);
+  const noteKey=crypto.randomUUID(),notesBody={action:'create',text:'فقط سازنده',reminderOn:end};
+  const note=await call('dashboard-planner/notes',{status:201,body:notesBody,key:noteKey});
+  assert.deepEqual(await call('dashboard-planner/notes',{status:201,body:notesBody,key:noteKey}),note);
+  assert.equal((await call('dashboard-planner')).notes.length,1);
+  const manager={username:'another-manager',password:'Example-Manager-Only-1405'};
+  await created('owner/organizations/'+alternate.id+'/members',{...manager,role:'admin'});
+  await created('login',manager);
+  await created('context/organization',{id:alternate.id});
+  context=(await created('context/year',{id:String(year)})).contextToken;
+  await call('owner/organizations/'+alternate.id,{status:403});
+  await call('owner/organizations/'+alternate.id+'/years',{status:403,body:createYear});
+  await call('owner/organizations/'+alternate.id+'/members',{status:403,body:{username:'demo-seller',role:'admin'}});
+  await management('fiscalCreate',createYear,403);
+  await management('user',{username:'not-allowed',password:'Example-Only-1405',role:'admin'},403);
+  assert.deepEqual((await call('dashboard-planner')).notes,[]);
+  await created('login',{username:'demo-admin',password:'Demo-Midaan-1405'});
+
   await switchTo('demo-market');
   assert(!(await call('data/parties')).some(p=>p.name===newParty));
   await created('context/organization',{id:alternate.id});

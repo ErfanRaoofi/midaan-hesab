@@ -1,3 +1,4 @@
+import {dashboardPlanner} from './engine/dashboard-planner.js';
 import {readPartnershipLotAssignment} from './engine/partnership-lot.js';
 import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js';
 import {prepareBankReconciliation} from './engine/bank-reconciliation.js';
@@ -80,6 +81,8 @@ export async function makeTraining(migrations,{empty=false}={}){
    if(!actor)return json({message:'ابتدا وارد محیط تمرین شوید.'},401);
    const active={...actor,id:Number(actor.id)};
    if(path==='me')return json(active);
+   if(path==='dashboard-planner')return await db.transaction(async trx=>json(await dashboardPlanner(wrap(trx),active)));
+   if(path==='dashboard-planner/notes')path='op/dashboardPlannerNote';
    if(path.startsWith('data/')){
     const name=path.slice(5);
     if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');

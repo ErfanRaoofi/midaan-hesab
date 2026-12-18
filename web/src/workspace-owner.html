@@ -1,0 +1,47 @@
+<main class="owner-workspace" aria-labelledby="owner-title">
+ <header class="owner-header">
+  <div><p class="owner-badge">حجره‌بان · دسترسی سازنده</p><h1 id="owner-title">تنظیمات سازنده</h1>
+   <p>حجره‌ها، اعضا و تعریف سال مالی را در یک‌جا مدیریت کنید.</p></div>
+  <div class="owner-actions"><button type="button" class="ghost" (click)="back.emit()" [disabled]="busy">بازگشت به فضای کار</button><button type="button" class="ghost" (click)="signOut.emit()" [disabled]="busy">خروج</button></div>
+ </header>
+ @if(error||inputError){<p class="alert" role="alert">{{inputError||error}}</p>}
+ @if(notice){<p class="owner-notice" role="status">{{notice}}</p>}
+ <div class="owner-grid">
+  <section class="owner-card" aria-labelledby="owner-org-title">
+   <h2 id="owner-org-title">حجره‌ها</h2>
+   <label for="owner-org-select">حجرهٔ مورد مدیریت</label>
+   <select id="owner-org-select" [ngModel]="selected" (ngModelChange)="choose.emit($event)" [disabled]="busy||!organizations.length">
+    @if(!organizations.length){<option value="">هنوز حجره‌ای وجود ندارد</option>}
+    @for(org of organizations;track org.id){<option [value]="org.id">{{org.name}}</option>}
+   </select>
+   <form (ngSubmit)="create()" class="owner-form">
+    <label for="owner-new-org">نام حجرهٔ جدید</label><input id="owner-new-org" name="newOrg" [(ngModel)]="newOrg" maxlength="90" autocomplete="off" [disabled]="busy" required>
+    <button class="primary" type="submit" [disabled]="busy||!newOrg.trim()">ساخت حجره</button>
+   </form>
+  </section>
+  @if(details;as current){
+   <section class="owner-card" aria-labelledby="owner-member-title">
+    <h2 id="owner-member-title">اعضا و دسترسی</h2><p>{{current.organization.name}}</p>
+    <form (ngSubmit)="member()" class="owner-form">
+     <label for="owner-member-mode">نوع حساب</label>
+     <select id="owner-member-mode" name="newAccount" [ngModel]="newAccount" (ngModelChange)="newAccount=$event;password=''" [disabled]="busy"><option [ngValue]="false">تخصیص حساب موجود</option><option [ngValue]="true">ساخت حساب جدید</option></select>
+     <label for="owner-member-name">نام کاربری عضو</label><input id="owner-member-name" name="username" [(ngModel)]="username" dir="ltr" autocapitalize="off" autocomplete="off" maxlength="40" [disabled]="busy" required>
+     @if(newAccount){<label for="owner-member-password">رمز اولیه (حداقل ۱۲ نویسه)</label><input id="owner-member-password" name="password" [(ngModel)]="password" type="password" autocomplete="new-password" maxlength="200" [disabled]="busy" required>}
+     <label for="owner-member-role">نقش عضو</label><select id="owner-member-role" name="role" [(ngModel)]="role" [disabled]="busy">@for(r of roles;track r.value){<option [value]="r.value">{{r.label}}</option>}</select>
+     <button class="primary" type="submit" [disabled]="busy||!username.trim()">ثبت دسترسی</button>
+    </form>
+    <ul class="owner-items" aria-label="فهرست اعضای حجره">@for(u of current.members;track u.username){<li><bdi>{{u.username}}</bdi><span>{{roleLabel(u.role)}}</span></li>}</ul>
+   </section>
+   <section class="owner-card" aria-labelledby="owner-year-title">
+    <h2 id="owner-year-title">سال‌های مالی</h2><p>{{current.organization.name}} · فعال‌سازی در فضای کاری حجره انجام می‌شود.</p>
+    <form (ngSubmit)="year()" class="owner-form">
+     <label for="owner-year-name">عنوان سال مالی</label><input id="owner-year-name" name="yearName" [(ngModel)]="name" maxlength="60" autocomplete="off" [disabled]="busy" required>
+     <fieldset class="owner-dates" [disabled]="busy"><div><span>شروع</span><m-persian-date label="تاریخ شروع (شمسی)" [value]="starts" (valueChange)="starts=$event" /></div>
+      <div><span>پایان</span><m-persian-date label="تاریخ پایان (شمسی)" [value]="ends" (valueChange)="ends=$event" /></div></fieldset>
+     <button class="primary" type="submit" [disabled]="busy||!name.trim()">تعریف سال مالی</button>
+    </form>
+    <ul class="owner-items" aria-label="فهرست سال‌های مالی">@for(y of current.years;track y.id){<li><div><b>{{y.name}}</b><small>{{date(y.starts_on)}} تا {{date(y.ends_on)}}</small></div><span>{{stateLabel(y.state)}}</span></li>}@empty{<li>هنوز سال مالی تعریف نشده است.</li>}</ul>
+   </section>
+  }@else if(busy){<p role="status">در حال دریافت تنظیمات حجره…</p>}
+ </div>
+</main>

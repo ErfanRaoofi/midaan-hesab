@@ -1,3 +1,4 @@
+import {dashboardPlanner} from './dashboard-planner.js';
 import {readPartnershipLotAssignment} from './partnership-lot.js';
 import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './bank-statement-matching.js';
 import 'reflect-metadata';
@@ -53,9 +54,14 @@ class Api {
  @Post('organizations')async createOrganization(@Req() r:Request,@Body() b:any){try{return await tenant.createOrganization(r,b);}catch(e){safeError(e);}}
  @Get('organizations/members')members(@Req() r:Request){return tenant.members(r);}
  @Post('organizations/members')async assign(@Req() r:Request,@Body() b:any){try{return await tenant.assign(r,b);}catch(e){safeError(e);}}
+ @Get('owner/organizations/:org')ownerDetails(@Req() r:Request,@Param('org') org:string){return tenant.ownerDetails(r,org);}
+ @Post('owner/organizations/:org/members')async ownerAssign(@Req() r:Request,@Param('org') org:string,@Body() b:any){try{return await tenant.ownerAssign(r,org,b);}catch(e){safeError(e);}}
+ @Post('owner/organizations/:org/years')async ownerCreateYear(@Req() r:Request,@Param('org') org:string,@Body() b:any){try{return await tenant.ownerCreateYear(r,org,b);}catch(e){safeError(e);}}
  @Post('context/organization')organization(@Req() r:Request,@Body() b:any){return tenant.pickOrganization(r,b);}
  @Get('context/years')years(@Req() r:Request){return tenant.years(r);}
  @Post('context/year')year(@Req() r:Request,@Body() b:any){return tenant.pickYear(r,b);}
+ @Get('dashboard-planner')planner(@Req() r:Request){return tenant.work(r,'read',async ({c,a})=>dashboardPlanner(c,a));}
+ @Post('dashboard-planner/notes')plannerNote(@Req() r:Request,@Body() b:any){return this.operation(r,'dashboardPlannerNote',b);}
  @Get('data/:name')async list(@Req() r:Request,@Param('name') name:string){
   if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');
   const kind=['fiscalStatus','fiscalYears'].includes(name)?'fiscal':'read';
@@ -156,7 +162,9 @@ class Api {
   if(!b||typeof b!=='object'||Array.isArray(b))fail('اطلاعات ثبت نامعتبر است.');
   const payload=hash(JSON.stringify(b)),fiscal=fiscalActions.has(op);
   try{return await tenant.work(r,fiscal?'fiscalWrite':'write',async w=>{
-   const {c,a}=w;allow(op,a);
+   const {c,a}=w;
+   if(['fiscalCreate','user'].includes(op)&&!w.account.platform_admin)throw new ForbiddenException('این عملیات فقط برای سازندهٔ سامانه مجاز است.');
+   allow(op,a);
    const inserted=await c.query('INSERT INTO request_log(actor,key,action,payload)VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING key',[a.id,key,op,payload]);
    if(!inserted.rowCount){const prev=(await c.query('SELECT action,payload,result FROM request_log WHERE actor=$1 AND key=$2',[a.id,key])).rows[0];if(prev.action!==op||prev.payload!==payload)throw new ConflictException('شناسه قبلاً برای ثبت دیگری استفاده شد. ابتدا نتیجه ثبت قبلی را بررسی کنید.');return prev.result;}
    const result=op==='user'?await tenant.createTenantUser(w,b):await execute(c,a,op,b);
