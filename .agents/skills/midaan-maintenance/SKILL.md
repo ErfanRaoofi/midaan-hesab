@@ -23,6 +23,8 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For the [one-stall pilot](../../../docs/ONE-STALL-PILOT.fa.md), verify fresh isolated storage, secure cookie flags, rejection of public signup and yearless posting, restoration from a PostgreSQL archive with active sessions excluded, and printer/network acceptance separately on the actual premises.
+
 - For daily sales, verify a general anonymous invoice across owned and consignment lots, no separate payment input, correct till/refund without a receivable, and unchanged scoped checks. Freeze credit receipts at issue across concurrent sales, later payments/refunds and reprints; hide customer history for the seller role. Test A5 and thermal printing.
 
 - For partnership contract assignment, test Tehran intake date eligibility, membership, ledger neutrality and the same locked version for transferred lots. Keep declarations separate from money allocation.

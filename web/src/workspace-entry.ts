@@ -26,6 +26,7 @@ export class WorkspaceEntry{
  @Input() organizations:OrganizationChoice[]=[];
  @Input() catalog:YearCatalog|null=null;
  @Input() members:WorkspaceMember[]=[];
+ @Input() pilot=false;
  @Input() busy=false;
  @Input() error='';
  @Output() authenticate=new EventEmitter<Credentials>();

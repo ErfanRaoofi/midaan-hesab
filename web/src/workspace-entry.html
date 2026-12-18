@@ -31,10 +31,10 @@
           @if(mode==='register'){<small>نام کاربری انگلیسی و رمز عبور حداقل ۱۲ نویسه‌ای وارد کنید.</small>}
           <button type="submit" class="entry-button entry-primary" [disabled]="busy||loginForm.invalid">{{busy?'لطفاً صبر کنید…':mode==='login'?'ورود به میز کار':'ایجاد حساب'}}</button>
         </form>
-        <div class="entry-switch">
+        @if(!pilot){<div class="entry-switch">
           <span>{{mode==='login'?'حساب کاربری ندارید؟':'از قبل حساب دارید؟'}}</span>
           <button type="button" class="entry-link" [disabled]="busy" (click)="toggleMode()">{{mode==='login'?'ثبت‌نام':'ورود'}}</button>
-        </div>
+        </div>}@else{<p class="muted">حساب کاربری را مدیر غرفه ایجاد می‌کند.</p>}
       }@else if(!user.organization){
         <div class="entry-context">
           <span>حساب کاربری <bdi>{{user.username}}</bdi></span>

@@ -12,9 +12,11 @@ import pg from 'pg';
 // Deliberately standalone: no DB URL argument or use of the user's database.
 // Supply a local bin directory of compatible PostgreSQL tools, otherwise use PATH.
 const pgBin=process.env.MIDAAN_PG_BIN||'';
+const pilot=process.env.MIDAAN_RECOVERY_PILOT==='1';
 const pgPath=name=>pgBin?join(resolve(pgBin),name):name;
 const runFile=promisify(execFile);
 const toolEnv={...process.env};
+delete toolEnv.MIDAAN_PILOT;delete toolEnv.COOKIE_SECURE;
 for(const name of Object.keys(toolEnv))if(name.startsWith('PG'))delete toolEnv[name];
 const run=async(name,args)=>runFile(pgPath(name),args,{env:toolEnv,timeout:60000,maxBuffer:1024*1024});
 for(const name of ['postgres','initdb','pg_ctl','pg_dump','pg_restore']){
@@ -45,7 +47,7 @@ async function cluster(label){
 }
 async function launch(uri){
  const p=await port(),url='http://127.0.0.1:'+p+'/api/';
- const child=spawn(process.execPath,['dist/api/main.js'],{env:{...toolEnv,NODE_ENV:'production',HOST:'127.0.0.1',PORT:String(p),DATABASE_URL:uri,INIT_ADMIN_PASSWORD:appPass},stdio:'ignore'});
+ const child=spawn(process.execPath,['dist/api/main.js'],{env:{...toolEnv,NODE_ENV:'production',HOST:'127.0.0.1',PORT:String(p),DATABASE_URL:uri,INIT_ADMIN_PASSWORD:appPass,...(pilot?{MIDAAN_PILOT:'1',COOKIE_SECURE:'1'}:{})},stdio:'ignore'});
  apps.push(child);
  for(let i=0;i<100;i++){
   if(child.exitCode!==null)throw Error('Isolated test API exited before health check.');
@@ -54,6 +56,27 @@ async function launch(uri){
  }
  throw Error('Isolated test API failed its health check.');
 }
+async function checkPilotBrowser(api){
+ const {chromium}=await import('playwright-core');
+ const {default:lambda}=await import('@sparticuz/chromium');
+ const browser=await chromium.launch({executablePath:await lambda.executablePath(),
+  headless:true,args:[...lambda.args,'--no-sandbox','--disable-dev-shm-usage']});
+ try{
+  const page=await browser.newPage({viewport:{width:1080,height:840}});
+  await page.goto(new URL('/',api).href);
+  await page.getByText('حساب کاربری را مدیر غرفه ایجاد می‌کند.',{exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'ثبت‌نام',exact:true}).count(),0);
+  await page.getByRole('textbox',{name:'نام کاربری',exact:true}).fill('admin');
+  await page.getByLabel('رمز عبور',{exact:true}).fill(appPass);
+  await page.getByRole('button',{name:'ورود به میز کار',exact:true}).click();
+  await page.locator('[data-org="local"]').click();
+  await page.getByRole('button',{name:'ورود برای تنظیم سال مالی',exact:true}).click();
+  await page.getByRole('heading',{name:'سال مالی',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'دفتر روزانه',exact:true}).count(),0);
+  console.log('Pilot browser: private login and fiscal-year-only setup with no sales access before activation.');
+ }finally{await browser.close();}
+}
+
 function session(url,originalCookie='',originalContext=''){
  let cookie=originalCookie,context=originalContext;
  const call=async(path,body,idem)=>{
@@ -61,7 +84,7 @@ function session(url,originalCookie='',originalContext=''){
    headers:{...(cookie?{Cookie:cookie}:{}),...(context?{'X-Midaan-Context':context}:{}),
     ...(body===undefined?{}:{'Content-Type':'application/json'}),...(idem?{'Idempotency-Key':idem}:{})},body:body===undefined?undefined:JSON.stringify(body)});
   const token=response.headers.get('set-cookie');if(token)cookie=token.split(';')[0];
-  return {status:response.status,data:await response.json()};
+  return {status:response.status,data:await response.json(),cookieHeader:token};
  };
  async function checked(path,expect,body,key){
   const res=await call(path,body,key);assert.equal(res.status,expect,path+': '+JSON.stringify(res.data));return res.data;
@@ -128,12 +151,29 @@ async function snapshot(uri){
 try{
  const source=await cluster('source'),dest=await cluster('destination');
  const sourceApi=await launch(source);
+ if(pilot&&process.env.MIDAAN_PILOT_BROWSER==='1')await checkPilotBrowser(sourceApi);
  const admin=session(sourceApi);await admin.post('login',{username:'admin',password:appPass});
- const member=session(sourceApi),sellerName='seller_restore';await member.post('register',{username:sellerName,password:appPass});
+ const member=session(sourceApi),sellerName='seller_restore';
+ if(pilot){
+  assert.equal((await admin.get('health')).mode,'pilot');
+  assert.match((await admin.call('login',{username:'admin',password:appPass})).cookieHeader,/; Secure/i);
+  assert.equal((await member.call('register',{username:sellerName,password:appPass})).status,403);
+  await admin.choose('local',null);
+  assert.equal((await admin.call('op/lot',{product:1,owner:1,kind:'consignment',grams:1000},randomUUID())).status,403);
+ }else await member.post('register',{username:sellerName,password:appPass});
  const a=await fixture(admin,'الف',100000);
- await admin.post('organizations/members',{username:sellerName,role:'seller'});
+ if(pilot){
+  await admin.op('user',{username:sellerName,password:appPass,role:'seller'});
+  await member.post('login',{username:sellerName,password:appPass});
+ }else await admin.post('organizations/members',{username:sellerName,role:'seller'});
  const b=await fixture(admin,'ب',250000);
  assert.equal(a.lot,b.lot,'The fixture must exercise colliding local IDs across tenants.');
+ await admin.choose(a.org,a.y);
+ await admin.op('open',{opening:0});
+ const creditA=(await admin.op('sale',{buyer:a.buyer,lines:[{lot:a.lot,grams:1000,price:2000}]})).id;
+ const creditB=(await admin.op('sale',{buyer:a.buyer,lines:[{lot:a.lot,grams:1000,price:3000}]})).id;
+ assert.equal((await admin.get('invoice/'+creditB)).prior_receivable,'502000');
+ await admin.op('close',{counted:0});
  const expected=[await profile(admin,a),await profile(admin,b)];
  assert.notDeepEqual(expected[0].banks,expected[1].banks);
  assert.notDeepEqual(expected[0].settlement,expected[1].settlement);
@@ -165,14 +205,16 @@ try{
  assert((await newSeller.get('data/lots')).every(x=>x.product==='کالای حجرهٔ الف'));
  assert([400,401,403,404].includes((await newSeller.call('context/organization',{id:b.org})).status));
  await newAdmin.choose(a.org,a.y);
+ assert.equal((await newAdmin.get('invoice/'+creditA)).prior_receivable,'500000');
+ assert.equal((await newAdmin.get('invoice/'+creditB)).prior_receivable,'502000');
  const beforeReplay=(await newAdmin.get('data/invoices')).length;
  assert.deepEqual(await newAdmin.op('sale',a.saleBody,a.saleKey),a.sale);
  assert.equal((await newAdmin.get('data/invoices')).length,beforeReplay);
  await newAdmin.op('open',{opening:0});
  const next=await newAdmin.op('sale',{buyer:a.buyer,lines:[{lot:a.lot,grams:1000,price:a.price}]});
  assert(BigInt(next.id)>BigInt(a.sale.id),'Invoice sequence must advance after restoration.');
- assert.equal((await newAdmin.get('data/lots')).find(x=>x.id===a.lot).remaining_g,'5000');
- console.log('Backup recovery passed: two isolated organizations, stock, owner settlement, bank balances, session exclusion and idempotent replay.');
+ assert.equal((await newAdmin.get('data/lots')).find(x=>x.id===a.lot).remaining_g,'3000');
+ console.log('Backup recovery passed: two isolated organizations, stock, owner settlement, bank balances, session exclusion, credit snapshots and idempotent replay.');
  console.log('Synthetic archive '+archived.size+' bytes; export '+Math.round(dumped-begin)+' ms; restore '+Math.round(restored-dumped)+' ms (not a production recovery target).');
 }finally{
  for(const child of apps)if(child.exitCode===null){child.kill();await Promise.race([new Promise(r=>child.once('exit',r)),wait(2000)]);}

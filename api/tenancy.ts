@@ -40,7 +40,7 @@ export const cookieOpts=(secure:boolean)=>({httpOnly:true,sameSite:'strict' as c
 
 export class Tenancy{
  private migrations:Migration[]=[];
- constructor(private readonly pool:Pool){}
+ constructor(private readonly pool:Pool,private readonly pilot=false){}
  async tx<T>(fn:(c:PoolClient)=>Promise<T>):Promise<T>{
   const c=await this.pool.connect();
   try{await c.query('BEGIN');const value=await fn(c);await c.query('COMMIT');return value;}
@@ -187,7 +187,7 @@ export class Tenancy{
   if(!profile)return deny('کاربر در این سازمان غیرفعال است.');
   return org;
  }
- private canSetup(org:Member,status:any){return !status.enforced&&(org.role==='admin'||org.id===legacy)||(!status.usable&&org.role==='admin');}
+ private canSetup(org:Member,status:any){if(this.pilot&&org.role!=='admin')return false;return !status.enforced&&(org.role==='admin'||org.id===legacy)||(!status.usable&&org.role==='admin');}
  async years(r:Request){return this.tx(async c=>{
   const a=await this.session(c,r);
   const org=await this.organization(c,a);
@@ -262,7 +262,7 @@ export class Tenancy{
    if(kind==='write'||kind==='read'){
     const status=(await c.query(fiscalStatusSql)).rows[0];
     const validCurrent=status.usable&&a.year_id!==null&&String(status.id)===String(a.year_id);
-    const legacyMode=!status.enforced&&a.year_id===null&&org.id===legacy;
+    const legacyMode=!this.pilot&&!status.enforced&&a.year_id===null&&org.id===legacy;
     const emptyRead=kind==='read'&&!status.enforced&&a.year_id===null&&org.role==='admin';
     if(!(validCurrent||legacyMode||emptyRead))return deny('سال مالی عملیاتی معتبر انتخاب نشده است.');
    }

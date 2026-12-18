@@ -32,6 +32,8 @@ These rules apply to this repository. Developer coordination is in this file; ta
 
 ## Verify and release
 
+- A real-data pilot is a separate private, persistent installation. Keep public self-registration off; require secure cookies, a verified HTTPS endpoint, an active fiscal year, role-scoped users and an encrypted off-host backup with a rehearsed isolated restore. Do not copy training data into a real stack or upload real data or credentials to public artifacts. Never delete or overwrite a live volume during rehearsal.
+
 - Keep the display name حجره‌بان, existing URLs and configuration IDs, and all brand assets local. Reserve the mascot for the public landing page and use the monochrome mark on thermal receipts; preserve the issuer name and training warning. See [visual assets](docs/BRAND.fa.md).
 
 - Do not let print alter domain state. Log output of consignment settlements separately only on explicit user confirmation, never from browser print events; a log is not device proof. A5 operational receipts, 80/58 thermal invoice layouts and A4 reports must select a CSS paper size from the visible document, bundled Persian fonts, only the authorized document body, and real PDF dimension regression tests.

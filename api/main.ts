@@ -1,7 +1,7 @@
 import {readPartnershipLotAssignment} from './partnership-lot.js';
 import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './bank-statement-matching.js';
 import 'reflect-metadata';
-import {Body, Controller,HttpCode, Get, Post, Param, Query, Req, Res, Module, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
+import {Body, Controller,HttpCode, Get, Post, Param, Query, Req, Res, Module, ConflictException, ForbiddenException, HttpException, ServiceUnavailableException} from '@nestjs/common';
 import {NestFactory} from '@nestjs/core';
 import express from 'express';
 import type {Request,Response,NextFunction} from 'express';
@@ -20,8 +20,10 @@ import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consig
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
 const pool=new pg.Pool({connectionString:env.DATABASE_URL,connectionTimeoutMillis:4000,max:12});
-const tenant=new Tenancy(pool);
 const secure=env.COOKIE_SECURE==='1';
+const pilot=env.MIDAAN_PILOT==='1';
+if(pilot&&!secure)throw Error('Pilot mode requires COOKIE_SECURE=1 and a trusted HTTPS endpoint');
+const tenant=new Tenancy(pool,pilot);
 const tries=new Map<string,{count:number;until:number}>();
 function limit(k:string){const now=Date.now();if(tries.size>1000)for(const [x,v] of tries)if(v.until<now)tries.delete(x);const prior=tries.get(k);const v=prior&&prior.until>now?prior:{count:0,until:now+60_000};if(v.count>=12)throw new HttpException('درخواست ورود زیاد است. یک دقیقه صبر کنید.',429);v.count++;tries.set(k,v);}
 function safeError(e:any):never {
@@ -33,12 +35,13 @@ function safeError(e:any):never {
 }
 @Controller('api')
 class Api {
- @Get('health')async health(){await pool.query('SELECT 1');return {status:'ok'};}
+ @Get('health')async health(){await pool.query('SELECT 1');return {status:'ok',mode:pilot?'pilot':'standard'};}
  @Post('login')async login(@Req() r:Request,@Res({passthrough:true}) res:Response,@Body() b:any){
   limit(r.ip??'local');const result=await tenant.login(b);await tenant.logout(r);
   res.cookie('midaan_session',result.sid,{...cookieOpts(secure),maxAge:43_200_000});return result.profile;
  }
  @Post('register')async register(@Req() r:Request,@Res({passthrough:true}) res:Response,@Body() b:any){
+  if(pilot)throw new ForbiddenException('در محیط عملیاتی، مدیر غرفه حساب می‌سازد.');
   limit(r.ip??'local');const result=await tenant.register(b);await tenant.logout(r);
   res.cookie('midaan_session',result.sid,{...cookieOpts(secure),maxAge:43_200_000});return result.profile;
  }

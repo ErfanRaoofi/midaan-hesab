@@ -114,7 +114,8 @@ class App {
  }
  get paperOrganization(){return this.identity?.organization?.name??'';}
  get archiveMode(){return this.identity?.period?.mode==='archive';}
- get setupOnly(){const u=this.identity;return !!u?.organization&&u.period?.id===null&&!['local','demo-market'].includes(u.organization.id);}
+ pilot=false;
+ get setupOnly(){const u=this.identity;return !!u?.organization&&u.period?.id===null&&(this.pilot||!['local','demo-market'].includes(u.organization.id));}
  expandedMenu='';activeMenu='';
  page=pages[0];rows:Row[]=[];query='';cursor=0;loading=false;pageError='';notice='';panel='';model:Record<string,string>={};
  refs:Record<string,Row[]>={};invoice:Row|null=null;journal:Row[]=[];settlement:Row|null=null;fiscal:Row|null=null;fiscalStatus:Row|null=null;partyStatement:Row|null=null;manifest:Row|null=null;storageReceipt:Row|null=null;
@@ -332,11 +333,11 @@ class App {
   void this.loadFiscal();
  }
  async boot(){
-  try{await this.setIdentity(await api('me'));}
+  try{await this.health();await this.setIdentity(await api('me'));}
   catch(e){if(!(e instanceof ApiError&&e.status===401))this.onboardingError=this.msg(e);}
-  finally{this.booting=false;this.cd.detectChanges();void this.health();}
+  finally{this.booting=false;this.cd.detectChanges();}
  }
- async health(){try{await api('health');this.connected=true;}catch{this.connected=false;}finally{this.cd.detectChanges();}}
+ async health(){try{const status=await api('health');this.pilot=status.mode==='pilot';this.connected=true;}catch{this.connected=false;}finally{this.cd.detectChanges();}}
  auth(b:{mode:'login'|'register';username:string;password:string}){
   return this.onboarding(async()=>{await this.setIdentity(await api(b.mode,{username:b.username,password:b.password}));this.connected=true;});
  }

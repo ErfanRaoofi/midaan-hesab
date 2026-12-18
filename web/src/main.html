@@ -14,7 +14,7 @@
  </main>
 }
 @else if(!me){
- <m-workspace-entry [user]="identity" [organizations]="organizations" [catalog]="yearCatalog" [members]="members"
+ <m-workspace-entry [pilot]="pilot" [user]="identity" [organizations]="organizations" [catalog]="yearCatalog" [members]="members"
   [busy]="onboardingBusy" [error]="onboardingError" (authenticate)="auth($event)" (pickOrganization)="chooseOrg($event)"
   (pickYear)="chooseYear($event)" (createOrganization)="createOrg($event)" (assignMember)="assignMember($event)"
   (back)="backToOrganizations()" (signOut)="logout()" />
