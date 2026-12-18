@@ -1,7 +1,7 @@
 @font-face{font-family:Vazir;src:url("./media/Vazir-Regular-REJEMTLA.woff2") format("woff2");font-weight:400;font-display:swap}
 @font-face{font-family:Vazir;src:url("./media/Vazir-Bold-3TWAGXBL.woff2") format("woff2");font-weight:700;font-display:swap}
 
-:root{color-scheme:light;--cream:#f5f2e8;--paper:#fcfaf2;--forest:#163d30;--deep:#112b23;--ink:#172d24;--quiet:#475b50;--lime:#d8f39a;--line:#d5d9c8;--round:18px}
+:root{color-scheme:light;--cream:#f9ebd5;--paper:#fffbf3;--forest:#073e3a;--deep:#112f2b;--ink:#172d24;--quiet:#475b50;--lime:#d8f39a;--line:#d5d9c8;--round:18px}
 *,*::before,*::after{box-sizing:border-box}
 body{margin:0;background:var(--cream);color:var(--ink);font:400 16px/1.8 Vazir,Tahoma,sans-serif}
 html{scroll-behavior:smooth}
@@ -14,7 +14,7 @@ svg{display:block}
 .skip:focus{translate:none}
 .site-header{height:88px;border-block-end:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px}
 .brand{display:inline-flex;align-items:center;gap:10px;color:var(--forest);font-weight:700;font-size:19px;line-height:1.28;flex:none}
-.brand-mark{width:42px;height:42px}
+.brand-mark{display:block;width:48px;height:48px}
 .brand small{display:block;font-weight:400;font-size:11px;color:var(--quiet);margin-top:3px}
 .site-header nav{display:flex;gap:30px;color:var(--quiet);font-size:14px}
 .site-header nav a:hover,.guide-link:hover,.footer a:hover{text-decoration:underline;text-underline-offset:5px}
@@ -106,3 +106,12 @@ details p{font-size:14px;margin:6px 0 0;color:var(--quiet);max-width:60ch}
 }
 @media(max-width:360px){.studio-index{display:none}.hero-actions{gap:9px}.button-primary{padding-inline:10px}.guide-link{font-size:13px}.hero-summary{margin-block:14px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.button{transition:none}}
+
+.brand-story{margin-block:clamp(34px,6vw,78px) 0;display:grid;grid-template-columns:1.13fr 1fr;gap:clamp(18px,4vw,48px);align-items:center;padding:clamp(16px,3vw,34px);background:#fffaf0;border:1px solid #dfc5a0;border-radius:var(--round)}
+.brand-story figure{margin:0;min-width:0}
+.brand-story figure img{display:block;width:100%;height:auto;border-radius:12px}
+.brand-story-copy{min-width:0;padding:4px 0}
+.brand-story-copy h2{color:var(--forest);font-size:clamp(23px,3vw,40px);margin-block:6px 12px}
+.brand-story-copy p{color:var(--quiet);max-width:41ch}
+.brand-lockup{display:block;width:min(244px,100%);height:auto;margin-inline:-7px 0}
+@media(max-width:720px){.brand-story{grid-template-columns:minmax(0,1fr)}.brand-lockup{width:min(190px,100%)}}

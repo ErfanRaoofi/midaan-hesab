@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title"><title id="title">نشان تک‌رنگ حرارتی حجره‌بان</title>
+<g fill="#fff" stroke="#000" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+<path d="M15 108V62c0-25 29-33 49-51 20 18 49 26 49 51v46"/>
+<path d="M40 104V52h48v52" />
+<path d="M49 49v9M79 49v9m-29 9h28m-28 10h28m-28 10h28"/>
+<path d="M8 108h112"/>
+<path d="M14 101c5-6 24-3 35 4 10 8-3 14-16 12-12-2-24-9-19-16Zm8 4 17 6"/>
+<path d="m60 100-4-6 6 1 4-4 4 5 6-1-3 5"/>
+<circle cx="66" cy="109" r="12"/>
+<path d="M97 99V92m1 7c1-5 6-7 11-6"/>
+<circle cx="99" cy="110" r="11"/>
+</g>
+</svg>
