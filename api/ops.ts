@@ -217,8 +217,28 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   case 'warehouse': return get(c,'INSERT INTO warehouse(name)VALUES($1)RETURNING id',[string(d.name,'نام انبار',true)]);
   case 'lot':{
     const p=id(d.product),o=id(d.owner),w=n(d.warehouse??0),kind=choice(d.kind,['owned','consignment','partnership']), g=n(d.grams,'وزن خالص (گرم)',1,1e12),cost=kind==='owned'?n(d.cost,'بهای خرید (ریال)',1):0;
+    if(kind!=='owned'&&(d.purchaseMode!==undefined||d.pricePerKg!==undefined))fail('روش خرید و نرخ فقط برای خرید قطعی مجاز است.');
+    const cash=kind==='owned'&&choice(d.purchaseMode??'credit',['cash','credit'],'روش خرید')==='cash';
+    if(cash&&!['admin','accountant'].includes(a.role))fail('پرداخت نقدی خرید فقط برای حسابدار یا مدیر مجاز است.');
+    const rate=d.pricePerKg===undefined?null:n(d.pricePerKg,'نرخ خرید هر کیلو',1,1e12);
+    if(rate!==null&&prorate(g,rate,1000)!==cost)
+     fail('مبلغ خرید با وزن و نرخ واردشده برابر نیست.');
+    const till=cash?await shift(c,a):null;
+    if(till&&await cashExpected(c,till)<cost)fail('موجودی صندوق برای خرید نقدی کافی نیست.');
+    if(kind==='owned'){
+     await get(c,'SELECT id FROM party WHERE id=$1 AND active AND NOT is_cash_customer FOR SHARE',[o],'فروشندهٔ فعال را انتخاب کنید.');
+     await get(c,'SELECT id FROM product WHERE id=$1 AND active FOR SHARE',[p],'کالای فعال را انتخاب کنید.');
+    }
     const l=await get(c,'INSERT INTO lot(product_id,owner_id,warehouse_id,kind,initial_g,remaining_g,cost,lot_ref,note)VALUES($1,$2,$3,$4,$5,0,$6,$7,$8)RETURNING *',[p,o,w,kind,g,cost,string(d.lotRef),m]);
+    if(rate!==null)await c.query('UPDATE lot SET purchase_unit_rate=$2 WHERE id=$1',[l.id,rate]);
     await stock(c,who,l,g,'intake',Number(l.id)); if(cost)await post(c,who,'purchase',Number(l.id),[row('inventory',cost),row('payable',-cost,o)],m);
+    if(till){
+     const paymentNote='پرداخت نقدی خرید بار '+l.id;
+     const paid=await get(c,`INSERT INTO payment(actor,party_id,shift_id,kind,method,amount,note,purchase_lot_id)
+      VALUES($1,$2,$3,'pay','cash',$4,$5,$6) RETURNING id`,[who,o,till.id,cost,paymentNote,l.id]);
+     await post(c,who,'payment',id(paid.id),[row('payable',cost,o),row('cash',-cost)],paymentNote);
+     return {id:l.id,payment_id:paid.id};
+    }
     return {id:l.id};
   }
   case 'loss':case 'move':{

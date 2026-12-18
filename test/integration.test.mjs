@@ -546,6 +546,43 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await op('close',{counted:12000})).expected,'12000');
  assert.equal((await other('op/close',{counted:0},id())).data.expected,'0');
 
+
+ // A local owned purchase can pay exactly once from the currently funded shift.
+ const vendor=(await op('party',{name:'فروشنده خرید قطعی '+suffix})).id;
+ const cashBuy={kind:'owned',product,owner:vendor,grams:3500,cost:3504,pricePerKg:1001,purchaseMode:'cash'};
+ const purchaseProof=async()=>(await pg.query(`SELECT
+  (SELECT count(*) FROM lot WHERE owner_id=$1) lots,
+  (SELECT count(*) FROM payment WHERE party_id=$1) payments,
+  (SELECT count(*) FROM journal_line WHERE party_id=$1) lines`,[vendor])).rows[0];
+ assert.match((await c('op/lot',cashBuy,id())).data.message,/شیفت/);
+ await op('open',{opening:7000});
+ for(const body of [{...cashBuy,cost:3503},{...cashBuy,kind:'consignment'},{...cashBuy,purchaseMode:'unknown'}]){
+  assert.equal((await c('op/lot',body,id())).status,400);
+ }
+ assert.equal((await other('op/lot',cashBuy,id())).status,400);
+ const warehouseUser=client(),warehouseLogin='cash-warehouse-'+suffix;
+ await op('user',{username:warehouseLogin,password:secret+'-op',role:'warehouse'});
+ await warehouseUser('login',{username:warehouseLogin,password:secret+'-op'});
+ await warehouseUser('context/organization',{id:'local'});await warehouseUser('context/year',{id:null});
+ assert.match((await warehouseUser('op/lot',cashBuy,id())).data.message,/حسابدار/);
+ assert.deepEqual(await purchaseProof(),{lots:'0',payments:'0',lines:'0'});
+ const purchaseKeys=[id(),id()],buys=await Promise.all(purchaseKeys.map(k=>c('op/lot',cashBuy,k)));
+ assert.deepEqual(buys.map(x=>x.status).sort(),[201,400]);
+ const successBuy=buys.findIndex(x=>x.status===201),registeredBuy=buys[successBuy].data;
+ assert.match(buys.find(x=>x.status===400).data.message,/موجودی صندوق/);
+ assert.deepEqual(await op('lot',cashBuy,purchaseKeys[successBuy]),registeredBuy);
+ assert.deepEqual(await purchaseProof(),{lots:'1',payments:'1',lines:'2'});
+ const registeredPayment=(await c('data/payments')).data.find(x=>x.id===registeredBuy.payment_id);
+ assert.deepEqual([registeredPayment.purchase_lot_id,registeredPayment.amount,registeredPayment.kind,registeredPayment.method],[registeredBuy.id,'3504','pay','cash']);
+ const existingBuy=(await pg.query('SELECT initial_g,cost,purchase_unit_rate FROM lot WHERE id=$1',[registeredBuy.id])).rows[0];
+ assert.deepEqual(existingBuy,{initial_g:'3500',cost:'3504',purchase_unit_rate:'1001'});
+ const creditBuy=await op('lot',{kind:'owned',product,owner:vendor,grams:2000,cost:2000,purchaseMode:'credit'});
+ assert.equal(creditBuy.payment_id,undefined);
+ assert.equal((await c('data/balances')).data.find(x=>x.party_id===vendor&&x.account==='payable').balance,'-2000');
+ const firstSale=await op('sale',{buyer,lines:[{lot:registeredBuy.id,grams:1000,price:2000}]});
+ assert.equal((await pg.query("SELECT debit FROM journal_line l JOIN journal j ON l.journal_id=j.id WHERE j.source='sale' AND j.ref=$1 AND l.account='cogs'",[firstSale.id])).rows[0].debit,'1001');
+ assert.equal((await op('close',{counted:3496})).expected,'3496');
+
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);

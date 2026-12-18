@@ -151,6 +151,10 @@
       @else{<input [type]="f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
     </div>}
     </div>
+    @if(ownedIntake){
+     @if(ownedIntakeTotal!==null){<p class="demo-info" aria-live="polite">بهای محاسبه‌شده: <b>{{format(ownedIntakeTotal,'money')}} {{currencyLabel}}</b></p>}
+     <p class="muted">{{model['purchaseMode']==='cash'?'کل مبلغ از صندوق همین شیفت پرداخت می‌شود. نام فروشنده و موجودی کافی صندوق لازم است.':'بهای خرید به حساب فروشنده می‌رود؛ پرداخت جداگانه است.'}}</p>
+    }
     @if(editingParty){
      <fieldset class="definition-filters party-roles"><legend>دسته‌بندی طرف‌حساب (می‌توانید چند مورد انتخاب کنید)</legend>
       @for(role of partyRoles;track role.key){<label><input type="checkbox" [checked]="hasPartyRole(role.key)" (change)="togglePartyRole(role.key,$any($event.target).checked)">{{role.label}}</label>}
