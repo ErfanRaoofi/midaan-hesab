@@ -1,4 +1,4 @@
-import { choice, fail, get, id, n, string } from './core.js?v=ab66f1ef7e12';
+import { choice, fail, get, id, n, string } from './core.js?v=08cd1e7f8ea4';
 const todaySql = "(now() AT TIME ZONE 'Asia/Tehran')::date";
 const noteProjection = 'id::text,note_text AS text,note_day::text AS "noteDay",reminder_on::text AS "reminderOn"';
 const plannerRole = (actor) => {

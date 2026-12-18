@@ -1,13 +1,13 @@
-import { invoiceDueSql } from './party-transfer.js?v=ab66f1ef7e12';
-import { accounts } from './core.js?v=ab66f1ef7e12';
-import { partnershipLotsDataset } from './partnership-lot.js?v=ab66f1ef7e12';
-import { partnershipTermsDataset } from './partnership-terms.js?v=ab66f1ef7e12';
-import { storageServiceDataset } from './storage-service.js?v=ab66f1ef7e12';
-import { commissionRulesDataset } from './commission-rules.js?v=ab66f1ef7e12';
-import { intakeManifestDataset } from './intake-manifest.js?v=ab66f1ef7e12';
-import { inventoryCountsSql } from './inventory-count.js?v=ab66f1ef7e12';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=ab66f1ef7e12';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=ab66f1ef7e12';
+import { invoiceDueSql } from './party-transfer.js?v=08cd1e7f8ea4';
+import { accounts } from './core.js?v=08cd1e7f8ea4';
+import { partnershipLotsDataset } from './partnership-lot.js?v=08cd1e7f8ea4';
+import { partnershipTermsDataset } from './partnership-terms.js?v=08cd1e7f8ea4';
+import { storageServiceDataset } from './storage-service.js?v=08cd1e7f8ea4';
+import { commissionRulesDataset } from './commission-rules.js?v=08cd1e7f8ea4';
+import { intakeManifestDataset } from './intake-manifest.js?v=08cd1e7f8ea4';
+import { inventoryCountsSql } from './inventory-count.js?v=08cd1e7f8ea4';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=08cd1e7f8ea4';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=08cd1e7f8ea4';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,h.vehicle,(h.truck_gross_g-h.truck_tare_g) AS truck_net_g,

@@ -1,17 +1,17 @@
-import { writeDashboardPlanner } from './dashboard-planner.js?v=ab66f1ef7e12';
-import { recordPartyTransfer, reverseSupportedJournal, activeInvoiceTransfer } from './party-transfer.js?v=ab66f1ef7e12';
-import { executeOpeningImport } from './opening-import.js?v=ab66f1ef7e12';
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=ab66f1ef7e12';
-import { BadRequestException } from './compat.js?v=ab66f1ef7e12';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=ab66f1ef7e12';
-import { executeIntakeManifest } from './intake-manifest.js?v=ab66f1ef7e12';
-import { executeInventoryCount } from './inventory-count.js?v=ab66f1ef7e12';
-import { executeStorageService } from './storage-service.js?v=ab66f1ef7e12';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=ab66f1ef7e12';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=ab66f1ef7e12';
-import { executePartnershipTerms } from './partnership-terms.js?v=ab66f1ef7e12';
-import { prepareSettlement } from './settlement-preview.js?v=ab66f1ef7e12';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=ab66f1ef7e12';
+import { writeDashboardPlanner } from './dashboard-planner.js?v=08cd1e7f8ea4';
+import { recordPartyTransfer, reverseSupportedJournal, activeInvoiceTransfer } from './party-transfer.js?v=08cd1e7f8ea4';
+import { executeOpeningImport } from './opening-import.js?v=08cd1e7f8ea4';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=08cd1e7f8ea4';
+import { BadRequestException } from './compat.js?v=08cd1e7f8ea4';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=08cd1e7f8ea4';
+import { executeIntakeManifest } from './intake-manifest.js?v=08cd1e7f8ea4';
+import { executeInventoryCount } from './inventory-count.js?v=08cd1e7f8ea4';
+import { executeStorageService } from './storage-service.js?v=08cd1e7f8ea4';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=08cd1e7f8ea4';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=08cd1e7f8ea4';
+import { executePartnershipTerms } from './partnership-terms.js?v=08cd1e7f8ea4';
+import { prepareSettlement } from './settlement-preview.js?v=08cd1e7f8ea4';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=08cd1e7f8ea4';
 const writes = { dashboardPlannerNote: ['accountant', 'seller', 'warehouse'], partyTransfer: ['accountant'], journalCorrection: ['accountant'], cashBankDeposit: ['accountant'], openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
