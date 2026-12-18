@@ -583,6 +583,41 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await pg.query("SELECT debit FROM journal_line l JOIN journal j ON l.journal_id=j.id WHERE j.source='sale' AND j.ref=$1 AND l.account='cogs'",[firstSale.id])).rows[0].debit,'1001');
  assert.equal((await op('close',{counted:3496})).expected,'3496');
 
+
+ // The bank deposit shifts only physical cash already put in the bank. It is not a payment or a sale.
+ const nCashDeposit={accountId:bA,reference:'رسید نامعتبر',amount:700};
+ assert.equal((await c('op/cashBankDeposit',nCashDeposit,id())).status,400);
+ assert.match((await c('op/cashBankDeposit',{...nCashDeposit,reference:'F-'+suffix},id())).data.message,/شیفت/);
+ await op('open',{opening:1000});
+ const beforeDeposit=(await pg.query('SELECT (SELECT count(*) FROM payment) payments,(SELECT count(*) FROM invoice) invoices')).rows[0];
+ assert.equal((await other('op/cashBankDeposit',{...nCashDeposit,reference:'F-'+suffix},id())).status,400);
+ const preDepositBank=(await c('bank-reconciliation',by(bA))).data.book;
+ const preOtherBank=(await c('bank-reconciliation',by(bB))).data.book;
+ assert.equal((await c('op/cashBankDeposit',{...nCashDeposit,reference:'F-'+suffix,accountId:999999999},id())).status,400);
+ const deposits=[{accountId:bA,reference:'TEST-۱۲۳-'+suffix,amount:700},{accountId:bA,reference:'TEST-۱۲۴-'+suffix,amount:700}];
+ const depositKeys=[id(),id()],attemptDeposits=await Promise.all(deposits.map((body,i)=>c('op/cashBankDeposit',body,depositKeys[i])));
+ assert.deepEqual(attemptDeposits.map(x=>x.status).sort(),[201,400]);
+ const winDeposit=attemptDeposits.findIndex(x=>x.status===201),recorded=attemptDeposits[winDeposit].data;
+ assert.match(attemptDeposits.find(x=>x.status===400).data.message,/موجودی صندوق/);
+ assert.deepEqual(await op('cashBankDeposit',deposits[winDeposit],depositKeys[winDeposit]),recorded);
+ const existingRef=(await pg.query('SELECT receipt_ref FROM cash_bank_deposit WHERE id=$1',[recorded.id])).rows[0].receipt_ref;
+ assert.match(existingRef,/^TEST-12[34]-[A-Z0-9]{8}$/);
+ const duplicate=await c('op/cashBankDeposit',{accountId:bA,reference:existingRef.toLowerCase(),amount:100},id());
+ assert.equal(duplicate.status,400);assert.match(duplicate.data.message,/قبلاً/);
+ const postDepositBank=(await c('bank-reconciliation',by(bA))).data.book;
+ assert.equal(BigInt(postDepositBank.deposits)-BigInt(preDepositBank.deposits),700n);
+ assert.equal(BigInt(postDepositBank.closing)-BigInt(preDepositBank.closing),700n);
+ assert.deepEqual((await c('bank-reconciliation',by(bB))).data.book,preOtherBank);
+ const depositLines=(await c('journal/'+recorded.journal_id)).data;
+ assert.deepEqual(depositLines.map(l=>[l.account,l.debit,l.credit,l.bank_account_id,l.party_id]),
+  [['bank','700','0',bA,null],['cash','0','700',null,null]]);
+ const statementDeposit=await op('bankStatementRecord',{accountId:bA,day:dayForRule,reference:'BANK-DEP-'+suffix,direction:'deposit',amount:700});
+ const candidateDeposit=await c('bank-statement/candidates',{statementId:statementDeposit.id,from:dayForRule,through:dayForRule});
+ assert.equal(candidateDeposit.status,200);
+ assert(candidateDeposit.data.candidates.some(x=>x.journal_line_id===depositLines[0].id&&x.source==='cash_bank_deposit'));
+ assert.deepEqual((await pg.query('SELECT (SELECT count(*) FROM payment) payments,(SELECT count(*) FROM invoice) invoices')).rows[0],beforeDeposit);
+ assert.equal((await op('close',{counted:300})).expected,'300');
+
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
@@ -603,6 +638,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
    assert.equal(blockedShipment.status,400);
    assert.match(blockedShipment.data.message,/روز کاری بسته/);
    assert.equal((await c('op/open',{opening:0},id())).status,400);
+   assert.match((await c('op/cashBankDeposit',{accountId:bA,reference:'CLOSED-TEST',amount:1},id())).data.message,/روز کاری بسته/);
    const closeKey=id(),closeBody={year:year.id,reason:'پایان دورهٔ آزمایشی'};
    const close=await op('fiscalClose',closeBody,closeKey);
    assert.deepEqual(await op('fiscalClose',closeBody,closeKey),close);

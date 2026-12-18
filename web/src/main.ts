@@ -108,7 +108,7 @@ class App {
  ops=ops;names=names;accounts=['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'].map(value=>({value,label:names[value]}));
  identity:WorkspaceIdentity|null=null;organizations:OrganizationChoice[]=[];yearCatalog:YearCatalog|null=null;members:WorkspaceMember[]=[];
  me:Row|null=null;booting=true;onboardingBusy=false;onboardingError='';connected:boolean|null=null;navOpen=!this.onMobile;help=false;
- archiveRecord:Row|null=null;journalReference='';
+ archiveRecord:Row|null=null;journalReference='';journalNote='';
  get paperSize():'A5'|'A4'|'80'|'58'|null{
   if(this.panel==='receipt')return this.invoicePaper;
   if(['settlementItem','settlementBatchOutput','intakeItem','storageItem'].includes(this.panel))return 'A5';
@@ -878,7 +878,8 @@ class App {
      this.notice=this.asId(r.shipment_ids.length)+' قلم برای ارسال '+this.asId(r.id)+' ثبت شد.';
      setTimeout(()=>savedOrigin?.focus(),0);
     }
-    else if(route==='openingImport')await this.detail({id:r.id},'journal');
+    else if(route==='openingImport')await this.detail({id:r.id,note:body.note},'journal');
+    else if(op==='cashBankDeposit')await this.detail({id:r.journal_id,note:r.note},'journal');
     else if(op==='settle')await this.detail({id:r.id},'settlements');
     else if(op==='storageService')await this.detail({id:r.id},'storageServices');
     else setTimeout(()=>this.origin?.focus(),0);
@@ -896,7 +897,7 @@ class App {
   if(source==='partyStatementParties'){await this.open('partyReport',{party:String(r['id'])});return;}
   if(this.panel&&!await this.close(false))return;try{
    if(source==='invoices'){this.invoice=await api('invoice/'+r['id']);this.receiptConsignment=consignment;this.receiptManifest=manifest;this.begin('receipt');}
-   else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.journalReference=this.asId(r['id']);this.begin('journalItem');}
+   else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.journalReference=this.asId(r['id']);this.journalNote=faDigits(r['note']??'');this.begin('journalItem');}
    else if(source==='settlements'||source==='consignmentSettlements'){this.settlement=await api('settlement/'+r['id']);this.begin('settlementItem');}
    else if(source==='partnershipLots'){this.partnershipLotResult=await api('partnership-lot/'+r['id']);this.begin('partnershipLotItem');}
    else if(source==='partnershipTerms'){this.termsResult=r;this.begin('partnershipTermsItem');}

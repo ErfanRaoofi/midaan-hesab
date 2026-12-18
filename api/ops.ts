@@ -13,7 +13,7 @@ import {prepareSettlement} from './settlement-preview.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
-const writes:Record<string,string[]>={openingImport:['accountant'],confirmSettlementOutput:['accountant'],userDisplayName:[],measurementUnit:['warehouse','accountant'],productEdit:['warehouse','accountant'],partyEdit:['accountant'],chequebook:['accountant'],bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],consignmentManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
+const writes:Record<string,string[]>={cashBankDeposit:['accountant'],openingImport:['accountant'],confirmSettlementOutput:['accountant'],userDisplayName:[],measurementUnit:['warehouse','accountant'],productEdit:['warehouse','accountant'],partyEdit:['accountant'],chequebook:['accountant'],bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],consignmentManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
 export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
@@ -23,6 +23,7 @@ async function cashExpected(c:PoolClient,s:any){
  +coalesce((SELECT sum(CASE WHEN kind='receive' THEN amount ELSE -amount END) FROM payment WHERE shift_id=$1 AND method='cash'),0)
  +coalesce((SELECT sum(amount) FROM cash_transfer WHERE to_shift=$1),0)
  -coalesce((SELECT sum(amount) FROM cash_transfer WHERE from_shift=$1),0)
+ -coalesce((SELECT sum(amount) FROM cash_bank_deposit WHERE shift_id=$1),0)
  -coalesce((SELECT sum(gross) FROM adjustment WHERE refund_shift_id=$1),0) AS v`,[s.id]);
  const value=Number(s.opening)+Number(v.v);if(!Number.isSafeInteger(value))fail('ماندهٔ صندوق خارج از محدوده است.');return value;
 }
@@ -277,6 +278,21 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     if(await cashExpected(c,source)<v)fail('ماندهٔ صندوق مبدأ کافی نیست.');
     const a=await get(c,'INSERT INTO cash_transfer(actor,from_shift,to_shift,amount,note)VALUES($1,$2,$3,$4,$5)RETURNING id',[who,source.id,dest.id,v,m]);
     await post(c,who,'cash_transfer',Number(a.id),[row('cash',v),row('cash',-v)],m);return a;
+  }
+  case 'cashBankDeposit':{
+    const v=n(d.amount,'مبلغ واریز',1),account=id(d.accountId);
+    const ref=string(d.reference,'شمارهٔ رسید بانکی',true,64)
+     .replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).toUpperCase();
+    if(!/^[A-Z0-9][A-Z0-9./_-]{0,63}$/.test(ref))fail('شمارهٔ رسید بانکی نامعتبر است.');
+    const till=await shift(c,a);
+    await bankDimension(c,account,true);
+    if(await cashExpected(c,till)<v)fail('موجودی صندوق همین شیفت برای واریز کافی نیست.');
+    const deposit=await get(c,`INSERT INTO cash_bank_deposit(shift_id,actor,account_id,receipt_ref,amount,note)
+     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,receipt_ref) DO NOTHING RETURNING id`,
+     [till.id,who,account,ref,v,m],'این رسید قبلاً برای همین حساب بانکی ثبت شده است.');
+    const note='واریز از صندوق به بانک · رسید '+ref+(m?' · '+m:'');
+    const journal_id=await post(c,who,'cash_bank_deposit',id(deposit.id),[row('bank',v,null,account),row('cash',-v)],note);
+    return {id:deposit.id,journal_id,note};
   }
   case 'close':{
     const s=await shift(c,a),expected=await cashExpected(c,s);
