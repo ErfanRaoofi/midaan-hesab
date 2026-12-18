@@ -1,12 +1,12 @@
-import { accounts } from './core.js?v=0a3a0c85122f';
-import { partnershipLotsDataset } from './partnership-lot.js?v=0a3a0c85122f';
-import { partnershipTermsDataset } from './partnership-terms.js?v=0a3a0c85122f';
-import { storageServiceDataset } from './storage-service.js?v=0a3a0c85122f';
-import { commissionRulesDataset } from './commission-rules.js?v=0a3a0c85122f';
-import { intakeManifestDataset } from './intake-manifest.js?v=0a3a0c85122f';
-import { inventoryCountsSql } from './inventory-count.js?v=0a3a0c85122f';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=0a3a0c85122f';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=0a3a0c85122f';
+import { accounts } from './core.js?v=3c97eff47c01';
+import { partnershipLotsDataset } from './partnership-lot.js?v=3c97eff47c01';
+import { partnershipTermsDataset } from './partnership-terms.js?v=3c97eff47c01';
+import { storageServiceDataset } from './storage-service.js?v=3c97eff47c01';
+import { commissionRulesDataset } from './commission-rules.js?v=3c97eff47c01';
+import { intakeManifestDataset } from './intake-manifest.js?v=3c97eff47c01';
+import { inventoryCountsSql } from './inventory-count.js?v=3c97eff47c01';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=3c97eff47c01';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=3c97eff47c01';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,h.vehicle,(h.truck_gross_g-h.truck_tare_g) AS truck_net_g,
@@ -137,5 +137,9 @@ export const consignmentLotSalesQuery = `SELECT il.id,il.invoice_id,i.work_day,i
  ORDER BY il.id DESC LIMIT 100`;
 export const consignmentCaseSalesQuery = consignmentLotSalesQuery.replace('il.lot_id=$1', 'EXISTS(SELECT 1 FROM consignment_manifest_lot c WHERE c.manifest_id=$1 AND c.lot_id=il.lot_id)');
 export const invoiceHeaderQuery = 'SELECT i.*,p.is_cash_customer,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)';
+export function visibleInvoiceHeader(header, role) {
+    const { prior_receivable, ...rest } = header;
+    return ['accountant', 'admin'].includes(role) ? { ...rest, prior_receivable } : rest;
+}
 export const invoiceLinesQuery = 'SELECT id,product_label,lot_id,grams,price,amount,discount,returned_g,returned_amount,weight_mode,gross_g,tare_g FROM invoice_line WHERE invoice_id=$1 ORDER BY id';
 export const journalDetailQuery = 'SELECT j.*,p.name party,b.label AS bank_label FROM journal_line j LEFT JOIN party p ON p.id=j.party_id LEFT JOIN bank_account b ON b.id=j.bank_account_id WHERE j.journal_id=$1 ORDER BY j.id';

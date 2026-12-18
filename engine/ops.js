@@ -1,14 +1,14 @@
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=0a3a0c85122f';
-import { BadRequestException } from './compat.js?v=0a3a0c85122f';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=0a3a0c85122f';
-import { executeIntakeManifest } from './intake-manifest.js?v=0a3a0c85122f';
-import { executeInventoryCount } from './inventory-count.js?v=0a3a0c85122f';
-import { executeStorageService } from './storage-service.js?v=0a3a0c85122f';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=0a3a0c85122f';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=0a3a0c85122f';
-import { executePartnershipTerms } from './partnership-terms.js?v=0a3a0c85122f';
-import { prepareSettlement } from './settlement-preview.js?v=0a3a0c85122f';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=0a3a0c85122f';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=3c97eff47c01';
+import { BadRequestException } from './compat.js?v=3c97eff47c01';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=3c97eff47c01';
+import { executeIntakeManifest } from './intake-manifest.js?v=3c97eff47c01';
+import { executeInventoryCount } from './inventory-count.js?v=3c97eff47c01';
+import { executeStorageService } from './storage-service.js?v=3c97eff47c01';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=3c97eff47c01';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=3c97eff47c01';
+import { executePartnershipTerms } from './partnership-terms.js?v=3c97eff47c01';
+import { prepareSettlement } from './settlement-preview.js?v=3c97eff47c01';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=3c97eff47c01';
 const writes = { confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
@@ -65,8 +65,8 @@ async function bankDimension(c, raw, hasMovement) {
 async function recordSale(c, a, d, m, day, batch) {
     const who = a.id;
     const s = await shift(c, a), anonymous = d.anonymousCash === true, scope = d.consignmentLot === undefined ? null : id(d.consignmentLot);
-    if (anonymous && (!scope || d.buyer !== undefined || d.received !== undefined || d.bankReceived !== undefined))
-        fail('فروش نقدی بدون نام برای یک بار حق‌العمل‌کاری است و کل مبلغ را نقد ثبت می‌کند.');
+    if (anonymous && [d.buyer, d.received, d.bankReceived, d.bankAccount].some(v => v !== undefined))
+        fail('فروش نقدی بدون نام خریدار یا مبلغ دریافت جداگانه ندارد؛ کل فاکتور نقدی است.');
     if (!Array.isArray(d.lines) || d.lines.length < 1 || d.lines.length > 80)
         fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
     const lines = d.lines.map((l) => {
@@ -92,8 +92,13 @@ async function recordSale(c, a, d, m, day, batch) {
         await c.query("INSERT INTO party(name,active,is_cash_customer) VALUES('نقدی بدون نام',false,true) ON CONFLICT (is_cash_customer) WHERE is_cash_customer DO NOTHING");
     const party = anonymous ? await get(c, 'SELECT id,name FROM party WHERE is_cash_customer', []) : await get(c, 'SELECT id,name FROM party WHERE id=$1 AND active AND NOT is_cash_customer', [id(d.buyer)], 'خریدار فعال را انتخاب کنید.');
     const buyer = id(party.id);
-    const inv = await get(c, 'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day,consignment_batch_id,consignment_batch_row)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)RETURNING id', [buyer, who, s.id, t, received, m, bank, party.name, day, batch?.id ?? null, batch?.row ?? null]);
-    const e = [row('cash', received), row('bank', bank, null, bankAccount), row('receivable', t - received - bank, buyer)];
+    const due = t - received - bank;
+    // Freeze the posted receivable before this invoice; supplier payables are not customer debt.
+    const prior = due > 0 ? (await get(c, `SELECT COALESCE(sum(debit-credit),0)::text AS balance
+     FROM journal_line WHERE account='receivable' AND party_id=$1`, [buyer])).balance : null;
+    const inv = await get(c, `INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day,consignment_batch_id,consignment_batch_row,prior_receivable)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [buyer, who, s.id, t, received, m, bank, party.name, day, batch?.id ?? null, batch?.row ?? null, prior]);
+    const e = [row('cash', received), row('bank', bank, null, bankAccount), row('receivable', due, buyer)];
     for (const line of lines) {
         const l = lots.get(line.lot);
         const before = Number(l.remaining_g);
@@ -181,6 +186,10 @@ export async function execute(c, a, k, d) {
         if (k !== 'closeDay' && (await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL', [day.day])).rowCount)
             fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
     }
+    // All operations that can touch receivables take the same tenant-local lock
+    // before acquiring a till, invoice, or stock row. Reprints never take it.
+    if (['sale', 'consignmentBatch', 'return', 'payment', 'cheque', 'chequeEvent', 'manual', 'sentResult', 'storageService'].includes(k))
+        await c.query("SELECT pg_advisory_xact_lock(790132,hashtext(current_setting('search_path')))");
     switch (k) {
         case 'bankStatementRecord': return recordBankStatementRow(c, a, d);
         case 'bankStatementLink': return linkBankStatementRow(c, a, d);
