@@ -162,7 +162,7 @@ class Api {
    const result=op==='user'?await tenant.createTenantUser(w,b):await execute(c,a,op,b);
    await c.query('UPDATE request_log SET result=$3,fiscal_year_id=COALESCE($4,(SELECT id FROM fiscal_year WHERE active)) WHERE actor=$1 AND key=$2',
     [a.id,key,JSON.stringify(result),fiscal?result.id:null]);return result;
-  },fiscal||op==='closeDay');}catch(e){safeError(e);}
+  },fiscal||op==='closeDay'||op==='openingImport');}catch(e){safeError(e);}
  }
 }
 @Module({controllers:[Api]}) class App{}

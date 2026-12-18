@@ -1,3 +1,4 @@
+import {executeOpeningImport} from './opening-import.js';
 import {recordBankStatementRow,linkBankStatementRow,reverseBankStatementLink} from './bank-statement-matching.js';
 import {BadRequestException} from '@nestjs/common';
 import type {PoolClient} from 'pg';
@@ -12,7 +13,7 @@ import {prepareSettlement} from './settlement-preview.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
-const writes:Record<string,string[]>={confirmSettlementOutput:['accountant'],userDisplayName:[],measurementUnit:['warehouse','accountant'],productEdit:['warehouse','accountant'],partyEdit:['accountant'],chequebook:['accountant'],bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],consignmentManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
+const writes:Record<string,string[]>={openingImport:['accountant'],confirmSettlementOutput:['accountant'],userDisplayName:[],measurementUnit:['warehouse','accountant'],productEdit:['warehouse','accountant'],partyEdit:['accountant'],chequebook:['accountant'],bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],consignmentManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
 export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
@@ -142,7 +143,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   // Serialize closing against financial operations; parallel operations acquire a shared lock.
   const day=await get(c,"SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day",[]);
   if(!['party','partyEdit','product','productEdit','measurementUnit','chequebook','userDisplayName','warehouse','cashbox','confirmSettlementOutput'].includes(k)){
-    await c.query(k==='closeDay'?'SELECT pg_advisory_xact_lock(790131)':'SELECT pg_advisory_xact_lock_shared(790131)');
+    await c.query((k==='closeDay'||k==='openingImport')?'SELECT pg_advisory_xact_lock(790131)':'SELECT pg_advisory_xact_lock_shared(790131)');
     await fiscalGate(c,day.day);
     if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
   }
@@ -151,6 +152,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   if(['sale','consignmentBatch','return','payment','cheque','chequeEvent','manual','sentResult','storageService'].includes(k))
    await c.query("SELECT pg_advisory_xact_lock(790132,hashtext(current_setting('search_path')))");
   switch(k){
+  case 'openingImport':return executeOpeningImport(c,who,d);
   case 'bankStatementRecord':return recordBankStatementRow(c,a,d);
   case 'bankStatementLink':return linkBankStatementRow(c,a,d);
   case 'bankStatementReverse':return reverseBankStatementLink(c,a,d);
@@ -346,6 +348,10 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     else if(next==='endorsed'&&q.state==='received'){receiver=id(d.recipient);e.push(row('payable',v,receiver),row('cheque',-v));}
     else fail('این تغییر وضعیت برای این چک مجاز نیست.');
     let picked=d.bankAccount;
+    if(next==='paid'&&q.opening_bank_account_id!=null){
+     if(picked!=null&&picked!==''&&id(picked)!==id(q.opening_bank_account_id))fail('چک اول دوره باید از حساب بانکی ثبت‌شدهٔ خودش پاس شود.');
+     picked=q.opening_bank_account_id;
+    }
     if(next==='paid'&&q.chequebook_id!==null){
       const book=await get(c,'SELECT bank_account_id FROM chequebook WHERE id=$1',[q.chequebook_id]);
       if(picked!=null&&picked!==''&&id(picked)!==id(book.bank_account_id))fail('چک باید از حساب همان دسته‌چک پاس شود.');
@@ -491,6 +497,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     return {id:s.id,report_id:event.id,remaining_g:String(left),state};
   }
   case 'manual':{
+    if(d.opening===true)fail('افتتاحیهٔ اولیه را از فرم سند افتتاحیه ثبت کنید.');
     if(!m)fail('شرح سند لازم است.');
     if(!Array.isArray(d.entries)||d.entries.length<2||d.entries.length>50)fail('بین ۲ تا ۵۰ ردیف لازم است.');
     const e:Entry[]=[];
@@ -500,7 +507,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
      e.push(row(account,choice(x.side,['debit','credit'])==='debit'?amount:-amount,party,
       await bankDimension(c,x.bankAccount,account==='bank')));
     }
-    const seq=await get(c,"SELECT nextval(pg_get_serial_sequence('journal','id')) as id",[]);await post(c,who,d.opening===true?'opening':'manual',Number(seq.id),e,m);return seq;
+    const seq=await get(c,"SELECT nextval(pg_get_serial_sequence('journal','id')) as id",[]);await post(c,who,'manual',Number(seq.id),e,m);return seq;
   }
   default:return fail('عملیات ناشناخته است.');
   }

@@ -88,7 +88,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
   ) history ON true ORDER BY s.id DESC LIMIT 500`},
  shifts:{sql:'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200',roles:['seller','accountant']},
  payments:{sql:'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500',roles:['accountant','seller']},
- cheques:{sql:'SELECT c.*,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500',roles:['accountant']},
+ cheques:{sql:'SELECT c.*,c.due::text AS due,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500',roles:['accountant']},
  shipments:{sql:`SELECT s.id,s.lot_id,s.partner_id,s.grams,s.kind,s.returned_g,s.sold_g,s.loss_g,s.state,s.created_at,
   s.group_root_id,s.vehicle_plate,s.send_note,s.direct_purchase,
   CASE WHEN NOT s.direct_purchase OR $1::text<>'warehouse' THEN s.proceeds END proceeds,

@@ -26,6 +26,7 @@ export async function post(c:PoolClient,actor:number,source:string,ref:number,en
   if(entries.length<2||entries.some(e=>!accounts.includes(e.account)||!Number.isSafeInteger(e.amount)||(e.bankAccount!=null&&e.account!=='bank'))||entries.reduce((s,e)=>s+BigInt(e.amount),0n)!==0n) fail('سند حسابداری متوازن نیست.');
   const j=(await c.query('INSERT INTO journal(actor,source,ref,note) VALUES($1,$2,$3,$4) RETURNING id',[actor,source,ref,note])).rows[0].id;
   for(const e of entries)await c.query('INSERT INTO journal_line(journal_id,account,party_id,debit,credit,bank_account_id)VALUES($1,$2,$3,$4,$5,$6)',[j,e.account,e.party??null,Math.max(e.amount,0),Math.max(-e.amount,0),e.bankAccount??null]);
+  return j;
 }
 export async function get(c:PoolClient,q:string,p:unknown[],msg='رکورد پیدا نشد.') {
   const r=await c.query(q,p); return r.rows[0]??fail(msg);

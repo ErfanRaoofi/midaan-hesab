@@ -12,7 +12,7 @@ for(const folder of ['', 'vendor','engine','schema'])await mkdir(join(out,folder
 const entries=await readdir(web);
 const main=entries.find(x=>/^main-.+\.js$/.test(x));
 const sum=createHash('sha256').update(main??'');
-for(const f of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.js','party-statement.js','intake-manifest.js','inventory-count.js','storage-service.js','commission-rules.js','settlement-preview.js','bank-reconciliation.js','partnership-terms.js','bank-statement-matching.js','partnership-lot.js'])sum.update(await readFile(join(root,'dist','api',f)));
+for(const f of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.js','party-statement.js','intake-manifest.js','inventory-count.js','storage-service.js','commission-rules.js','settlement-preview.js','bank-reconciliation.js','partnership-terms.js','bank-statement-matching.js','partnership-lot.js','opening-import.js'])sum.update(await readFile(join(root,'dist','api',f)));
 for(const f of ['bootstrap.mjs','training.mjs','organization-demo.mjs','compat.js','training.css'])sum.update(await readFile(join(here,f)));
 const rev=sum.digest('hex').slice(0,12);
 const revisionize=code=>code.replace(/(['"])(\.\/[^'"]+?\.(?:mjs|js))\1/g,(_,q,spec)=>q+spec+'?v='+rev+q);
@@ -26,7 +26,7 @@ for(const file of await readdir(join(dep,'dist'))){
 await copyFile(join(root,'dist','web','3rdpartylicenses.txt'),join(out,'3rdpartylicenses.txt'));
 await copyFile(join(dep,'LICENSE'),join(out,'vendor','PGlite-LICENSE.txt'));
 await writeFile(join(out,'vendor','package.json'),'{"type":"module"}\n');
-for(const file of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.js','party-statement.js','intake-manifest.js','inventory-count.js','storage-service.js','commission-rules.js','settlement-preview.js','bank-reconciliation.js','partnership-terms.js','bank-statement-matching.js','partnership-lot.js']){
+for(const file of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.js','party-statement.js','intake-manifest.js','inventory-count.js','storage-service.js','commission-rules.js','settlement-preview.js','bank-reconciliation.js','partnership-terms.js','bank-statement-matching.js','partnership-lot.js','opening-import.js']){
  const code=(await readFile(join(root,'dist','api',file),'utf8')).replace("'@nestjs/common'","'./compat.js'");
  await writeFile(join(out,'engine',file),revisionize(code));
 }

@@ -178,3 +178,88 @@ test('PostgreSQL: sign-up, isolated organizations, role/year activation and arch
  assertDenied(await platform.call('data/fiscalStatus',{context:staleWork}),'stale live token after entering archive');
  assert((await member.get('data/parties')).some(row=>row.name===b.partyName),'closing an unrelated organization does not affect a live context');
 });
+
+test('PostgreSQL: initial balance with old cheques and new parties posts atomically and only once',{skip:!base||!secret},async()=>{
+ const suffix=randomUUID().slice(0,8),c=browserSession(),seller=browserSession();
+ await c.post('login',{username:platformUser,password:secret});
+ const org=await c.post('organizations',{name:'افتتاحیه آزمایشی '+suffix});
+ await c.selectOrg(org.id);
+ await c.selectYear(null);
+ const today=(await c.get('context/years')).status.today;
+ const empty={note:'افتتاحیه',entries:[],cheques:[],parties:[]};
+ const attempt=(body,key=randomUUID())=>c.call('op/openingImport',{body,idempotencyKey:key});
+ assertDenied(await attempt(empty),'requires active fiscal year');
+ const year=await c.op('fiscalCreate',{name:'دورهٔ آزمایشی',starts:today,ends:offset(today,30)});
+ await c.op('fiscalActivate',{year:year.id});
+ await c.selectOrg(org.id);await c.selectYear(String(year.id));
+ const bank=(await c.op('bankAccountCreate',{code:'OPEN-A',label:'بانک اصلی',bankName:'بانک آزمون'})).id;
+ const wrongBank=(await c.op('bankAccountCreate',{code:'OPEN-B',label:'بانک دوم'})).id;
+ const name='خریدار افتتاحیه '+suffix,owner='صاحب‌بار افتتاحیه '+suffix;
+ const body={...empty,parties:[{key:'new:1',role:'buyer',name,code:'OPEN-1'},{key:'new:2',role:'owner',name:owner,code:'OPEN-2'}],
+  entries:[{account:'receivable',party:'new:1',side:'debit',amount:120000},{account:'payable',party:'new:2',side:'credit',amount:40000},
+   {account:'bank',bankAccount:bank,side:'debit',amount:100000},{account:'opening',side:'credit',amount:180000}],
+  cheques:[{direction:'in',ref:'OLD-IN',due:offset(today,-1),party:'new:1',amount:50000,bankName:'بانک مشتری'},
+   {direction:'out',ref:'OLD-OUT',due:offset(today,10),party:'new:2',amount:30000,bankAccount:bank}]};
+ const sellerName='openseller-'+suffix,sellerPass='Fixture-seller-'+suffix+'!';
+ await seller.post('register',{username:sellerName,password:sellerPass});
+ await c.post('organizations/members',{username:sellerName,role:'seller'},{organization:org.id});
+ await seller.selectOrg(org.id);await seller.selectYear(String(year.id));
+ assertDenied(await seller.call('op/openingImport',{body,idempotencyKey:randomUUID()}),'seller cannot import');
+ assertDenied(await c.call('op/manual',{body:{opening:true,note:'دور زدن افتتاحیه',entries:body.entries},idempotencyKey:randomUUID()}),'legacy route cannot create another opening');
+ for(const broken of [
+  {...body,entries:body.entries.slice(0,-1)},
+  {...body,cheques:[body.cheques[0],{...body.cheques[1],due:'2026-02-31'}]},
+  {...body,cheques:[body.cheques[0],{...body.cheques[1],ref:body.cheques[0].ref}]},
+  {...body,cheques:[body.cheques[0],{...body.cheques[1],bankAccount:999999999}]},
+  {...body,cheques:[body.cheques[0],{...body.cheques[1],bankAccount:undefined,bankName:'بانک بدون حساب'}]},
+  {...body,cheques:[body.cheques[0],{...body.cheques[1],party:'new:3'}]}
+ ])assert.equal((await attempt(broken)).status,400);
+ assert(!(await c.get('data/parties')).some(p=>[name,owner].includes(p.name)));
+ assert.deepEqual(await c.get('data/journal'),[]);
+ assert.deepEqual(await c.get('data/cheques'),[]);
+ const keys=[randomUUID(),randomUUID()],results=await Promise.all(keys.map(key=>attempt(body,key)));
+ assert.deepEqual(results.map(r=>r.status).sort(),[201,400]);
+ const winner=results.findIndex(r=>r.status===201),saved=results[winner].data;
+ assert.deepEqual((await attempt(body,keys[winner])).data,saved);
+ assert.equal((await attempt({...body,note:'سند دیگر'},keys[winner])).status,409);
+ assert.equal((await attempt(body)).status,400);
+ assert.deepEqual((await c.get('data/journal')).map(x=>[x.id,x.source,x.debit,x.credit]),[[saved.id,'opening_import','300000','300000']]);
+ const lines=await c.get('journal/'+saved.id);
+ assert.equal(lines.length,8);
+ const reconciliation=await c.call('bank-reconciliation',{body:{from:today,through:today,scope:'bank_account',
+  statementBasis:'individual_account',accountId:bank,statementOpening:'100000',statementDeposits:'0',statementWithdrawals:'0',statementClosing:'100000'}});
+ assert.equal(reconciliation.status,200,JSON.stringify(reconciliation.data));
+ assert.equal(reconciliation.data.status,'aggregate_totals_match');
+ assert.deepEqual(reconciliation.data.book.daily,[]);
+ const statement=await c.op('bankStatementRecord',{accountId:bank,day:today,reference:'ST-FIXTURE',direction:'deposit',amount:100000});
+ const candidates=await c.call('bank-statement/candidates',{body:{statementId:statement.id,from:today,through:today}});
+ assert.equal(candidates.status,200,JSON.stringify(candidates.data));
+ assert.deepEqual(candidates.data.candidates,[]);
+ assertDenied(await c.call('op/bankStatementLink',{body:{statementId:statement.id,journalLineId:lines.find(l=>l.account==='bank').id},idempotencyKey:randomUUID()}),'initial position is not a statement movement');
+ assert.deepEqual(await c.get('data/payments'),[]);
+ assert.deepEqual(await c.get('data/shifts'),[]);
+ const cheques=await c.get('data/cheques'), incoming=cheques.find(q=>q.ref==='OLD-IN'),outgoing=cheques.find(q=>q.ref==='OLD-OUT');
+ assert.equal(incoming.opening_journal_id,saved.id);
+ assert.equal(outgoing.opening_journal_id,saved.id);
+ assert.deepEqual([incoming.state,incoming.due,outgoing.state,outgoing.opening_bank_account_id],['received',offset(today,-1),'issued',bank]);
+ const balance=async(account,party)=>(await c.get('data/balances')).find(x=>x.account===account&&(!party||x.party===party))?.balance;
+ assert.equal(await balance('receivable',name),'120000');
+ assert.equal(await balance('payable',owner),'-40000');
+ assert.equal(await balance('bank'),'100000');
+ assert.equal(await balance('cheque'),'50000');
+ assert.equal(await balance('issued_cheque',owner),'-30000');
+ assertDenied(await c.call('op/chequeEvent',{body:{cheque:outgoing.id,state:'paid',bankAccount:wrongBank},idempotencyKey:randomUUID()}),'old outgoing cheque bank mismatch');
+ await c.op('chequeEvent',{cheque:incoming.id,state:'collection'});
+ await c.op('chequeEvent',{cheque:incoming.id,state:'cleared',bankAccount:bank});
+ await c.op('chequeEvent',{cheque:outgoing.id,state:'paid'});
+ assert.equal(await balance('receivable',name),'120000');
+ assert.equal(await balance('payable',owner),'-40000');
+ assert.equal(await balance('bank'),'120000');
+ assert.deepEqual((await c.get('data/bankAccounts')).map(row=>[row.id,row.balance]).sort(),[[bank,'120000'],[wrongBank,'0']].sort());
+ const other=await c.post('organizations',{name:'حجرهٔ جدا '+suffix});
+ await c.selectOrg(other.id);await c.selectYear(null);
+ const year2=await c.op('fiscalCreate',{name:'دورهٔ جدا',starts:today,ends:offset(today,30)});
+ await c.op('fiscalActivate',{year:year2.id});await c.selectOrg(other.id);await c.selectYear(String(year2.id));
+ assert.deepEqual(await c.get('data/cheques'),[]);
+ assert.deepEqual(await c.get('data/journal'),[]);
+});

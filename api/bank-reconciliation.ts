@@ -46,20 +46,21 @@ export function bankReconciliationInput(body:unknown){
 // account identifier is present on legacy lines; do not infer one from cheque
 // bank names, bank transaction notes, or payment origin. The whole calculation
 // reads in one SQL snapshot: opening before from, movement through midnight
-// after through, and separate totals for posted bank debits and credits.
+// after through, and separate totals for posted bank debits and credits. Newly
+// imported initial balances are position, never statement transactions.
 export const bankReconciliationQuery=`WITH bounds AS (
  SELECT ($1::date::timestamp AT TIME ZONE 'Asia/Tehran') AS starts_at,
   (($2::date+1)::timestamp AT TIME ZONE 'Asia/Tehran') AS ends_before
 ), book AS (
- SELECT j.id,j.created_at,l.debit::numeric,l.credit::numeric
+ SELECT j.id,j.source,j.created_at,l.debit::numeric,l.credit::numeric
  FROM journal_line l JOIN journal j ON j.id=l.journal_id CROSS JOIN bounds b
  WHERE l.account='bank' AND j.created_at<b.ends_before AND ($3::bigint IS NULL OR l.bank_account_id=$3)
 ), opening AS (
- SELECT COALESCE(sum(debit-credit),0) AS balance FROM book CROSS JOIN bounds b WHERE book.created_at<b.starts_at
+ SELECT COALESCE(sum(debit-credit),0) AS balance FROM book CROSS JOIN bounds b WHERE book.created_at<b.starts_at OR book.source='opening_import'
 ), daily AS (
  SELECT (book.created_at AT TIME ZONE 'Asia/Tehran')::date AS day,
   sum(debit) AS deposits,sum(credit) AS withdrawals,count(DISTINCT id) AS count
- FROM book CROSS JOIN bounds b WHERE book.created_at>=b.starts_at
+ FROM book CROSS JOIN bounds b WHERE book.created_at>=b.starts_at AND book.source<>'opening_import'
  GROUP BY 1
 ), rollup AS (
  SELECT COALESCE(sum(deposits),0) AS deposits,COALESCE(sum(withdrawals),0) AS withdrawals,

@@ -323,15 +323,53 @@
       </div>
     }
     @if(panel==='manual'){
-     <div class="section-title"><h3>بدهکار و بستانکار</h3><button class="ghost" type="button" (click)="addEntry()">＋ ردیف</button></div>
+     @if(isOpening){
+      <p class="demo-info">فقط برای شروع کار در سازمان تازه. ماندهٔ اشخاص را <strong>جدا از مبالغ چک‌های باز</strong> وارد کنید. چک‌های اول دوره به‌عنوان دریافت یا پرداخت امروز ثبت نمی‌شوند. برای سال بعد از انتقال ماندهٔ سال مالی استفاده کنید.</p>
+      <section class="fiscal-review-block">
+       <div class="section-title"><h3>طرف‌حساب جدید</h3><button type="button" class="ghost" [disabled]="openingPeople.length>=30" (click)="addOpeningParty()">＋ تعریف در همین فرم</button></div>
+       @if(openingPeople.length){<p class="muted">شخص جدید را در ردیف مانده یا چک انتخاب کنید. ایجاد شخص و ثبت سند با هم انجام می‌شوند.</p>}
+       @for(p of openingPeople;track p;let i=$index){
+        <div class="fields">
+         <label>نام طرف‌حساب جدید <input [id]="'opening-party-'+p.key" [(ngModel)]="p.name" (ngModelChange)="dirty=true" autocomplete="off"></label>
+         <label>نوع طرف‌حساب جدید <select [(ngModel)]="p.role" (ngModelChange)="dirty=true"><option value="buyer">مشتری</option><option value="owner">صاحب‌بار</option></select></label>
+         <label>کد (اختیاری) <input faNumber="identifier" [(ngModel)]="p.code" (ngModelChange)="dirty=true" autocomplete="off"></label>
+         <label>تلفن (اختیاری) <input faNumber="identifier" inputmode="tel" [(ngModel)]="p.phone" (ngModelChange)="dirty=true" autocomplete="off"></label>
+         <button type="button" class="ghost" (click)="removeOpeningParty(i)">حذف طرف‌حساب جدید</button>
+        </div>
+       }
+      </section>
+     }
+     <div class="section-title"><h3>{{isOpening?'ماندهٔ اول دوره':'بدهکار و بستانکار'}}</h3><button class="ghost" type="button" [disabled]="entries.length>=50" (click)="addEntry()">＋ ردیف</button></div>
+     @if(isOpening){<p class="muted">مبالغ بدهکار و بستانکار را با ماندهٔ تأییدشدهٔ دفتر تطبیق دهید. در صورت نیاز ردیف مقابل «افتتاحیه» را خودتان وارد کنید. برای ماندهٔ بانک یا چک پرداختی، حساب بانکی باید از قبل تعریف شده باشد.</p>}
      <div class="data-grid">@for(e of entries;track e;let i=$index){<div class="entry-row journal-row">
-      <div class="form-field">حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;e.bankAccount='';dirty=true" /></div>
-      @if(e.account==='bank'&&bankOptions.length){<div class="form-field journal-bank">حساب بانکی <m-combo label="حساب بانکی ردیف سند" [options]="bankOptions" [value]="e.bankAccount||''" (valueChange)="e.bankAccount=$event;dirty=true" /></div>}
-      <label>سمت<select [(ngModel)]="e.side" (ngModelChange)="dirty=true"><option value="debit">بدهکار</option><option value="credit">بستانکار</option></select></label>
-      <div class="form-field">طرف حساب <m-combo label="طرف حساب ردیف" [options]="parties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></div>
+      <div class="form-field">حساب <m-combo label="حساب" [options]="journalAccounts" [value]="e.account" (valueChange)="chooseJournalAccount(e,$event)" /></div>
+      @if(e.account==='bank'&&(isOpening||bankOptions.length)){<div class="form-field journal-bank">حساب بانکی <m-combo label="حساب بانکی ردیف سند" [options]="bankOptions" [value]="e.bankAccount||''" (valueChange)="e.bankAccount=$event;dirty=true" /></div>}
+      <label>سمت<select [(ngModel)]="e.side" (ngModelChange)="dirty=true" [disabled]="isOpening&&(e.account==='receivable'||e.account==='payable')"><option value="debit">بدهکار</option><option value="credit">بستانکار</option></select></label>
+      @if(journalNeedsParty(e.account)){<div class="form-field">طرف حساب <m-combo label="طرف حساب ردیف" [options]="journalParties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></div>}
       <label>مبلغ ({{currencyLabel}})<input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="e.amount" (ngModelChange)="dirty=true" (blur)="e.amount=tidy(e.amount)">@if(fieldWords(e.amount)){<span class="amount-spelling">{{fieldWords(e.amount)}}</span>}</label>
-      <button type="button" class="icon-btn" [disabled]="entries.length<3" (click)="entries.splice(i,1);dirty=true" aria-label="حذف ردیف سند">×</button>
+      <button type="button" class="icon-btn" [disabled]="!isOpening&&entries.length<3" (click)="entries.splice(i,1);dirty=true" aria-label="حذف ردیف سند">×</button>
      </div>}</div>
+     @if(isOpening){
+      @let totals=openingTotals;
+      <p class="demo-info" aria-live="polite">مانده‌ها: بدهکار <b>{{format(totals.debit,'money')}}</b> · بستانکار <b>{{format(totals.credit,'money')}}</b> · اختلاف <b>{{format(totals.debit-totals.credit,'money')}}</b> {{currencyLabel}}</p>
+      <section class="fiscal-review-block">
+       <div class="section-title"><h3>چک‌های باز اول دوره</h3><button type="button" class="ghost" [disabled]="openingCheques.length>=30" (click)="addOpeningCheque()">＋ چک اول دوره</button></div>
+       @if(openingCheques.length){<p class="muted">سطر مقابل هر چک در حساب «افتتاحیه» قرار می‌گیرد؛ ماندهٔ اشخاص و حساب بانکی همین حالا تغییر نمی‌کند.</p>}
+       @for(q of openingCheques;track q;let i=$index){
+        <div class="fields">
+         <label>نوع چک اول دوره <select [ngModel]="q.direction" (ngModelChange)="setOpeningDirection(q,$event)"><option value="in">دریافتی</option><option value="out">پرداختی</option></select></label>
+         <div class="form-field">طرف‌حساب چک <m-combo label="طرف‌حساب چک" [options]="journalParties" [value]="q.party" (valueChange)="q.party=$event;dirty=true" /></div>
+         <label>شناسه چک اول دوره <input faNumber="identifier" [(ngModel)]="q.ref" (ngModelChange)="dirty=true" autocomplete="off"></label>
+         <div class="form-field">سررسید چک اول دوره <m-persian-date label="سررسید چک اول دوره" [value]="q.due" (valueChange)="q.due=$event;dirty=true" /></div>
+         <label>مبلغ چک ({{currencyLabel}})<input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="q.amount" (ngModelChange)="dirty=true">@if(fieldWords(q.amount)){<span class="amount-spelling">{{fieldWords(q.amount)}}</span>}</label>
+         @if(q.direction==='out'){<div class="form-field">حساب بانکی چک پرداختی <m-combo label="حساب بانکی چک پرداختی" [options]="bankOptions" [value]="q.bankAccount" (valueChange)="q.bankAccount=$event;dirty=true" /></div>}
+         @else{<label>نام بانک چک<input [(ngModel)]="q.bankName" (ngModelChange)="dirty=true" autocomplete="off"></label>}
+         <button type="button" class="ghost" (click)="openingCheques.splice(i,1);dirty=true">حذف چک اول دوره</button>
+        </div>
+       }
+       @if(openingCheques.length){<p class="muted">جمع چک‌های دریافتی: {{format(totals.incoming,'money')}} · پرداختی: {{format(totals.outgoing,'money')}} {{currencyLabel}}</p>}
+      </section>
+     }
     }
    </fieldset>
   }

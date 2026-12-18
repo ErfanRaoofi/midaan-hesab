@@ -432,7 +432,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  const bCheque=await op('cheque',{party:buyer,ref:'ATTR-'+suffix,amount:22000,due:dayForRule,direction:'in'});
  await op('chequeEvent',{cheque:bCheque.id,state:'collection'});
  await op('chequeEvent',{cheque:bCheque.id,state:'cleared',bankAccount:bA});
- await op('manual',{note:'افتتاحیهٔ آزمایشی',opening:true,entries:[
+ await op('manual',{note:'اصلاح ماندهٔ آزمایشی',entries:[
   {account:'bank',bankAccount:bA,side:'debit',amount:5000},{account:'opening',side:'credit',amount:5000}
  ]});
  const bankLot=(await op('lot',{product,owner,kind:'consignment',grams:3000})).id;
@@ -531,7 +531,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(walkInRefund.refund,10000);
  // Prior customer receivable is immutable and excludes the same counterparty's supplier balance.
  const credit={buyer:walkInOwner,lines:[{lot:walkInLot,grams:1000,price:1000}]};
- await op('manual',{note:'ماندهٔ افتتاحیه فروش روزانه',opening:true,entries:[
+ await op('manual',{note:'ماندهٔ نمونه برای فروش روزانه',entries:[
   {account:'receivable',side:'debit',party:walkInOwner,amount:25000},{account:'opening',side:'credit',amount:25000}]});
  const parallelCredit=await Promise.all([c('op/sale',credit,id()),other('op/sale',credit,id())]);
  assert.deepEqual(parallelCredit.map(r=>r.status),[201,201]);
