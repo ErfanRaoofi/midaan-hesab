@@ -65,6 +65,13 @@
     <div class="info-bar"><div><b>{{fiscalStatus?.['name']?'سال فعال: '+fiscalStatus?.['name']:'سال مالی فعال انتخاب نشده است'}}</b>
      <p>با فعال‌سازی، ثبت‌های جدید فقط در تاریخ کاریِ یک سال فعال انجام می‌شوند. پروندهٔ سال، صورت انتقال را بدون تکرار سند یا موجودی نشان می‌دهد.</p></div></div>
    }
+   @if(page.id==='parties'){
+    <div class="definition-filters" role="group" aria-label="دسته‌بندی طرف‌حساب‌ها">
+     <button type="button" class="ghost" [attr.aria-pressed]="partyGroup===''" (click)="setPartyGroup('')">همه</button>
+     @for(role of partyRoles;track role.key){<button type="button" class="ghost" [attr.aria-pressed]="partyGroup===role.key" (click)="setPartyGroup(role.key)">{{role.label}}</button>}
+     <button type="button" class="ghost" [attr.aria-pressed]="partyGroup==='none'" (click)="setPartyGroup('none')">بدون دسته</button>
+    </div>
+   }
    @if(nearDueReport){
     <div class="due-filters">
      <label>بازه <select aria-label="بازه" [(ngModel)]="dueBand" (ngModelChange)="cursor=0"><option value="">همه</option><option value="overdue">سررسید گذشته</option><option value="today">امروز</option><option value="tomorrow">فردا</option></select></label>
@@ -85,7 +92,7 @@
      <tbody>
      @for(rec of filtered;track $index;let i=$index){<tr [class.selected]="i===cursor" [id]="'row-'+i" [attr.tabindex]="i===cursor?0:-1" (click)="cursor=i" (keydown.enter)="detail(rec)">
       @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'"><span [attr.title]="showWords&&col[2]==='money'?words(rec[col[0]]):null">{{format(rec[col[0]],col[2])}}</span></td>}
-      @if(showDetail()){<td><button class="link-btn" type="button" (click)="detail(rec)">مشاهده ←</button></td>}
+      @if(showDetail()){<td><button class="link-btn" type="button" (click)="detail(rec)">{{canEditDefinition?'ویرایش':'مشاهده'}} ←</button></td>}
      </tr>}
      @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+(showDetail()?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
      </tbody></table>
@@ -118,6 +125,9 @@
    <fieldset [disabled]="busy||uncertain">
     @if(scopedSale){<p class="demo-info">بار شمارهٔ {{asId(model['consignmentLot'])}} · {{anonymousCash?'نقدی بدون نام؛ کل مبلغ به صندوق می‌رود.':'فروش به شخص؛ برای نسیه مبلغ دریافتی را صفر بگذارید.'}}</p>}
     @if(scopedSettlement){<p class="demo-info">@if(model['settleManifest']){صافی فقط برای اقلام حق‌العمل‌کاری پروندهٔ {{consignmentCase?.['waybill']??asId(model['settleManifest'])}} است.}@else{صافی فقط برای بار شمارهٔ {{asId(model['settleLot'])}} است.} نرخ را به درصد واقعی بزنید؛ مثلاً ۸ برای هشت درصد.</p>}
+    @if(panel==='product'||panel==='productEdit'){<p class="demo-info">واحد در شناسنامهٔ کالا ذخیره می‌شود. وزن و نرخ فروش همچنان بر مبنای کیلوگرم‌اند.</p>}
+    @if(panel==='userDisplayName'){<p class="demo-info">فقط نام نمایشی این حجره تغییر می‌کند؛ شناسهٔ ورود، رمز و سطح دسترسی ثابت می‌مانند.</p>}
+    @if(panel==='chequebook'){<p class="demo-info">تعریف دسته‌چک سند نمی‌سازد. شمارهٔ برگ در زمان ثبت چک پرداختی مشخص می‌شود.</p>}
     <div class="fields">
     @for(f of formFields;track f.key){<div class="form-field" [class.field-note]="f.key==='note'">
       <span>{{labelUnit(f.label)}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
@@ -126,11 +136,16 @@
       <input faNumber [attr.inputmode]="f.kind==='weight'||(scopedSettlement&&f.key==='rateBp')||(f.kind==='money'&&unit==='toman')?'decimal':'numeric'" [attr.aria-label]="labelUnit(f.label)" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" (blur)="model[f.key]&&change(f.key,tidy(model[f.key]))" autocomplete="off">
       @if(f.kind==='money'&&fieldWords(model[f.key]||'')){<span class="amount-spelling">{{fieldWords(model[f.key]||'')}}</span>}}
       @else if(f.kind==='identifier'){
-      <input faNumber="identifier" [attr.inputmode]="f.key==='phone'?'tel':null" [attr.aria-label]="labelUnit(f.label)" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" autocomplete="off">}
+      <input faNumber="identifier" [attr.inputmode]="f.key==='phone'?'tel':null" [attr.aria-label]="labelUnit(f.label)" [readonly]="panel==='productEdit'&&f.key==='code'" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" autocomplete="off">}
       @else if(f.kind==='date'){<m-persian-date [label]="f.label" [value]="model[f.key]||''" (valueChange)="change(f.key,$event)" />}
       @else{<input [type]="f.kind==='password'?'password':'text'" [attr.aria-label]="labelUnit(f.label)" [value]="model[f.key]||''" (input)="change(f.key,$any($event.target).value)" autocomplete="off">}
     </div>}
     </div>
+    @if(editingParty){
+     <fieldset class="definition-filters party-roles"><legend>دسته‌بندی طرف‌حساب (می‌توانید چند مورد انتخاب کنید)</legend>
+      @for(role of partyRoles;track role.key){<label><input type="checkbox" [checked]="hasPartyRole(role.key)" (change)="togglePartyRole(role.key,$any($event.target).checked)">{{role.label}}</label>}
+     </fieldset>
+    }
     @if(panel==='sentResult'){
      <div class="info-bar"><div><b>ثبت نتیجهٔ همین نوبت</b>
       @if(shipmentProjection;as result){

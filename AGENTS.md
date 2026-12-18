@@ -9,6 +9,8 @@ These rules apply to this repository. Developer coordination is in this file; ta
 
 ## Preserve accounting and interface behavior
 
+- Classifications in Definitions are descriptive, not accounting rules or privileges. Do not infer roles for existing counterparties or convert catalog units into grams without a reviewed model. Link chequebook leaves to the explicit tenant bank account; reject range overlap or reuse and use the same account on payment.
+
 - Keep money as exact integer rials and weight as integer grams at the API and database boundaries. Rial/toman conversion is a display and input concern. Never change historical postings or rounding implicitly in a UI change.
 - Use the shared Solar Hijri picker for editable user dates. Keep date-only API values in Gregorian `YYYY-MM-DD`, use Asia/Tehran for “today,” and reject invalid dates rather than normalizing them forward.
 - Resolve organization membership and fiscal context on the server for every business request. Use the validated tenant schema in a transaction, never an arbitrary client schema or pooled session-wide search path. Reject stale or cross-session context headers and keep closed-year views read-only and period-scoped.

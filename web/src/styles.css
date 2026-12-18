@@ -328,3 +328,10 @@ m-paper-heading{display:block}
  body:has(#midaan-print-host) midaan-app{display:none!important}
  #midaan-print-host{display:block!important;direction:rtl}
 }
+
+.definition-filters{display:flex;flex-wrap:wrap;gap:7px;margin-block:0 12px}
+.definition-filters [aria-pressed=true]{background:var(--pale);color:var(--accentDeep);border-color:#9ebcac}
+.party-roles{padding:10px 12px;border:1px solid var(--line);border-radius:8px}
+.party-roles legend{font-weight:bold;padding-inline:5px}
+.party-roles label{min-height:36px;display:inline-flex;align-items:center;gap:5px;margin-inline-end:10px}
+.party-roles input{width:18px;height:18px;accent-color:var(--accent)}

@@ -349,6 +349,39 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(timeline[0].reversed_by,'admin');
  const same=(await c('bank-reconciliation',comparison)).data.book;
  assert.deepEqual(same,afterBank,'matching must not change any financial posting');
+ // Definitions from the training: no ledger side effects until the real cheque workflow.
+ await op('userDisplayName',{recordId:actor,name:'مدیر آزمایش'});
+ const profile=(await c('data/users')).data.find(x=>String(x.id)===String(actor));
+ assert.equal(profile.display_name,'مدیر آزمایش');assert.equal(profile.username,'admin');assert.equal(profile.role,'admin');
+ assert.notEqual((await other('op/userDisplayName',{recordId:actor,name:'غیرمجاز'},id())).status,201);
+ const beforeDefinitions=(await pg.query('SELECT count(*)::text AS count FROM journal')).rows[0].count;
+ const unit=await op('measurementUnit',{name:'جعبه '+suffix});
+ assert.equal((await c('op/measurementUnit',{name:'جعبه    '+suffix},id())).status,400);
+ const classified=await op('party',{name:'شخص چندنقشی '+suffix,code:'PE-'+suffix,businessRoles:['owner','buyer'],city:'تهران'});
+ assert.deepEqual((await c('data/parties')).data.find(x=>x.id===classified.id).business_roles,['owner','buyer']);
+ assert.equal((await c('op/party',{name:'کد تکراری',code:'PE-'+suffix.toUpperCase()},id())).status,400);
+ assert.equal((await c('op/party',{name:'طبقه نامعتبر',businessRoles:['bank']},id())).status,400);
+ await op('partyEdit',{recordId:classified.id,name:'شخص به‌روزشده '+suffix,code:'PE-'+suffix,businessRoles:['owner','partner']});
+ await op('productEdit',{recordId:product,code:'T-'+suffix,name:'سیب جدید',unit:unit.id,description:'فقط شناسنامه'});
+ assert.equal((await c('data/products')).data.find(x=>x.id===product).unit,'جعبه '+suffix);
+ assert.equal((await c('invoice/'+first.id)).data.lines[0].product_label,'سیب تست');
+ assert.equal((await c('op/productEdit',{recordId:product,code:'changed',name:'غیرمجاز',unit:unit.id},id())).status,400);
+ assert((await c('data/chartSetup')).data.some(x=>x.code==='receivable'));
+ const definition={account:bA,code:'BOOK-'+suffix,title:'دسته نمونه',first:501,last:510};
+ const book=await op('chequebook',definition);
+ assert.equal((await c('op/chequebook',{...definition,code:'OVERLAP',first:505,last:514},id())).status,400);
+ assert.equal((await pg.query('SELECT count(*)::text AS count FROM journal')).rows[0].count,beforeDefinitions);
+ const bookIssue={party:classified.id,ref:'BOOK-CH-'+suffix,amount:1234,due:dayForRule,direction:'out',book:book.id,leaf:501};
+ assert.equal((await c('op/cheque',{...bookIssue,leaf:511},id())).status,400);
+ assert.equal((await c('op/cheque',{...bookIssue,direction:'in'},id())).status,400);
+ const issuedBook=await op('cheque',bookIssue);
+ assert.equal((await c('op/cheque',{...bookIssue,ref:'ANOTHER-'+suffix},id())).status,400);
+ assert.equal((await c('op/chequeEvent',{cheque:issuedBook.id,state:'paid',bankAccount:bB},id())).status,400);
+ await op('chequeEvent',{cheque:issuedBook.id,state:'paid'});
+ assert.equal((await c('data/chequebooks')).data.find(x=>x.id===book.id).issued_count,'1');
+ assert.equal(BigInt((await c('bank-reconciliation',by(bA))).data.book.closing),125766n);
+ assert.equal(BigInt((await c('bank-reconciliation',by(bB))).data.book.closing),-40000n);
+
 
 
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){

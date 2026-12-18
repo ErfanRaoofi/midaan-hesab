@@ -38,8 +38,8 @@ export async function makeTraining(migrations,{empty=false}={}){
   await c.query("INSERT INTO app_user(username,digest,role) VALUES($1,$2,'accountant'),($3,$2,'warehouse')",['demo-accountant',digest,'demo-warehouse']);
   if(empty)return {admin,seller};
   const op=(k,d={},a=admin)=>execute(c,a,k,d);
-  const buyer=await op('party',{name:'خریدار نمونهٔ بهار'});
-  const owner=await op('party',{name:'صاحب‌بار نمونهٔ سرو'});
+  const buyer=await op('party',{name:'خریدار نمونهٔ بهار',businessRoles:['buyer']});
+  const owner=await op('party',{name:'صاحب‌بار نمونهٔ سرو',businessRoles:['owner']});
   await op('party',{name:'بارکن نمونهٔ دنا'});
   const first=await op('product',{code:'P01',name:'سیب قرمز'});
   const second=await op('product',{code:'P02',name:'پرتقال'});
