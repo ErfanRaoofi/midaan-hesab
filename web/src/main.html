@@ -5,7 +5,12 @@
    <div><button class="ghost" type="button" (click)="changeWorkspace()">تغییر سازمان یا سال</button> <button class="ghost" type="button" (click)="logout()">خروج</button></div>
   </header>
   @if(onboardingError){<div class="alert" role="alert">{{onboardingError}}</div>}
-  @if(archiveRecord){<m-fiscal-review [record]="archiveRecord" [unit]="unit" />}
+  @if(archiveRecord){
+   <div class="archive-print"><button class="primary" type="button" (click)="print()" aria-label="چاپ گزارش A4">چاپ گزارش <bdi>A4</bdi></button></div>
+   <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="بایگانی سال مالی" [organization]="paperOrganization" [demo]="demo"/>
+    <m-fiscal-review [record]="archiveRecord" [unit]="unit" />
+   </article>
+  }
  </main>
 }
 @else if(!me){
@@ -51,6 +56,7 @@
      <p class="muted">مبلغ‌ها همیشه به ریال در پایگاه داده ذخیره می‌شوند. هر ۱۰ ریال یک تومان است و تبدیل گرد نمی‌شود.</p>
      <label class="check-label"><input type="checkbox" [checked]="showWords" (change)="showWords=$any($event.target).checked;persistPrefs()"> نمایش مبلغ به حروف</label>
      <div class="currency-example"><strong>{{format(12345678,'money')}} {{currencyLabel}}</strong>@if(showWords){<span class="amount-spelling">{{words(12345678)}}</span>}</div>
+     <label>قالب پیش‌فرض چاپ فاکتور<select aria-label="قالب پیش‌فرض چاپ فاکتور" [value]="invoicePaper" (change)="setInvoicePaper($any($event.target).value)"><option value="A5">برگهٔ A5</option><option value="80">رول حرارتی ۸۰ میلی‌متر</option><option value="58">رول حرارتی ۵۸ میلی‌متر</option></select></label>
      <label>صفحهٔ شروع<select aria-label="صفحهٔ شروع" [value]="startPage" (change)="setStart($any($event.target).value)"><option value="dashboard">داشبورد</option><option value="invoices">فروش روزانه (در صورت دسترسی)</option></select></label>
      @if(prefsNotice){<p class="muted" role="status">{{prefsNotice}}</p>}
     </section>
@@ -290,6 +296,7 @@
    </tbody></table></div><button class="ghost" type="button" [disabled]="busy" (click)="backToStatementRows()">بازگشت به صورت‌حساب</button>
   }
   @if(panel==='bankReviewItem'&&bankResult;as bank){
+   <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="مقایسهٔ دفتر بانک" [caption]="bank['label']" [organization]="paperOrganization" [demo]="demo"/>
    <section class="fiscal-summary"><h3>{{bank['status']==='aggregate_totals_match'?'جمع‌های واردشده با دفتر برابرند':bank['status']==='statement_inconsistent'?'جمع‌های خود صورت‌حساب هم‌خوان نیستند':'بین دفتر و جمع صورت‌حساب اختلاف هست'}}</h3>
     <p>{{format(bank['from'],'date')}} تا {{format(bank['through'],'date')}} · واحد: {{currencyLabel}}</p>
     <p>{{bank['label']}}. @if(bank['scope']==='bank_account'){ثبت‌های قدیمیِ بدون انتساب در این نتیجه نیستند.} این نتیجه تطبیق تراکنش‌به‌تراکنش نیست.</p></section>
@@ -301,6 +308,7 @@
     @for(d of bank['book']['daily'];track d.day){<tr><td>{{format(d.day,'date')}}</td><td>{{format(d.deposits,'money')}}</td><td>{{format(d.withdrawals,'money')}}</td></tr>}
     @empty{<tr><td colspan="3">در این بازه گردش بانکی ثبت نشده است.</td></tr>}
    </tbody></table></div></details>
+   </article>
    <button class="ghost" type="button" (click)="open('bankReview',model)">ویرایش ارقام مقایسه</button>
   }
   @if(panel==='consignmentItem'&&consignmentCase;as cargo){
@@ -334,20 +342,46 @@
    }
   }
   @if(panel==='receipt'&&invoice){
-   <article id="print-area" class="receipt">
-    <div class="receipt-head"><div><h3>فاکتور فروش</h3><p>خریدار: {{invoice['buyer']}}</p></div><div><b>شماره {{asId(invoice['id'])}}</b><p>{{format(invoice['created_at'],'date')}}</p></div></div>
+   <article id="print-area" class="receipt paper" [class.paper-a5]="invoicePaper==='A5'" [class.paper-roll80]="invoicePaper==='80'" [class.paper-roll58]="invoicePaper==='58'">
+   @if(invoicePaper==='A5'){
+    <m-paper-heading size="A5" title="فاکتور فروش" [caption]="'خریدار: '+invoice['buyer']" [reference]="asId(invoice['id'])"
+     [date]="format(invoice['created_at'],'date')" [organization]="paperOrganization" [demo]="demo"/>
     <table><thead><tr><th>کالا</th><th>کیلوگرم</th><th>{{currencyLabel}}/کیلو</th><th>تخفیف</th><th>جمع ({{currencyLabel}})</th></tr></thead><tbody>
     @for(l of invoice['lines'];track l.id){<tr><td>{{l.product_label}}</td><td>{{format(l.grams,'weight')}}</td><td>{{format(l.price,'money')}}</td><td>{{format(l.discount,'money')}}</td><td>{{format(l.amount,'money')}}</td></tr>}</tbody></table>
-    <div class="receipt-totals"><div><span>جمع اولیه</span><b>{{format(invoice['total'],'money')}} {{currencyLabel}}</b></div><div><span>نقدی هنگام ثبت</span><b>{{format(invoice['received'],'money')}} {{currencyLabel}}</b></div><div><span>کارت یا حوالهٔ ثبت‌شده</span><b>{{format(invoice['bank_received'],'money')}} {{currencyLabel}}</b></div><div><span>نسیه هنگام ثبت</span><b>{{format(issuedDue,'money')}} {{currencyLabel}}</b></div></div>
+    <div class="receipt-totals"><div class="paper-emphasis"><span>جمع اولیه</span><b>{{format(invoice['total'],'money')}} {{currencyLabel}}</b></div><div><span>نقدی هنگام ثبت</span><b>{{format(invoice['received'],'money')}} {{currencyLabel}}</b></div><div><span>کارت یا حوالهٔ ثبت‌شده</span><b>{{format(invoice['bank_received'],'money')}} {{currencyLabel}}</b></div><div><span>نسیه هنگام ثبت</span><b>{{format(issuedDue,'money')}} {{currencyLabel}}</b></div></div>
     @if(showWords){<p class="amount-spelling">جمع به حروف: {{words(invoice['total'])}}</p>}
-    <p class="muted">این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</p>
+    <footer class="paper-note">مبالغ به {{currencyLabel}}. این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</footer>
+   }@else{
+    <div class="thermal-content">
+     <header class="thermal-header"><b>{{paperOrganization||'میدان حساب'}}</b><h3>رسید فروش</h3>
+      @if(demo){<span>سند تمرینی، فاقد اعتبار</span>}
+      <p>فاکتور {{asId(invoice['id'])}}<br>{{format(invoice['created_at'],'date')}}</p>
+      <p>{{invoice['buyer']}}</p>
+     </header>
+     <ol class="thermal-lines" aria-label="اقلام رسید حرارتی">
+      @for(l of invoice['lines'];track l.id){<li>
+       <div><strong>{{l.product_label}}</strong><b>{{format(l.amount,'money')}}</b></div>
+       <small>{{format(l.grams,'weight')}} کیلو × {{format(l.price,'money')}} @if(+l.discount){ · تخفیف {{format(l.discount,'money')}} }</small>
+      </li>}
+     </ol>
+     <dl class="thermal-total"><div><dt>جمع ({{currencyLabel}})</dt><dd>{{format(invoice['total'],'money')}}</dd></div></dl>
+     <dl class="thermal-pay">
+      <div><dt>نقدی</dt><dd>{{format(invoice['received'],'money')}}</dd></div>
+      <div><dt>بانکی</dt><dd>{{format(invoice['bank_received'],'money')}}</dd></div>
+      <div><dt>نسیه هنگام صدور</dt><dd>{{format(issuedDue,'money')}}</dd></div>
+     </dl>
+     <p class="thermal-note">این رسید وضعیت زمان صدور فاکتور را نشان می‌دهد.</p>
+    </div>
+   }
    </article>
    @if(receiptConsignment){<button class="ghost" type="button" (click)="detail({id:receiptConsignment},receiptManifest?'consignmentCases':'consignmentLots')">بازگشت به پروندهٔ بار</button>}
    @if(can('return')){<button class="ghost" type="button" (click)="open('return')">ثبت مرجوعی</button>}
   }
   @if(panel==='settlementItem'&&settlement){
-   <article id="print-area" class="receipt"><h3>صافی صاحب‌بار · {{asId(settlement['id'])}}</h3><p>{{settlement['owner']}} · کارمزد {{percentText(settlement['rate_bp'])}} @if(settlement['consignment_lot_id']){ · بار {{asId(settlement['consignment_lot_id'])}} }@if(settlement['consignment_manifest_id']){ · پرونده {{asId(settlement['consignment_manifest_id'])}} }</p>
-    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(settlement['net'])}}</p>}<p>{{settlement['note']}}</p>
+   <article id="print-area" class="receipt paper paper-a5"><m-paper-heading size="A5" title="صافی صاحب‌بار" [caption]="settlement['owner']"
+     [reference]="asId(settlement['id'])" [date]="format(settlement['created_at'],'date')" [organization]="paperOrganization" [demo]="demo"/>
+    <p class="paper-context"><b>کارمزد {{percentText(settlement['rate_bp'])}}</b> @if(settlement['consignment_lot_id']){ · بار {{asId(settlement['consignment_lot_id'])}} }@if(settlement['consignment_manifest_id']){ · پرونده {{asId(settlement['consignment_manifest_id'])}} }</p>
+    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div [class.paper-emphasis]="x[0]==='net'"><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(settlement['net'])}}</p>}<p>{{settlement['note']}}</p>
     @if(settlement['rule_label']){<p class="muted">نسخهٔ کارمزد: {{settlement['rule_label']}}</p>}
     @if(settlement['lines']?.length){<table aria-label="اقلام صافی قطعی"><thead><tr><th>کالا</th><th>خریدار</th><th>فاکتور</th><th>مبلغ زمان صافی ({{currencyLabel}})</th></tr></thead>
      <tbody>@for(line of settlement['lines'];track line.line_id){<tr><td>{{line.product}}</td><td>{{line.buyer}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody></table>}
@@ -355,6 +389,7 @@
    </article>
   }
   @if(panel==='partyStatementItem'&&partyStatement;as statement){
+   <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="گردش طرف‌حساب" [caption]="statement['party']" [organization]="paperOrganization" [demo]="demo"/>
    <section class="fiscal-summary"><p class="kicker">صورت گردش مطالبات و بدهی</p><h3>{{statement['party']}}</h3>
     <p>{{statement['from_day']?format(statement['from_day'],'date'):'از ابتدا'}} تا {{statement['through_day']?format(statement['through_day'],'date'):'آخرین ثبت'}}</p>
    </section>
@@ -367,32 +402,40 @@
     <tbody>@for(e of statement['entries'];track e.journal_id){<tr><td>{{format(e.work_date,'date')}}</td><td>{{asId(e.journal_id)}} · {{format(e.source,'label')}}</td><td>{{e.note||'—'}}</td>
     <td>{{format(e.receivable_change,'money')}}</td><td>{{format(e.payable_change,'money')}}</td><td>{{format(e.receivable,'money')}}</td><td>{{format(e.payable,'money')}}</td></tr>}</tbody></table></div>
    }@else{<p class="muted">گردشی در این بازه ثبت نشده است.</p>}
+   </article>
   }
   @if(panel==='storageItem'&&storageReceipt;as bill){
-   <article id="print-area" class="receipt"><h3>قبض خدمت سردخانه · {{bill['ref']}}</h3>
-    <p>{{bill['owner']}} · {{bill['product']}} · {{bill['warehouse']}}</p>
+   <article id="print-area" class="receipt paper paper-a5">
+    <m-paper-heading size="A5" title="قبض خدمت سردخانه" [caption]="bill['owner']+' · '+bill['product']+' · '+bill['warehouse']"
+     [reference]="bill['ref']" [date]="format(bill['work_day'],'date')==='—'?'':format(bill['work_day'],'date')" [organization]="paperOrganization" [demo]="demo"/>
     <div class="receipt-totals">
      <div><span>بازهٔ خدمت</span><b>{{format(bill['starts_on'],'date')}} تا {{format(bill['ends_on'],'date')}}</b></div>
      <div><span>روز</span><b>{{asId(bill['days'])}}</b></div>
      <div><span>تعرفهٔ روزانه</span><b>{{format(bill['rate'],'money')}} {{currencyLabel}}</b></div>
-     <div><span>مبلغ قبض</span><b>{{format(bill['total'],'money')}} {{currencyLabel}}</b></div>
+     <div class="paper-emphasis"><span>مبلغ قبض</span><b>{{format(bill['total'],'money')}} {{currencyLabel}}</b></div>
     </div><p>{{bill['note']}}</p>
    </article>
   }
   @if(panel==='intakeItem'&&manifest;as record){
-   <article id="print-area" class="receipt">
-    <div class="receipt-head"><div><h3>رسید بارنامه {{record['waybill']}}</h3><p>{{record['owner']}} · {{record['warehouse']}}</p></div>
-     <div>{{format(record['work_day'],'date')}}<p>{{record['origin']||'—'}} · {{record['vehicle']||'—'}}</p></div></div>
+   <article id="print-area" class="receipt paper paper-a5">
+    <m-paper-heading size="A5" [title]="'رسید بارنامه '+record['waybill']" [caption]="record['owner']+' · '+record['warehouse']"
+     [reference]="record['waybill']" [date]="format(record['work_day'],'date')" [organization]="paperOrganization" [demo]="demo"/>
+    <p class="paper-context">مبدأ: {{record['origin']||'—'}} · خودرو: {{record['vehicle']||'—'}}</p>
     <div class="table-area"><table><thead><tr><th>کالا</th><th>بار</th><th>خالص (کیلو)</th><th>ناخالص (کیلو)</th><th>ظرف (کیلو)</th></tr></thead>
     <tbody>@for(line of record['lines'];track line.lot_id){<tr><td>{{line.product}}</td><td>{{asId(line.lot_id)}}</td><td>{{format(line.grams,'weight')}}</td><td>{{format(line.gross_g,'weight')}}</td><td>{{format(line.tare_g,'weight')}}</td></tr>}</tbody>
     </table></div><p>{{record['carrier']}} {{record['note']}}</p>
    </article>
   }
-  @if(panel==='fiscalItem'&&fiscal){<m-fiscal-review [record]="fiscal" [unit]="unit" />}
+  @if(panel==='fiscalItem'&&fiscal){
+   <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="پروندهٔ سال مالی" [organization]="paperOrganization" [demo]="demo"/>
+    <m-fiscal-review [record]="fiscal" [unit]="unit" />
+   </article>
+  }
   @if(panel==='journalItem'){
+   <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="سند حسابداری" [reference]="journalReference" [organization]="paperOrganization" [demo]="demo"/>
    <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار ({{currencyLabel}})</th><th>بستانکار ({{currencyLabel}})</th></tr></thead><tbody>
    @for(l of journal;track l['id']){<tr><td>{{format(l['account'],'label')}} @if(l['account']==='bank'){ · {{l['bank_label']??'بدون انتساب'}} }</td><td>{{l['party']||'—'}}</td><td>{{format(l['debit'],'money')}}</td><td>{{format(l['credit'],'money')}}</td></tr>}
-   </tbody></table>
+   </tbody></table></article>
   }
   </div>
   <footer class="drawer-foot">
@@ -402,9 +445,12 @@
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
-   @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
+   @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <bdi class="paper-button-size">{{invoicePaper==='A5'?'A5':invoicePaper+' mm'}}</bdi> <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
-   @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'||panel==='storageItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}
+   @if(panel==='receipt'){
+    <label class="paper-picker">کاغذ فاکتور <select aria-label="کاغذ فاکتور" [value]="invoicePaper" (change)="setInvoicePaper($any($event.target).value)"><option value="A5">A5</option><option value="80">حرارتی ۸۰ میلی‌متر</option><option value="58">حرارتی ۵۸ میلی‌متر</option></select></label>
+   }
+   @if(paperSize;as size){<button class="primary" type="button" [attr.aria-label]="'چاپ سند '+size" (click)="print()">چاپ سند <bdi class="paper-button-size">{{size==='80'||size==='58'?size+' mm':size}}</bdi></button>}
    <button class="ghost" type="button" (click)="close()" [disabled]="busy||uncertain">بستن <kbd>Esc</kbd></button>
    </div>
   </footer>

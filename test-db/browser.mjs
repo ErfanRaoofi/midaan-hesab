@@ -74,11 +74,13 @@ try {
  await page.getByRole('heading',{name:'فاکتور فروش',exact:true,level:2}).waitFor();
  await page.waitForFunction(()=>window.__printCount===1);
  assert.match(await page.locator('#print-area').innerText(),/۳٬۶۰۰٬۰۰۰/);
- if(process.env.MIDAAN_PDF)await page.pdf({path:process.env.MIDAAN_PDF,format:'A5',printBackground:true});
- await page.getByRole('button',{name:'چاپ سند',exact:true}).click();
+ if(process.env.MIDAAN_PDF)await page.pdf({path:process.env.MIDAAN_PDF,preferCSSPageSize:true,printBackground:true});
+ await page.getByRole('button',{name:'چاپ سند A5',exact:true}).click();
  await page.waitForFunction(()=>window.__printCount===2);
  const res=await ctx.request.get(base+'/api/data/invoices',{headers:await context(ctx)});const inv=(await res.json()).filter(x=>x.buyer==='خریدار آموزش');assert.equal(inv.length,1);assert.equal(inv[0].total,'3600000');
- await page.setViewportSize({width:390,height:844});await page.reload();await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
+ await page.emulateMedia({media:'screen'});
+ await page.setViewportSize({width:390,height:844});await page.reload();
+ try{await page.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();}catch(e){console.error((await page.locator('body').innerText()).slice(0,600),errors);throw e;}
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'mobile width should fit');
  assert.deepEqual(external,[],'no WAN requests');assert.deepEqual(errors,[]);
  await ctx.close();

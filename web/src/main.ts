@@ -13,6 +13,7 @@ import {WorkspaceDashboard} from './workspace-dashboard';
 import {FiscalReview} from './fiscal-review';
 import {ModalShell} from './modal-shell';
 import {DiscardDialog} from './discard-dialog';
+import {PaperHeading} from './paper-heading';
 import {PersianDatePicker} from './persian-date-picker';
 import {asIsoDate,parsePersianDate} from './persian-date';
 import type {DashboardData} from './workspace-dashboard';
@@ -67,11 +68,11 @@ class Combo implements OnChanges{
  if(e.key==='Enter'&&this.shown&&this.filtered.length){e.preventDefault();e.stopPropagation();this.select(this.filtered[this.index]??this.filtered[0]);}}
 }
 
-@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceEntry,WorkspaceDashboard,FiscalReview,ModalShell,DiscardDialog,PersianDatePicker],templateUrl:'./main.html'})
+@Component({selector:'midaan-app',imports:[FormsModule,Combo,FaNumberInput,WorkspaceMenu,WorkspaceEntry,WorkspaceDashboard,FiscalReview,ModalShell,DiscardDialog,PersianDatePicker,PaperHeading],templateUrl:'./main.html'})
 class App {
  demo=document.documentElement.hasAttribute('data-midaan-demo');
  train=document.documentElement.hasAttribute('data-midaan-training');
- unit:CurrencyUnit='rial';showWords=true;startPage='dashboard';prefsNotice='';
+ unit:CurrencyUnit='rial';showWords=true;startPage='dashboard';invoicePaper:'A5'|'80'|'58'='A5';prefsNotice='';
  get currencyLabel(){return unitName(this.unit);}
  get hasMoney(){return this.page.columns.some(c=>c[2]==='money');}
  showSettings(){const p=this.visible.find(p=>p.id==='settings');if(p)void this.go(p);}
@@ -85,9 +86,10 @@ class App {
  get issuedDue(){try{return BigInt(this.invoice?.['total']??0)-BigInt(this.invoice?.['received']??0)-BigInt(this.invoice?.['bank_received']??0);}catch{return 0n;}}
  get quickPages(){return this.visible.filter(p=>['invoices','lots','settlements','payments','journal','cheques'].includes(p.id));}
  get prefsKey(){return (this.demo?'midaan-preview':'midaan-app')+'-display-v1';}
- readPrefs(){try{const p=JSON.parse(localStorage.getItem(this.prefsKey)??'{}');this.unit=p.unit==='toman'?'toman':'rial';this.showWords=p.showWords!==false;this.startPage=p.startPage==='invoices'?'invoices':'dashboard';}catch{}}
- persistPrefs(){try{localStorage.setItem(this.prefsKey,JSON.stringify({unit:this.unit,showWords:this.showWords,startPage:this.startPage}));this.prefsNotice='تنظیمات در همین مرورگر ذخیره شد.';}catch{this.prefsNotice='مرورگر اجازهٔ ذخیره نداد؛ تنظیمات تا بستن صفحه فعال می‌ماند.';}}
+ readPrefs(){try{const p=JSON.parse(localStorage.getItem(this.prefsKey)??'{}');this.unit=p.unit==='toman'?'toman':'rial';this.showWords=p.showWords!==false;this.startPage=p.startPage==='invoices'?'invoices':'dashboard';this.invoicePaper=p.invoicePaper==='80'||p.invoicePaper==='58'?p.invoicePaper:'A5';}catch{}}
+ persistPrefs(){try{localStorage.setItem(this.prefsKey,JSON.stringify({unit:this.unit,showWords:this.showWords,startPage:this.startPage,invoicePaper:this.invoicePaper}));this.prefsNotice='تنظیمات در همین مرورگر ذخیره شد.';}catch{this.prefsNotice='مرورگر اجازهٔ ذخیره نداد؛ تنظیمات تا بستن صفحه فعال می‌ماند.';}}
  setUnit(u:string){this.unit=u==='toman'?'toman':'rial';this.persistPrefs();}
+ setInvoicePaper(p:string){this.invoicePaper=p==='80'||p==='58'?p:'A5';this.persistPrefs();}
  setStart(p:string){this.startPage=p==='invoices'?'invoices':'dashboard';this.persistPrefs();}
  firstPage(){return this.visible.find(p=>p.id===this.startPage)??this.visible[0];}
  labelUnit(label:string){return label.replace(/ریال/g,this.currencyLabel);}
@@ -100,7 +102,14 @@ class App {
  ops=ops;names=names;accounts=['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'].map(value=>({value,label:names[value]}));
  identity:WorkspaceIdentity|null=null;organizations:OrganizationChoice[]=[];yearCatalog:YearCatalog|null=null;members:WorkspaceMember[]=[];
  me:Row|null=null;booting=true;onboardingBusy=false;onboardingError='';connected:boolean|null=null;navOpen=!this.onMobile;help=false;
- archiveRecord:Row|null=null;
+ archiveRecord:Row|null=null;journalReference='';
+ get paperSize():'A5'|'A4'|'80'|'58'|null{
+  if(this.panel==='receipt')return this.invoicePaper;
+  if(['settlementItem','intakeItem','storageItem'].includes(this.panel))return 'A5';
+  if(['partyStatementItem','journalItem','bankReviewItem','fiscalItem'].includes(this.panel))return 'A4';
+  return null;
+ }
+ get paperOrganization(){return this.identity?.organization?.name??'';}
  get archiveMode(){return this.identity?.period?.mode==='archive';}
  get setupOnly(){const u=this.identity;return !!u?.organization&&u.period?.id===null&&!['local','demo-market'].includes(u.organization.id);}
  expandedMenu='';activeMenu='';
@@ -552,7 +561,7 @@ class App {
       await this.chooseOrg(this.identity.organization.id);return;
      }
     }
-    if(op==='sale'){await this.detail({id:r.id},'invoices',this.model['consignmentLot']??null);this.origin=savedOrigin;if(print&&this.invoice)setTimeout(()=>window.print(),75);}
+    if(op==='sale'){await this.detail({id:r.id},'invoices',this.model['consignmentLot']??null);this.origin=savedOrigin;if(print&&this.invoice)this.print();}
     else if(op==='consignmentBatch'){
      this.batchReceipt={scope:String(body.manifest??body.lot),manifest:body.manifest!==undefined,id:String(r.id),invoices:(r.invoice_ids as (string|number)[]).map(String)};
      this.notice=this.asId(this.batchReceipt.invoices.length)+' فاکتور ثبت شد.';
@@ -574,7 +583,7 @@ class App {
   if(source==='partyStatementParties'){await this.open('partyReport',{party:String(r['id'])});return;}
   if(this.panel&&!await this.close(false))return;try{
    if(source==='invoices'){this.invoice=await api('invoice/'+r['id']);this.receiptConsignment=consignment;this.receiptManifest=manifest;this.begin('receipt');}
-   else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.begin('journalItem');}
+   else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.journalReference=this.asId(r['id']);this.begin('journalItem');}
    else if(source==='settlements'){this.settlement=await api('settlement/'+r['id']);this.begin('settlementItem');}
    else if(source==='partnershipTerms'){this.termsResult=r;this.begin('partnershipTermsItem');}
    else if(source==='consignmentCases'){this.consignmentCase=await api('consignment-case/'+r['id']);this.begin('consignmentItem');}
@@ -588,7 +597,48 @@ class App {
  }
  showDetail(){return ['invoices','journal','settlements','fiscalYears','partyStatementParties','intakeManifests','storageServices','consignmentLots','consignmentCases','partnershipTerms'].includes(this.page.id);}
  format(x:any,kind?:string){if(x===undefined||x===null||x==='')return '—';if(kind==='label')return names[x]??x;if(kind==='money'){try{return displayAmount(x,this.unit);}catch{return faDigits(x);}}if(kind==='number')return this.asId(x);if(kind==='weight')return fWeight.format(Number(x)/1000);if(kind==='date'){try{if(/^\d{4}-\d{2}-\d{2}$/.test(x))return new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(x+'T12:00:00Z'));return dateFa.format(new Date(x));}catch{return faDigits(x);}}if(typeof x==='number'||typeof x==='bigint')return this.asId(x);return /^[+0-9][0-9 -]*$/.test(String(x))?faDigits(x):String(x);}
- print(){setTimeout(()=>window.print(),0);}
+ ngAfterViewChecked(){this.syncPrintPaper();}
+ private syncPrintPaper(){
+  const page=document.getElementById('print-area');
+  let rule=document.getElementById('midaan-page-size-rule');
+  if(!page){rule?.remove();return;}
+  const roll=page.matches('.paper-roll80')?80:page.matches('.paper-roll58')?58:0;
+  let css=page.matches('.paper-a5')?'@page { size: 148mm 210mm; margin:9mm; }':'@page { size: 210mm 297mm; margin:12mm; }';
+  if(roll){
+   // Use actual vertical content plus leading/trailing feed for receipt PDF.
+   // Extremely long documents paginate rather than using an unbounded page.
+   const content=page.querySelector<HTMLElement>('.thermal-content');
+   const height=Math.min(480,Math.max(76,Math.ceil((content?.getBoundingClientRect().height??224)*25.4/96+14)));
+   css='@page { size: '+roll+'mm '+height+'mm; margin:3mm '+(roll===80?4:5)+'mm; }';
+  }
+  if(rule?.textContent===css)return;
+  if(!rule){rule=document.createElement('style');rule.id='midaan-page-size-rule';document.head.append(rule);}
+  rule.textContent=css;
+ }
+ @HostListener('window:beforeprint') preparePrint(){
+  if(document.getElementById('midaan-print-host'))return;
+  const source=document.getElementById('print-area');
+  if(!source)return;
+  this.syncPrintPaper();
+  // Print outside <dialog>'s browser top layer; its viewport height and
+  // pagination can otherwise push a short thermal receipt onto another sheet.
+  const copy=source.cloneNode(true) as HTMLElement;copy.id='midaan-print-copy';
+  for(const detail of copy.querySelectorAll('details'))detail.open=true;
+  const host=document.createElement('div');host.id='midaan-print-host';host.append(copy);
+  document.body.append(host);
+ }
+ @HostListener('window:afterprint') restorePrint(){
+  document.getElementById('midaan-print-host')?.remove();
+ }
+ print(){
+  setTimeout(()=>{
+   const page=document.getElementById('print-area');
+   if(!page)return;
+   const pending=document.fonts?.ready;
+   if(pending)void pending.then(()=>{if(document.getElementById('print-area')===page)window.print();});
+   else window.print();
+  },0);
+ }
  exportCsv(){const safe=(v:any)=>{let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
  const text='\ufeff'+[this.page.columns.map(c=>safe(c[1])).join(','),...this.filtered.map(r=>this.page.columns.map(([k,_,mode])=>safe(mode==='weight'?Number(r[k]??0)/1000:mode==='label'?this.format(r[k],mode):r[k])).join(','))].join('\r\n');
  const u=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='midaan-'+this.page.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}

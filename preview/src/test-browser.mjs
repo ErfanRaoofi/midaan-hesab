@@ -1,5 +1,5 @@
 import {createServer} from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdir,writeFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {extname,join,normalize,resolve,sep} from 'node:path';
 import assert from 'node:assert/strict';
@@ -21,6 +21,25 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base='http://127.0.0.1:'+server.address().port;
 const browser=await chromium.launch({executablePath:await lambda.executablePath(),headless:true,args:[...lambda.args,'--no-sandbox','--disable-dev-shm-usage']});
 const errors=[];
+const printOutput=process.env.MIDAAN_PRINT_PDF_DIR;
+if(printOutput)await mkdir(printOutput,{recursive:true});
+const papers={
+ A5:{expected:[419.53,595.28]},A4:{expected:[595.28,841.89]}, '80':{expected:[226.77]},'58':{expected:[164.41]}
+};
+async function checkPdf(page,paper,name,multipage=false){
+ await page.emulateMedia({media:'print'});
+ const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true}).finally(()=>page.emulateMedia({media:'screen'}));
+ const source=pdf.toString('latin1');
+ const media=[...source.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([0-9.]+)\s+([0-9.]+)\s*\]/g)];
+ assert(media.length>0,'Chromium PDF must report page dimensions');
+ if(multipage)assert(media.length>1,'Long report must carry over to another page');
+ for(const match of media)assert(papers[paper].expected.every((v,i)=>Math.abs(v-Number(match[i+1]))<2),
+   paper+' actual '+match.slice(1).join(' × '));
+ if(name&&!multipage)assert.equal(media.length,1,'Compact sample should fit a single page without blank pages');
+ if(['80','58'].includes(paper))assert(media.every(match=>Number(match[2])>=210&&Number(match[2])<1367),'Receipt PDF length must be bounded');
+ if(printOutput&&name)await writeFile(join(printOutput,name),pdf);
+ return media.length;
+}
 try{
  const ctx=await browser.newContext({viewport:{width:393,height:820},hasTouch:true,isMobile:true});
  const page=await ctx.newPage();page.setDefaultTimeout(20000);
@@ -159,6 +178,19 @@ try{
  assert.match(await page.locator('#print-area').evaluate(el=>getComputedStyle(el).fontFamily),/^Vazir/);
  assert.equal((await page.locator('.drawer').evaluate(motion)).name,'none');
  await page.emulateMedia({media:'screen'});
+ const invoicePrint=page.getByRole('button',{name:'چاپ سند A5',exact:true});
+ await invoicePrint.waitFor();
+ await checkPdf(page,'A5','Midaan-Sample-Invoice-A5.pdf');
+ const receiptPaper=page.getByRole('combobox',{name:'کاغذ فاکتور',exact:true});
+ for(const width of ['80','58']){
+  await receiptPaper.selectOption(width);
+  await page.getByRole('button',{name:'چاپ سند '+width,exact:true}).waitFor();
+  await page.locator('#print-area').getByRole('list',{name:'اقلام رسید حرارتی'}).waitFor();
+  const fit=await page.locator('.thermal-content').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+  assert(fit.scroll<=fit.width+1,'Thermal receipt content must fit the paper');
+  await checkPdf(page,width,'Midaan-Sample-Thermal-'+width+'mm.pdf');
+ }
+ await receiptPaper.selectOption('A5');
  await page.getByRole('button',{name:'بستن فرم'}).tap();
  const topNav=page.getByRole('navigation',{name:'منوی اصلی'});
  const menuToggle=page.getByRole('button',{name:'باز یا بسته کردن منو'});
@@ -239,7 +271,7 @@ try{
  await page.getByRole('button',{name:'محاسبهٔ پیش‌نمایش',exact:true}).tap();
  await preview.getByText('۸۶۰٬۲۰۰٫۳ تومان',{exact:true}).waitFor();
  await page.getByRole('button',{name:/ثبت قطعی/}).tap();
- await page.getByRole('heading',{name:/صافی صاحب‌بار ·/}).waitFor();
+ await page.getByRole('heading',{name:'صافی صاحب‌بار',exact:true}).waitFor();
  assert.match(await page.locator('#print-area').innerText(),/۸۶۰٬۲۰۰٫۳ تومان/);
  await page.getByRole('table',{name:'اقلام صافی قطعی'}).waitFor();
  await page.getByRole('button',{name:'بستن فرم'}).tap();
@@ -262,12 +294,13 @@ try{
  await storage.getByRole('textbox',{name:'شرح خدمت'}).fill('نگهداری یک روز');
  await storage.getByRole('button',{name:/ثبت قطعی/}).tap();
  const serviceReceipt=page.getByRole('dialog',{name:'رسید خدمت سردخانه',exact:true});
- await serviceReceipt.getByText(/قبض خدمت سردخانه · MOBILE-STORAGE/).waitFor();
+ await serviceReceipt.getByText('MOBILE-STORAGE',{exact:true}).waitFor();
+ await checkPdf(page,'A5',null);
  await serviceReceipt.getByRole('button',{name:'بستن فرم'}).tap();
  await serviceReceipt.waitFor({state:'hidden'});
  const serviceRow=page.getByRole('row').filter({hasText:'MOBILE-STORAGE'});
  await serviceRow.getByRole('button',{name:/مشاهده/}).tap();
- await serviceReceipt.getByText(/قبض خدمت سردخانه · MOBILE-STORAGE/).waitFor();
+ await serviceReceipt.getByText('MOBILE-STORAGE',{exact:true}).waitFor();
  await serviceReceipt.getByRole('button',{name:'بستن فرم'}).tap();
  await serviceReceipt.waitFor({state:'hidden'});
  await go('فروش روزانه','دفتر روزانه');
@@ -407,6 +440,17 @@ try{
  const statement=page.getByRole('dialog',{name:'گردش طرف‌حساب',exact:true});
  await statement.getByRole('table',{name:'مانده ابتدا و پایان'}).waitFor();
  await statement.getByRole('table',{name:'ریز گردش'}).waitFor();
+ await statement.getByRole('button',{name:'چاپ سند A4',exact:true}).waitFor();
+ await checkPdf(page,'A4','Midaan-Sample-Party-Statement-A4.pdf');
+ const copiedRows=await statement.getByRole('table',{name:'ریز گردش'}).locator('tbody').evaluate(tbody=>{
+  const first=tbody.rows[0];if(!first)return 0;
+  for(let i=0;i<48;i++){const tr=first.cloneNode(true);tr.setAttribute('data-test-page','1');tbody.append(tr);}
+  return tbody.querySelectorAll('[data-test-page]').length;
+ });
+ assert.equal(copiedRows,48);
+ await checkPdf(page,'A4',null,true);
+ await statement.locator('[data-test-page]').evaluateAll(rows=>rows.forEach(row=>row.remove()));
+
  const statementData=await page.evaluate(async day=>{
   const party=(await (await window.__demoScoped('/api/data/parties')).json()).find(p=>p.name==='خریدار نمونهٔ بهار');
   return (await window.__demoScoped('/api/party-statement/'+party.id+'?from='+day+'&through='+day)).json();
@@ -426,6 +470,7 @@ try{
  await bankForm.getByRole('button',{name:/مقایسهٔ جمع‌ها/}).tap();
  const bankView=page.getByRole('dialog',{name:'نتیجهٔ مقایسهٔ بانک',exact:true});
  await bankView.getByRole('table',{name:'مقایسهٔ جمع دفتر بانک'}).waitFor();
+ await checkPdf(page,'A4',null);
  await bankView.getByText('بین دفتر و جمع صورت‌حساب اختلاف هست',{exact:true}).waitFor();
  await bankView.getByRole('button',{name:'بستن فرم'}).tap();
  await bankView.waitFor({state:'hidden'});
@@ -521,6 +566,8 @@ try{
  await lotSettle.getByRole('button',{name:/ثبت قطعی/}).tap();
  const settlementReceipt=page.getByRole('dialog',{name:'برگهٔ صافی',exact:true});
  await settlementReceipt.getByText(/کارمزد ۷٫۵٪/).waitFor();
+ await settlementReceipt.getByRole('button',{name:'چاپ سند A5',exact:true}).waitFor();
+ await checkPdf(page,'A5',null);
  assert.equal(await settlementReceipt.getByRole('table',{name:'اقلام صافی قطعی'}).getByRole('row').count(),4);
  await settlementReceipt.getByRole('button',{name:'بستن فرم'}).tap();
  await settlementReceipt.waitFor({state:'hidden'});
@@ -708,6 +755,7 @@ try{
  await page.getByRole('row').filter({hasText:'UI-TRUCK-1'}).getByRole('button',{name:/مشاهده/}).tap();
  const printManifest=page.getByRole('dialog',{name:'جزئیات بارنامهٔ ورودی',exact:true});
  await printManifest.getByText('رسید بارنامه UI-TRUCK-1',{exact:true}).waitFor();
+ await checkPdf(page,'A5',null);
  await printManifest.getByRole('cell',{name:'۲٫۵',exact:true}).waitFor();
  await printManifest.getByRole('button',{name:'بستن فرم'}).tap();
  await printManifest.waitFor({state:'hidden'});

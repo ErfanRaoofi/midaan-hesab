@@ -26,6 +26,7 @@ These rules apply to this repository. Developer coordination is in this file; ta
 
 ## Verify and release
 
+- Do not let print alter domain state. A5 operational receipts, 80/58 thermal invoice layouts and A4 reports must select a CSS paper size from the visible document, bundled Persian fonts, only the authorized document body, and real PDF dimension regression tests.
 - Always rehearse restore against a newly created isolated synthetic database. Exclude active sessions from backup but retain financial request keys; never restore to a live target during verification.
 - Use the test matrix in the maintenance skill. Tests use synthetic records. Clearly distinguish local verification, a published GitHub Pages training demo, and a production installation. Never imply that hardware, Portainer, or a real accounting workflow was validated by the browser demo.
 - Treat dashboard aggregates, trends, and recent items as role-scoped server data. Keep illustrative landing figures and demo-only history separate from operational data; do not remove the pilot and training disclosures.

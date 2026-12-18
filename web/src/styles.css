@@ -242,3 +242,90 @@ m-persian-date{display:block;min-width:0}
  .batch-row .fields>.batch-destination{grid-row:2;grid-column:3/8}
  .multi-case .batch-row .fields>.batch-destination{grid-column:4/9}
 }
+
+/* Document templates are independent of screen chrome and paper dimensions. */
+m-paper-heading{display:block}
+.paper{
+ --paper-ink:#173b33;--paper-soft:#eef4ed;--paper-line:#d0ded4;--paper-accent:#a16a29;
+ padding:clamp(13px,3vw,26px);margin-block:0 12px;color:#213b33;background:#fff;
+ border:1px solid var(--paper-line);border-radius:11px;overflow:visible;
+}
+.paper-masthead{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:0 12px;border-block-end:2px solid var(--paper-ink)}
+.paper-brand,.paper-format{display:flex;gap:8px;align-items:center}
+.paper-brand>div{display:grid;gap:1px}
+.paper-brand strong{font-size:1rem;color:var(--paper-ink);overflow-wrap:anywhere}
+.paper-brand span:not(.paper-mark),.paper-format small{font-size:.73rem;color:#52675e}
+.paper-mark{display:grid;align-content:center;justify-items:center;gap:3px;inline-size:31px;block-size:31px;background:var(--paper-soft);border:1px solid #c9dbcd;border-radius:6px;flex:none}
+.paper-mark i{inline-size:15px;block-size:1.5px;background:var(--paper-ink)}
+.paper-mark i:last-child{background:var(--paper-accent)}
+.paper-format span,.paper-button-size{font-weight:700;letter-spacing:.03em}
+.paper-format span{border:1px solid var(--paper-line);border-radius:20px;padding:2px 8px;font-size:.73rem;color:var(--paper-ink)}
+.paper-title{display:flex;justify-content:space-between;align-items:start;gap:14px;padding-block:14px 12px;break-after:avoid}
+.paper-title h3{margin:0;color:var(--paper-ink);font-size:clamp(1.25rem,3vw,1.7rem);line-height:1.25}
+.paper-title p{margin:6px 0 0;color:#52675e}
+.paper-reference{display:grid;grid-template-columns:auto auto;gap:3px 8px;margin:0;padding:5px 9px;border-inline-start:2px solid var(--paper-accent);font-size:.75rem;min-width:0}
+.paper-reference dt{color:#52675e}
+.paper-reference dd{margin:0;font-weight:700;overflow-wrap:anywhere;max-width:28ch}
+.paper table{border-collapse:collapse;inline-size:100%}
+.paper table th{background:var(--paper-soft);color:var(--paper-ink)}
+.paper table td,.paper table th{border-block-end:1px solid var(--paper-line);padding:6px 7px;overflow-wrap:anywhere}
+.paper table tbody tr:nth-child(even){background:#f8faf8}
+.paper .receipt-totals{border:1px solid var(--paper-line);padding:6px 10px;border-radius:6px}
+.paper .receipt-totals div{padding:4px 0;border-block-end:1px solid var(--paper-line);align-items:baseline}
+.paper .receipt-totals div:last-child{border-block-end:0}
+.paper .receipt-totals .paper-emphasis{font-weight:700;color:var(--paper-ink);border-inline-start:2px solid var(--paper-accent);padding-inline-start:7px;break-inside:avoid}
+.paper-note,.paper-context{padding-block:7px;border-block-start:1px solid var(--paper-line);font-size:.76rem;color:#43594e}
+.archive-print{margin-block:0 12px}
+@media (max-width:580px){.paper-title{flex-wrap:wrap}.paper-reference{font-size:.77rem}.paper-format{flex-wrap:wrap;justify-content:end}}
+@media print{
+ html,body,midaan-app{margin:0!important;padding:0!important;background:#fff!important}
+ body:not(:has(#print-area)) .shell{display:none!important}
+ .archive-shell{max-width:none!important;margin:0!important;padding:0!important}
+ .archive-shell>*:not(#print-area){display:none!important}
+ .drawer,.drawer-body{height:auto!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important}
+ :is(#print-area,#midaan-print-copy){display:block!important;box-sizing:border-box;width:auto!important;min-width:0!important;max-width:none!important;padding:0!important;border:0!important;margin:0!important;overflow:visible!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ :is(#print-area,#midaan-print-copy).paper-a5{font-size:9.25pt}
+ :is(#print-area,#midaan-print-copy).paper-a4{font-size:10pt}
+ :is(#print-area,#midaan-print-copy) .paper-mark{inline-size:7.5mm;block-size:7.5mm}
+ :is(#print-area,#midaan-print-copy) .paper-title{display:flex;padding-block:4mm 3mm}
+ :is(#print-area,#midaan-print-copy) .paper-title h3{font-size:16pt}
+ :is(#print-area,#midaan-print-copy) .paper-reference{font-size:8pt}
+ :is(#print-area,#midaan-print-copy) table{table-layout:auto;inline-size:100%;font-size:inherit}
+ :is(#print-area,#midaan-print-copy) table thead{display:table-header-group}
+ :is(#print-area,#midaan-print-copy) table th{position:static;background:#eef4ed;color:#173b33}
+ :is(#print-area,#midaan-print-copy) table th,:is(#print-area,#midaan-print-copy) table td{padding:1.5mm}
+ :is(#print-area,#midaan-print-copy) tr,:is(#print-area,#midaan-print-copy) .paper-masthead,:is(#print-area,#midaan-print-copy) .fiscal-history li{break-inside:avoid}
+ :is(#print-area,#midaan-print-copy) .table-area,:is(#print-area,#midaan-print-copy) .fiscal-review-block,:is(#print-area,#midaan-print-copy) .fiscal-summary{overflow:visible!important;max-height:none!important;min-width:0!important;height:auto!important}
+ :is(#print-area,#midaan-print-copy) .fiscal-review-block,:is(#print-area,#midaan-print-copy) .fiscal-summary{padding:2mm;margin:0 0 3mm;border-radius:2mm}
+ :is(#print-area,#midaan-print-copy) h3,:is(#print-area,#midaan-print-copy) summary{break-after:avoid}
+ :is(#print-area,#midaan-print-copy) button,:is(#print-area,#midaan-print-copy) .print-hide{display:none!important}
+}
+
+.paper-picker{display:flex;align-items:center;gap:7px;min-width:0;font-size:.8rem}
+.paper-picker select{min-height:42px}
+.paper-roll80{--receipt-span:72mm}
+.paper-roll58{--receipt-span:48mm}
+.paper.paper-roll80,.paper.paper-roll58{width:min(100%,calc(var(--receipt-span) + 18px));padding:8px;margin-inline:auto;border-radius:4px;color:#000;font-family:Vazir,Tahoma,sans-serif}
+.thermal-content{font-size:9pt;line-height:1.55;color:#000}
+.thermal-header{text-align:center;border-block-end:1px dashed #000;padding:0 0 2mm;break-inside:avoid}
+.thermal-header h3{margin:1mm 0 0;color:#000;font-size:12pt}
+.thermal-header p{margin:1mm 0 0;overflow-wrap:anywhere}
+.thermal-lines{margin:0;padding:0;list-style:none}
+.thermal-lines li{padding:1.3mm 0;border-block-end:1px dotted #555;break-inside:avoid}
+.thermal-lines li div,.thermal-pay div,.thermal-total div{display:flex;justify-content:space-between;align-items:baseline;gap:1mm}
+.thermal-lines li div>*{overflow-wrap:anywhere;min-inline-size:0}
+.thermal-lines li div>b,.thermal-pay dd,.thermal-total dd{direction:ltr;unicode-bidi:isolate;text-align:left;overflow-wrap:anywhere}
+.thermal-total,.thermal-pay{margin:0;break-inside:avoid}
+.thermal-total{border-block-end:1px solid #000;padding-block:2mm;font-size:11pt;font-weight:bold}
+.thermal-pay{padding:1mm 0}
+.thermal-total dd,.thermal-pay dd{margin:0;font-weight:bold}
+.thermal-note{margin:1mm 0 0;padding-block-start:1mm;border-block-start:1px dashed #000;font-size:7.5pt;text-align:center;break-inside:avoid}
+@media print{
+ :is(#print-area,#midaan-print-copy).paper-roll80,:is(#print-area,#midaan-print-copy).paper-roll58{inline-size:var(--receipt-span)!important;max-inline-size:100%!important;border-radius:0;color:#000!important}
+}
+
+#midaan-print-host{display:none}
+@media print{
+ body:has(#midaan-print-host) midaan-app{display:none!important}
+ #midaan-print-host{display:block!important;direction:rtl}
+}

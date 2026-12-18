@@ -20,6 +20,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For print changes, use Chromium preferCSSPageSize, assert every PDF MediaBox, and test a long A4 report for pagination; avoid masking page-size CSS by passing a test paper format. Inspect embedded Persian fonts and the test training label.
 - For bank statement matching, exercise same-account/exact-amount filtering, a rejected cross-account link, competing links, audit on reversal, and unchanged ledger/stock. Run the browser path with fixture statement data.
 - For bank-account scope, compare legacy aggregate totals with per-account results before/after a new payment, cash rejection, and cheque clearing. Keep real bank statements and full account identifiers out of synthetic tests and public demo.
 - For backup procedures, run node test-db/backup-recovery.mjs with compatible PostgreSQL tools. Verify membership boundaries, ledger and stock, restored sequences and request keys, and require fresh sign-in after restore.
