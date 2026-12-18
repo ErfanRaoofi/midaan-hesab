@@ -1,4 +1,4 @@
-import { choice, fail, get, id, n, prorate, string } from './core.js?v=09c662beeecc';
+import { choice, fail, get, id, n, prorate, string } from './core.js?v=151c07a989ac';
 const MAX_GRAMS = 1_000_000_000_000;
 const kindOptions = ['consignment', 'owned', 'partnership'];
 const modeOptions = ['net', 'gross_tare'];

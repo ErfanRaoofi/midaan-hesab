@@ -1,13 +1,14 @@
-import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=09c662beeecc';
-import {PGlite} from './vendor/index.js?v=09c662beeecc';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=09c662beeecc';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=09c662beeecc';
-import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=09c662beeecc';
-import {partyStatementQuery} from './engine/party-statement.js?v=09c662beeecc';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=09c662beeecc';
-import {choice,id,string,fail} from './engine/core.js?v=09c662beeecc';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=09c662beeecc';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=09c662beeecc';
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=151c07a989ac';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=151c07a989ac';
+import {PGlite} from './vendor/index.js?v=151c07a989ac';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=151c07a989ac';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=151c07a989ac';
+import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=151c07a989ac';
+import {partyStatementQuery} from './engine/party-statement.js?v=151c07a989ac';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=151c07a989ac';
+import {choice,id,string,fail} from './engine/core.js?v=151c07a989ac';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=151c07a989ac';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=151c07a989ac';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -92,6 +93,16 @@ export async function makeTraining(migrations,{empty=false}={}){
     const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
+   }
+   if(path.startsWith('bank-statement/')){
+    const report=path.slice('bank-statement/'.length), b=JSON.parse(opts.body??'null');
+    return db.transaction(async trx=>{
+     const c=wrap(trx);
+     if(report==='rows')return json(await readBankStatementRows(c,active.role,b));
+     if(report==='candidates')return json(await readBankStatementCandidates(c,active.role,b));
+     if(report==='history')return json(await readBankStatementHistory(c,active.role,b));
+     return fail('گزارش صورت‌حساب نامعتبر است.');
+    });
    }
    if(path==='bank-reconciliation'){
     return db.transaction(async trx=>json(await prepareBankReconciliation(wrap(trx),active.role,JSON.parse(opts.body??'null'))));

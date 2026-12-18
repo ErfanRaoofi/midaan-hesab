@@ -1,13 +1,14 @@
-import { BadRequestException } from './compat.js?v=09c662beeecc';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=09c662beeecc';
-import { executeIntakeManifest } from './intake-manifest.js?v=09c662beeecc';
-import { executeInventoryCount } from './inventory-count.js?v=09c662beeecc';
-import { executeStorageService } from './storage-service.js?v=09c662beeecc';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=09c662beeecc';
-import { executePartnershipTerms } from './partnership-terms.js?v=09c662beeecc';
-import { prepareSettlement } from './settlement-preview.js?v=09c662beeecc';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=09c662beeecc';
-const writes = { bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=151c07a989ac';
+import { BadRequestException } from './compat.js?v=151c07a989ac';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=151c07a989ac';
+import { executeIntakeManifest } from './intake-manifest.js?v=151c07a989ac';
+import { executeInventoryCount } from './inventory-count.js?v=151c07a989ac';
+import { executeStorageService } from './storage-service.js?v=151c07a989ac';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=151c07a989ac';
+import { executePartnershipTerms } from './partnership-terms.js?v=151c07a989ac';
+import { prepareSettlement } from './settlement-preview.js?v=151c07a989ac';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=151c07a989ac';
+const writes = { bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -180,6 +181,9 @@ export async function execute(c, a, k, d) {
             fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
     }
     switch (k) {
+        case 'bankStatementRecord': return recordBankStatementRow(c, a, d);
+        case 'bankStatementLink': return linkBankStatementRow(c, a, d);
+        case 'bankStatementReverse': return reverseBankStatementLink(c, a, d);
         case 'bankAccountCreate': {
             const code = string(d.code, 'کد حساب بانکی', true, 30).toUpperCase();
             if (!/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(code))
