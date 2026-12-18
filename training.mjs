@@ -1,14 +1,15 @@
-import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=9e2019be0688';
-import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=9e2019be0688';
-import {PGlite} from './vendor/index.js?v=9e2019be0688';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=9e2019be0688';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=9e2019be0688';
-import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=9e2019be0688';
-import {partyStatementQuery} from './engine/party-statement.js?v=9e2019be0688';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=9e2019be0688';
-import {choice,id,string,fail} from './engine/core.js?v=9e2019be0688';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=9e2019be0688';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=9e2019be0688';
+import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=805c59d1e77d';
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=805c59d1e77d';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=805c59d1e77d';
+import {PGlite} from './vendor/index.js?v=805c59d1e77d';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=805c59d1e77d';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=805c59d1e77d';
+import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=805c59d1e77d';
+import {partyStatementQuery} from './engine/party-statement.js?v=805c59d1e77d';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=805c59d1e77d';
+import {choice,id,string,fail} from './engine/core.js?v=805c59d1e77d';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=805c59d1e77d';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=805c59d1e77d';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -107,6 +108,7 @@ export async function makeTraining(migrations,{empty=false}={}){
    if(path==='bank-reconciliation'){
     return db.transaction(async trx=>json(await prepareBankReconciliation(wrap(trx),active.role,JSON.parse(opts.body??'null'))));
    }
+   if(path.startsWith('partnership-lot/'))return db.transaction(async trx=>json(await readPartnershipLotAssignment(wrap(trx),active,path.slice('partnership-lot/'.length))));
    if(path.startsWith('consignment-case/')){
     const caseId=id(path.slice('consignment-case/'.length));
     const item=(await db.query(consignmentCaseQuery,[caseId])).rows[0];if(!item)fail('پروندهٔ حق‌العمل‌کاری پیدا نشد.');

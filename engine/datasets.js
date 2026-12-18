@@ -1,10 +1,11 @@
-import { partnershipTermsDataset } from './partnership-terms.js?v=9e2019be0688';
-import { storageServiceDataset } from './storage-service.js?v=9e2019be0688';
-import { commissionRulesDataset } from './commission-rules.js?v=9e2019be0688';
-import { intakeManifestDataset } from './intake-manifest.js?v=9e2019be0688';
-import { inventoryCountsSql } from './inventory-count.js?v=9e2019be0688';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=9e2019be0688';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=9e2019be0688';
+import { partnershipLotsDataset } from './partnership-lot.js?v=805c59d1e77d';
+import { partnershipTermsDataset } from './partnership-terms.js?v=805c59d1e77d';
+import { storageServiceDataset } from './storage-service.js?v=805c59d1e77d';
+import { commissionRulesDataset } from './commission-rules.js?v=805c59d1e77d';
+import { intakeManifestDataset } from './intake-manifest.js?v=805c59d1e77d';
+import { inventoryCountsSql } from './inventory-count.js?v=805c59d1e77d';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=805c59d1e77d';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=805c59d1e77d';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,
@@ -17,7 +18,7 @@ export const datasets = {
     bankAccounts: { roles: ['accountant'], sql: `SELECT a.id,a.code,a.label,a.bank_name,
   COALESCE(sum(l.debit-l.credit),0)::text AS balance FROM bank_account a LEFT JOIN journal_line l
   ON l.bank_account_id=a.id AND l.account='bank' GROUP BY a.id ORDER BY a.label,a.id` },
-    partnershipTerms: partnershipTermsDataset,
+    partnershipTerms: partnershipTermsDataset, partnershipLots: partnershipLotsDataset,
     storageServices: storageServiceDataset,
     commissionRules: commissionRulesDataset,
     intakeManifests: intakeManifestDataset,
