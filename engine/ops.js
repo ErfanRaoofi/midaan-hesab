@@ -1,16 +1,16 @@
-import { executeOpeningImport } from './opening-import.js?v=48a93a43fb6a';
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=48a93a43fb6a';
-import { BadRequestException } from './compat.js?v=48a93a43fb6a';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=48a93a43fb6a';
-import { executeIntakeManifest } from './intake-manifest.js?v=48a93a43fb6a';
-import { executeInventoryCount } from './inventory-count.js?v=48a93a43fb6a';
-import { executeStorageService } from './storage-service.js?v=48a93a43fb6a';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=48a93a43fb6a';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=48a93a43fb6a';
-import { executePartnershipTerms } from './partnership-terms.js?v=48a93a43fb6a';
-import { prepareSettlement } from './settlement-preview.js?v=48a93a43fb6a';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=48a93a43fb6a';
-const writes = { openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { executeOpeningImport } from './opening-import.js?v=711368b1c306';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=711368b1c306';
+import { BadRequestException } from './compat.js?v=711368b1c306';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=711368b1c306';
+import { executeIntakeManifest } from './intake-manifest.js?v=711368b1c306';
+import { executeInventoryCount } from './inventory-count.js?v=711368b1c306';
+import { executeStorageService } from './storage-service.js?v=711368b1c306';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=711368b1c306';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=711368b1c306';
+import { executePartnershipTerms } from './partnership-terms.js?v=711368b1c306';
+import { prepareSettlement } from './settlement-preview.js?v=711368b1c306';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=711368b1c306';
+const writes = { cashBankDeposit: ['accountant'], openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -26,6 +26,7 @@ async function cashExpected(c, s) {
  +coalesce((SELECT sum(CASE WHEN kind='receive' THEN amount ELSE -amount END) FROM payment WHERE shift_id=$1 AND method='cash'),0)
  +coalesce((SELECT sum(amount) FROM cash_transfer WHERE to_shift=$1),0)
  -coalesce((SELECT sum(amount) FROM cash_transfer WHERE from_shift=$1),0)
+ -coalesce((SELECT sum(amount) FROM cash_bank_deposit WHERE shift_id=$1),0)
  -coalesce((SELECT sum(gross) FROM adjustment WHERE refund_shift_id=$1),0) AS v`, [s.id]);
     const value = Number(s.opening) + Number(v.v);
     if (!Number.isSafeInteger(value))
@@ -355,6 +356,22 @@ export async function execute(c, a, k, d) {
             const a = await get(c, 'INSERT INTO cash_transfer(actor,from_shift,to_shift,amount,note)VALUES($1,$2,$3,$4,$5)RETURNING id', [who, source.id, dest.id, v, m]);
             await post(c, who, 'cash_transfer', Number(a.id), [row('cash', v), row('cash', -v)], m);
             return a;
+        }
+        case 'cashBankDeposit': {
+            const v = n(d.amount, 'مبلغ واریز', 1), account = id(d.accountId);
+            const ref = string(d.reference, 'شمارهٔ رسید بانکی', true, 64)
+                .replace(/[۰-۹٠-٩]/g, d => String(d.charCodeAt(0) % 16)).toUpperCase();
+            if (!/^[A-Z0-9][A-Z0-9./_-]{0,63}$/.test(ref))
+                fail('شمارهٔ رسید بانکی نامعتبر است.');
+            const till = await shift(c, a);
+            await bankDimension(c, account, true);
+            if (await cashExpected(c, till) < v)
+                fail('موجودی صندوق همین شیفت برای واریز کافی نیست.');
+            const deposit = await get(c, `INSERT INTO cash_bank_deposit(shift_id,actor,account_id,receipt_ref,amount,note)
+     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(account_id,receipt_ref) DO NOTHING RETURNING id`, [till.id, who, account, ref, v, m], 'این رسید قبلاً برای همین حساب بانکی ثبت شده است.');
+            const note = 'واریز از صندوق به بانک · رسید ' + ref + (m ? ' · ' + m : '');
+            const journal_id = await post(c, who, 'cash_bank_deposit', id(deposit.id), [row('bank', v, null, account), row('cash', -v)], note);
+            return { id: deposit.id, journal_id, note };
         }
         case 'close': {
             const s = await shift(c, a), expected = await cashExpected(c, s);
