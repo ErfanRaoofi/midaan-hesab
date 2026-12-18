@@ -32,13 +32,21 @@
    <button class="icon-btn inverse nav-close" type="button" aria-label="بستن منوی اصلی" (click)="hideNav()">×</button></div>
   <div class="nav-caption">فضای کاری</div>
   <m-workspace-menu [groups]="menu" [pageId]="page.id" [activeGroup]="activeMenu" [(expanded)]="expandedMenu" (select)="selectMenu($event.entry,$event.group)" />
+  <div class="nav-account-zone">
+  @if(identity?.platformAdmin){
+   <section class="nav-owner-tools" aria-label="مدیریت سامانه">
+    <small>مدیریت سامانه · فقط سازنده</small>
+    <button id="workspace-owner-entry" class="nav-owner-link" type="button" (click)="openOwner()"><span aria-hidden="true">⚙</span> تنظیمات سازنده</button>
+   </section>
+  }
   <div class="nav-foot"><span class="avatar">{{me['username'].slice(0,1).toUpperCase()}}</span><div><b>{{me['username']}}</b><small>{{names[role]}}</small></div><button (click)="logout()" class="icon-btn inverse" type="button" title="خروج" aria-label="خروج">↪</button></div>
+  </div>
  </aside>
  <div class="workspace">
   <header class="topbar"><div class="top-left">
    <button id="nav-toggle" class="icon-btn" (click)="navOpen=!navOpen" aria-controls="workspace-nav" aria-label="باز یا بسته کردن منو" type="button" [attr.aria-expanded]="navOpen">☰</button>
    <span>میز کار <span class="crumb">/</span> <b>{{page.name}}</b></span></div>
-   <div class="top-meta">@if(identity?.platformAdmin){<button type="button" class="ghost" (click)="openOwner()">تنظیمات سازنده</button>}<button class="ghost context-switch" type="button" (click)="changeWorkspace()" aria-label="تغییر سازمان یا سال مالی">{{identity?.organization?.name}} <span aria-hidden="true">⌄</span></button><span class="date">{{appDate}}</span>@if(fiscalStatus?.['configured']){<span class="fiscal-chip" [class.fiscal-chip-blocked]="fiscalStatus?.['enforced']&&!fiscalStatus?.['usable']">سال مالی: {{fiscalStatus?.['name']||'بدون سال فعال'}}</span>}<button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{demo?'محیط نمونه':connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
+   <div class="top-meta"><button class="ghost context-switch" type="button" (click)="changeWorkspace()" aria-label="تغییر سازمان یا سال مالی">{{identity?.organization?.name}} <span aria-hidden="true">⌄</span></button><span class="date">{{appDate}}</span>@if(fiscalStatus?.['configured']){<span class="fiscal-chip" [class.fiscal-chip-blocked]="fiscalStatus?.['enforced']&&!fiscalStatus?.['usable']">سال مالی: {{fiscalStatus?.['name']||'بدون سال فعال'}}</span>}<button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{demo?'محیط نمونه':connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
   </header>
   <main class="content" id="workspace-main">
    @if(page.id!=='dashboard'){

@@ -8,6 +8,7 @@ import type {OrganizationChoice,WorkspaceMember,YearCatalog} from './workspace-e
 export type OwnerDetails={organization:{id:string;name:string};members:WorkspaceMember[];years:YearCatalog['years']};
 export type OwnerMembership=WorkspaceMember&{password?:string};
 export type OwnerYear={name:string;starts:string;ends:string};
+type OwnerSection='chambers'|'members'|'years';
 
 @Component({selector:'m-workspace-owner',imports:[FormsModule,PersianDatePicker],templateUrl:'./workspace-owner.html',styleUrl:'./workspace-owner.css'})
 export class WorkspaceOwner implements OnChanges{
@@ -23,12 +24,22 @@ export class WorkspaceOwner implements OnChanges{
  @Output() createYear=new EventEmitter<OwnerYear>();
  @Output() back=new EventEmitter<void>();
  @Output() signOut=new EventEmitter<void>();
+ activeSection:OwnerSection='chambers';
+ readonly sections=[
+  {id:'chambers',label:'حجره‌ها',icon:'▦',description:'ساخت و انتخاب حجره'},
+  {id:'members',label:'اعضا و دسترسی‌ها',icon:'◇',description:'عضویت و نقش کاربران'},
+  {id:'years',label:'سال‌های مالی',icon:'◷',description:'تعریف سال برای حجره'}
+ ] as const;
  newOrg='';name='';starts='';ends='';username='';role='seller';password='';newAccount=false;inputError='';
  readonly roles=[{value:'admin',label:'مدیر حجره'},{value:'accountant',label:'حسابدار'},{value:'seller',label:'فروشنده'},{value:'warehouse',label:'انباردار'}];
  private readonly dateFormat=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
  ngOnChanges(c:SimpleChanges){
   if(c['selected']){this.name='';this.starts='';this.ends='';this.username='';this.password='';this.newAccount=false;this.role='seller';this.inputError='';}
   if(c['notice']&&this.notice){this.inputError='';if(this.notice==='حجره ساخته شد.')this.newOrg='';if(this.notice==='سال مالی تعریف شد.')this.name=this.starts=this.ends='';}
+ }
+ selectSection(section:OwnerSection){
+  if(this.busy||this.activeSection===section)return;
+  this.activeSection=section;this.inputError='';this.password='';
  }
  create(){
   this.inputError='';

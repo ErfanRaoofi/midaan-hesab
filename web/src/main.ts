@@ -349,7 +349,9 @@ class App {
  }
  async openOwner(){
   if(!this.identity?.platformAdmin||(this.panel&&!await this.close(false)))return;
+  if(this.me&&this.onMobile)this.navOpen=false;
   this.ownerPanel=true;this.ownerNotice='';
+  requestAnimationFrame(()=>document.getElementById('owner-title')?.focus());
   return this.onboarding(async()=>{
    this.organizations=await api('organizations');
    const target=this.identity?.organization?.id??this.organizations[0]?.id??'';
@@ -357,7 +359,14 @@ class App {
   });
  }
  closeOwner(){this.ownerPanel=false;this.ownerDetails=null;this.ownerNotice='';this.onboardingError='';}
- backFromOwner(){this.closeOwner();if(this.identity?.organization&&!this.identity?.period)return this.onboarding(async()=>{this.yearCatalog=await api('context/years');});}
+ backFromOwner(){
+  this.closeOwner();
+  requestAnimationFrame(()=>{
+   const opener=this.me?(this.navOpen?'workspace-owner-entry':'nav-toggle'):'onboarding-owner-entry';
+   document.getElementById(opener)?.focus();
+  });
+  if(this.identity?.organization&&!this.identity?.period)return this.onboarding(async()=>{this.yearCatalog=await api('context/years');});
+ }
  selectOwner(key:string){return this.onboarding(async()=>{this.ownerNotice='';await this.fetchOwner(key);});}
  createOwnerOrg(name:string){return this.onboarding(async()=>{
   this.ownerNotice='';const fresh=await api('organizations',{name});
@@ -1031,7 +1040,7 @@ class App {
  exportCsv(){const safe=(v:any)=>{let s=String(v??'');if(/^\s*[=+\-@\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
  const text='\ufeff'+[this.page.columns.map(c=>safe(c[1])).join(','),...this.filtered.map(r=>this.page.columns.map(([k,_,mode])=>safe(mode==='weight'?Number(r[k]??0)/1000:mode==='label'?this.format(r[k],mode):r[k])).join(','))].join('\r\n');
  const u=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=u;a.download='midaan-'+this.page.id+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
- @HostListener('document:keydown',['$event']) key(e:KeyboardEvent){if(!this.me||this.leavePrompt||e.isComposing||e.defaultPrevented||(e.target instanceof Element&&e.target.closest('.date-dialog')))return;
+ @HostListener('document:keydown',['$event']) key(e:KeyboardEvent){if(this.ownerPanel||!this.me||this.leavePrompt||e.isComposing||e.defaultPrevented||(e.target instanceof Element&&e.target.closest('.date-dialog')))return;
   if(e.key==='Escape'){if(this.weighRow>=0&&this.panel==='sale'){this.weighRow=-1;e.preventDefault();return;}if(this.help){this.help=false;return;}if(this.panel){e.preventDefault();void this.close();return;}if(this.onMobile&&this.navOpen&&e.target instanceof Element&&e.target.closest('.nav')){e.preventDefault();this.hideNav();}return;}
   if(e.key==='F2'&&!e.altKey&&this.actions.length&&!this.panel){e.preventDefault();void this.open(this.actions[0][0]);return;}
   if(e.key==='F4'&&!e.altKey){e.preventDefault();(this.panel?document.querySelector<HTMLElement>('.drawer m-combo input'):document.getElementById('list-search'))?.focus();return;}

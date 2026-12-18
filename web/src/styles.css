@@ -345,3 +345,12 @@ m-paper-heading{display:block}
 }
 
 .settlement-output-label{display:block;white-space:nowrap}
+
+/* The creator console has a separate entry outside the chamber menu. */
+.nav-account-zone{margin-block-start:auto}
+.nav-account-zone .nav-foot{margin-block-start:0}
+.nav-owner-tools{margin-block:14px 9px;padding:7px 7px 2px;border-top:1px dashed #668376;color:#e4eedf}
+.nav-owner-tools small{display:block;color:#d9ceaa;padding:0 4px 4px}
+.nav-owner-link{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:42px;width:100%;padding:5px 8px;text-align:start;border:1px solid #98774c;border-radius:9px;background:#f9ebd516;color:#f9ebd5;font-weight:bold}
+.nav-owner-link:hover{background:#f9ebd530}
+.nav-owner-link:focus-visible{outline:2px solid #f9ebd5;outline-offset:2px}

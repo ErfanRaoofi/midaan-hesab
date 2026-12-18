@@ -475,9 +475,25 @@ try{
   const parts=Object.fromEntries(format.formatToParts(new Date(Date.parse(tehran+'T12:00:00Z')+day*86400000)).map(p=>[p.type,p.value]));
   return parts.year+'/'+parts.month+'/'+parts.day;
  };
- await page.getByRole('button',{name:'تنظیمات سازنده',exact:true}).tap();
+ const ownerLink='تنظیمات سازنده';
+ assert.equal(await page.locator('.topbar').getByRole('button',{name:ownerLink,exact:true}).count(),0);
+ if(await page.locator('#nav-toggle').getAttribute('aria-expanded')!=='true')await page.locator('#nav-toggle').tap();
+ assert.equal(await page.locator('m-workspace-menu').getByRole('button',{name:ownerLink,exact:true}).count(),0);
+ await page.locator('.nav-owner-tools').getByRole('button',{name:ownerLink,exact:true}).tap();
  const fiscalForm=page.getByRole('main');
- await fiscalForm.getByRole('heading',{name:'تنظیمات سازنده',exact:true}).waitFor();
+ await fiscalForm.getByRole('heading',{name:ownerLink,exact:true}).waitFor();
+ assert.equal(await page.locator('m-workspace-menu').count(),0,'ordinary chamber menu must not render in the creator console');
+ await page.keyboard.press('F2');
+ assert.equal(await page.locator('.drawer').count(),0,'operational shortcuts must not open work forms in the creator console');
+ const adminMenu=fiscalForm.getByRole('navigation',{name:'منوی تنظیمات سازنده'});
+ assert.deepEqual(await adminMenu.getByRole('button').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label'))),['حجره‌ها','اعضا و دسترسی‌ها','سال‌های مالی']);
+ assert.equal(await fiscalForm.getByLabel('نام کاربری عضو').count(),0);
+ assert.equal(await fiscalForm.getByLabel('عنوان سال مالی').count(),0);
+ await adminMenu.getByRole('button',{name:'سال‌های مالی',exact:true}).tap();
+ await adminMenu.locator('button[aria-label="سال‌های مالی"][aria-current="page"]').waitFor();
+ assert.equal(await fiscalForm.getByLabel('نام حجرهٔ جدید',{exact:true}).count(),0);
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'creator menu fits narrow screens');
+
  await fiscalForm.getByRole('textbox',{name:'عنوان سال مالی'}).fill('سال محیط آزمون');
  await fiscalForm.getByRole('textbox',{name:'تاریخ شروع (شمسی)'}).fill(example(-30));
  await fiscalForm.getByRole('textbox',{name:'تاریخ پایان (شمسی)'}).fill(example(30));
@@ -1126,6 +1142,8 @@ try{
  await wide.getByRole('button',{name:'ساخت حجره'}).click();
  await wide.getByText('حجره ساخته شد.',{exact:true}).waitFor();
  const dateLabel=example;
+ const wideOwnerMenu=wide.getByRole('navigation',{name:'منوی تنظیمات سازنده'});
+ await wideOwnerMenu.getByRole('button',{name:'سال‌های مالی',exact:true}).click();
  await wide.getByRole('textbox',{name:'عنوان سال مالی'}).fill('سال حجرهٔ مستقل');
  await wide.getByRole('textbox',{name:'تاریخ شروع (شمسی)'}).fill(dateLabel(-10));
  await wide.getByRole('textbox',{name:'تاریخ پایان (شمسی)'}).fill(dateLabel(60));
@@ -1354,6 +1372,9 @@ try{
  await signIn('demo-admin','Demo-Midaan-1405');
  await wide.getByRole('button',{name:'تنظیمات سازنده',exact:true}).click();
  await wide.getByLabel('حجرهٔ مورد مدیریت',{exact:true}).selectOption({label:'حجرهٔ مستقل تهران'});
+ await wideOwnerMenu.getByRole('button',{name:'اعضا و دسترسی‌ها',exact:true}).click();
+ await wide.getByLabel('نام کاربری عضو').waitFor();
+ assert.equal(await wide.getByRole('textbox',{name:'عنوان سال مالی'}).count(),0);
  await wide.getByLabel('نام کاربری عضو').fill('ui-member');
  await wide.getByLabel('نقش عضو').selectOption('warehouse');
  await wide.getByRole('button',{name:'ثبت دسترسی'}).click();
@@ -1367,7 +1388,13 @@ try{
  await wide.getByRole('button',{name:/سال حجرهٔ مستقل/}).click();
  await wide.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
  await wide.getByText('پیاز خرید تمرین',{exact:true}).waitFor();
+ assert.equal(await wide.locator('.nav-owner-tools').count(),0);
  assert.equal(await wide.getByRole('button',{name:'تنظیمات سازنده',exact:true}).count(),0);
+ const ownerAccess=await wide.evaluate(async ()=>{
+  const profile=await (await fetch('/api/me')).json();
+  return (await fetch('/api/owner/organizations/'+profile.organization.id)).status;
+ });
+ assert.equal(ownerAccess,403);
  assert.equal(await wide.getByRole('heading',{name:'سررسید چک‌های هفت روز آینده',exact:true}).count(),0);
  await wide.getByRole('list',{name:'یادداشت‌های شخصی اخیر'}).getByText('هنوز یادداشتی در این دفتر ثبت نشده است.',{exact:true}).waitFor();
  await desktop.close();

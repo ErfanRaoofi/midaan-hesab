@@ -52,7 +52,7 @@
             <li class="entry-empty">{{busy?'در حال دریافت فهرست حجره‌ها…':'هنوز به هیچ حجره‌ای دسترسی ندارید.'}} @if(!user.platformAdmin&&!busy){از سازندهٔ سامانه بخواهید دسترسی این حجره را به حسابتان بدهد.}</li>
           }
         </ul>
-        @if(user.platformAdmin){<button class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
+        @if(user.platformAdmin){<button id="onboarding-owner-entry" class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
       }@else{
         <div class="entry-context">
           <span><bdi>{{user.organization.name}}</bdi> · {{roleLabel(user.organization.role)}}</span>
@@ -80,7 +80,7 @@
             <button type="button" class="entry-button entry-primary" [disabled]="busy" (click)="pickYear.emit(null)">ورود برای تنظیم سال مالی</button>
           </section>
         }
-        @if(user.platformAdmin){<button class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
+        @if(user.platformAdmin){<button id="onboarding-owner-entry" class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
       }
     </div>
   </main>
