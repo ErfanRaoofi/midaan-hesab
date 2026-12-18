@@ -1261,7 +1261,7 @@ try{
  await newOrg.click();
  await wide.getByRole('button',{name:/سال حجرهٔ مستقل/}).click();
  await wide.getByRole('heading',{name:'داشبورد',exact:true}).waitFor();
- await wide.getByText('هنوز کالایی با موجودی مثبت ثبت نشده است.',{exact:true}).waitFor();
+ await wide.getByText('پیاز خرید تمرین',{exact:true}).waitFor();
  await desktop.close();
  assert.deepEqual(errors,[]);
  console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, landing → dashboard, charts and recent invoice drill-down, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion, overlay geometry, grouped navigation and role-filtered actions; no external API.');
