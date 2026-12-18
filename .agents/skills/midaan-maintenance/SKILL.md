@@ -20,6 +20,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For bank-account scope, compare legacy aggregate totals with per-account results before/after a new payment, cash rejection, and cheque clearing. Keep real bank statements and full account identifiers out of synthetic tests and public demo.
 - For bank comparison and partnership terms, run the focused integration tests with the preview PGlite dependency. For cutoff changes, run the following-year acceptance and verify late cheque events are excluded and no duplicate postings are created.
 - For a multi-item consignment case, test a mixed manifest, a transfer-created descendant lot, and a distinct manifest for the same owner. Verify per-lot stock, historical scope, and lot-specific versus manifest-specific settlement isolation.
 - For a multi-buyer batch, deliberately fail row 2 after row 1 can post, compare invoices, journal and available grams before/after, then compare concurrent same-key results. On desktop check aligned rows and safe Enter; on mobile check touch and narrow-width totals.

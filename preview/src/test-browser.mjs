@@ -199,7 +199,7 @@ try{
  const banking=await expand('بانک');
  assert.equal(await chevron.evaluate(tip),'down');
  assert.deepEqual(await banking.getByRole('button').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[•＋] */,''))),
-  ['مغایرت بانک تجمیعی','چک‌ها','ثبت چک','تغییر وضعیت چک']);
+  ['حساب‌های بانکی','مقایسهٔ دفتر بانک','چک‌ها','ثبت چک','تغییر وضعیت چک']);
  await expand('حسابداری');
  assert.equal(await topNav.getByRole('button',{name:'بانک',exact:true}).getAttribute('aria-expanded'),'false');
  assert.equal(await chevron.evaluate(tip),'left');
@@ -415,7 +415,7 @@ try{
  assert(statementData.entries.every(row=>row.work_date===tehran));
  await statement.getByRole('button',{name:'بستن فرم'}).tap();
  await statement.waitFor({state:'hidden'});
- await go('مغایرت بانک تجمیعی','بانک');
+ await go('مقایسهٔ دفتر بانک','بانک');
  await page.getByRole('button',{name:/مقایسهٔ جدید/}).tap();
  const bankForm=page.getByRole('dialog',{name:'مقایسهٔ دفتر و صورت‌حساب بانک',exact:true});
  await bankForm.getByRole('textbox',{name:'از تاریخ (شمسی)'}).fill(example(0));
@@ -592,6 +592,30 @@ try{
  await page.getByRole('button',{name:'بستن فرم',exact:true}).tap();
 
 
+ await go('حساب‌های بانکی','بانک');
+ await page.getByRole('button',{name:/حساب جدید/}).tap();
+ const createBank=page.getByRole('dialog',{name:'تعریف حساب بانکی',exact:true});
+ await createBank.getByRole('textbox',{name:'کد حساب (انگلیسی)'}).fill('BANK-UI');
+ await createBank.getByRole('textbox',{name:'عنوان حساب'}).fill('حساب نمونهٔ مرورگر');
+ await createBank.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await page.getByRole('row').filter({hasText:'حساب نمونهٔ مرورگر'}).waitFor();
+ await go('مقایسهٔ دفتر بانک','بانک');
+ await page.getByRole('button',{name:/مقایسهٔ جدید/}).tap();
+ const bankScoped=page.getByRole('dialog',{name:'مقایسهٔ دفتر و صورت‌حساب بانک',exact:true});
+ await bankScoped.getByRole('button',{name:'فهرست دامنهٔ مقایسه',exact:true}).tap();
+ await page.getByRole('option',{name:'یک حساب بانکی',exact:true}).tap();
+ await bankScoped.getByRole('button',{name:'فهرست حساب بانکی',exact:true}).tap();
+ await page.getByRole('option',{name:'حساب نمونهٔ مرورگر',exact:true}).tap();
+ await bankScoped.getByRole('textbox',{name:'از تاریخ (شمسی)'}).fill(example(0));
+ await bankScoped.getByRole('textbox',{name:'تا تاریخ (شمسی)'}).fill(example(0));
+ for(const field of [/ماندهٔ ابتدای صورت‌حساب/,/جمع واریزهای صورت‌حساب/,/جمع برداشت‌های صورت‌حساب/,/ماندهٔ پایان صورت‌حساب/]){
+  await bankScoped.getByRole('textbox',{name:field}).fill('۰');
+ }
+ await bankScoped.getByRole('button',{name:/مقایسهٔ جمع‌ها/}).tap();
+ const scopedBankResult=page.getByRole('dialog',{name:'نتیجهٔ مقایسهٔ بانک',exact:true});
+ await scopedBankResult.getByText('جمع‌های واردشده با دفتر برابرند',{exact:true}).waitFor();
+ await scopedBankResult.getByText(/ثبت‌های قدیمیِ بدون انتساب/).waitFor();
+ await scopedBankResult.getByRole('button',{name:'بستن فرم'}).tap();
  await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();
  await page.getByRole('textbox',{name:'نام کاربری'}).fill('demo-warehouse');

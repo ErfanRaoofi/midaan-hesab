@@ -280,6 +280,41 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await c('data/partnershipTerms')).data.find(x=>x.id===contract.id).status,'active');
  assert.notEqual((await other('data/partnershipTerms')).status,200);
  assert.deepEqual(await countDocuments(),snapshotBefore);
+ const bA=(await op('bankAccountCreate',{code:'BA-'+suffix,label:'حساب آزمایشی الف',bankName:'بانک نمونه'})).id;
+ const bB=(await op('bankAccountCreate',{code:'BB-'+suffix,label:'حساب آزمایشی ب'})).id;
+ const bC=(await op('bankAccountCreate',{code:'BC-'+suffix,label:'حساب آزمایشی ج'})).id;
+ assert.equal((await c('op/bankAccountCreate',{code:'BA-'+suffix.toUpperCase(),label:'تکراری'},id())).status,409);
+ assert.equal((await c('op/payment',{party:buyer,amount:1,kind:'receive',method:'bank',bankAccount:988888888},id())).status,400);
+ assert.equal((await c('op/payment',{party:buyer,amount:1,kind:'receive',method:'cash',bankAccount:bA},id())).status,400);
+ const pre=(await c('bank-reconciliation',comparison)).data.book;
+ const by=idVal=>({...comparison,scope:'bank_account',statementBasis:'individual_account',accountId:idVal});
+ assert.equal((await c('bank-reconciliation',by(bA))).data.book.closing,'0');
+ await op('payment',{party:buyer,amount:100000,kind:'receive',method:'bank',bankAccount:bA});
+ await op('payment',{party:owner,amount:40000,kind:'pay',method:'bank',bankAccount:bB});
+ const bCheque=await op('cheque',{party:buyer,ref:'ATTR-'+suffix,amount:22000,due:dayForRule,direction:'in'});
+ await op('chequeEvent',{cheque:bCheque.id,state:'collection'});
+ await op('chequeEvent',{cheque:bCheque.id,state:'cleared',bankAccount:bA});
+ await op('manual',{note:'افتتاحیهٔ آزمایشی',opening:true,entries:[
+  {account:'bank',bankAccount:bA,side:'debit',amount:5000},{account:'opening',side:'credit',amount:5000}
+ ]});
+ const bankLot=(await op('lot',{product,owner,kind:'consignment',grams:3000})).id;
+ await op('open',{opening:0});
+ await op('sale',{buyer,bankReceived:1000,bankAccount:bC,lines:[{lot:bankLot,grams:1000,price:2000}]});
+ await op('consignmentBatch',{lot:bankLot,rows:[{mode:'named',buyer,bankReceived:1100,bankAccount:bC,grams:1000,price:2000}]});
+ assert.equal((await op('close',{counted:0})).expected,'0');
+ const reportA=(await c('bank-reconciliation',{...by(bA),statementDeposits:'127000',statementClosing:'127000'})).data;
+ const reportB=(await c('bank-reconciliation',by(bB))).data;
+ const reportC=(await c('bank-reconciliation',by(bC))).data;
+ assert.equal(reportA.status,'aggregate_totals_match');assert.equal(reportA.label,'حساب آزمایشی الف');
+ assert.deepEqual([reportB.book.withdrawals,reportB.book.closing],['40000','-40000']);
+ assert.equal(reportC.book.deposits,'2100');
+ const accounts=(await c('data/bankAccounts')).data;
+ assert.deepEqual([bA,bB,bC].map(key=>accounts.find(row=>row.id===key).balance),['127000','-40000','2100']);
+ const afterBank=(await c('bank-reconciliation',comparison)).data.book;
+ assert.equal(BigInt(afterBank.closing)-BigInt(pre.closing),89100n);
+ assert.equal((await c('bank-reconciliation',{...by(bA),statementBasis:'aggregate_all_accounts'})).status,400);
+ assert.notEqual((await other('data/bankAccounts')).status,200);
+
 
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];

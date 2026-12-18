@@ -40,7 +40,7 @@
      [loading]="loading" [error]="pageError" (settings)="showSettings()" (refresh)="load()" (navigate)="goFromDashboard($event)"
      (sale)="newDashboardSale()" (invoice)="detail({id:$event},'invoices')" />
    }@else if(page.id==='bankReconcile'){
-    <section class="info-bar"><div><b>مقایسه فقط در سطح جمع بانک است</b><p>جمع ماندهٔ ابتدا، واریز، برداشت و ماندهٔ پایان همهٔ حساب‌هایی را وارد کنید که در دفتر تجمیعی این حجره ثبت می‌شوند. هیچ سند، تراکنش بانکی یا فایل صورت‌حساب ایجاد نمی‌شود.</p></div></section>
+    <section class="info-bar"><div><b>جمع دفتر و صورت‌حساب را کنار هم ببینید</b><p>یک حساب یا دفتر تجمیعی را انتخاب کنید و ارقام صورت‌حساب همان دامنه را وارد کنید. گردش‌های قدیمیِ بدون حساب فقط در جمع تجمیعی دیده می‌شوند. این مقایسه سندی ثبت نمی‌کند.</p></div></section>
    }@else if(page.id==='settings'){
     <section class="settings-card" aria-label="تنظیمات نمایش">
      <h2>مبلغ و واحد</h2>
@@ -96,7 +96,7 @@
    @if(panel==='fiscalReopen'){<p class="demo-info">بازگشایی فقط در همان تاریخ کاری مجاز است. دلیل و نسخهٔ قبلی بستن در تاریخچه نگه داشته می‌شوند.</p>}
    @if(panel==='consignmentIntake'){<p class="demo-info">نوع این ثبت حق‌العمل‌کاری است. برای خرید قطعی یا بار شراکتی از «بار و موجودی» استفاده کنید.</p>}
    @if(panel==='return'&&invoice?.['is_cash_customer']){<p class="demo-info">این مرجوعی با بازپرداخت نقدی از صندوق شیفت فعلی ثبت می‌شود.</p>}
-   @if(panel==='bankReview'){<p class="demo-info">بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار بانک‌ها یا تراکنش‌ها را جداگانه تطبیق نمی‌دهد.</p>}
+   @if(panel==='bankReview'){<p class="demo-info">بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار جمع‌ها را مقایسه می‌کند و تراکنش‌ها را تک‌تک تطبیق نمی‌دهد.</p>}
    @if(panel==='partnershipTermsCreate'){<p class="demo-info">درصدهای واقعاً توافق‌شده را ثبت کنید. نسخه‌ها تغییر نمی‌کنند و این فرم مبلغ یا سندی ثبت نمی‌کند.</p>}
    @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
    @if(demo&&panel==='sale'&&!scopedSale){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
@@ -203,6 +203,7 @@
          @if(line.mode==='named'){
           <label class="batch-cash"><span class="batch-label">دریافت نقدی ({{currencyLabel}})</span><input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="line.received" (ngModelChange)="dirty=true" placeholder="۰"></label>
           <label class="batch-bank"><span class="batch-label">کارت یا حوالهٔ تأییدشده ({{currencyLabel}})</span><input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="line.bankReceived" (ngModelChange)="dirty=true" placeholder="۰"></label>
+          @if(positiveMoney(line.bankReceived)&&bankOptions.length){<div class="form-field batch-destination">حساب بانکی <m-combo label="حساب بانکی" [value]="line.bankAccount" [options]="bankOptions" (valueChange)="line.bankAccount=$event;dirty=true" /></div>}
          }
         </div>
         <div class="batch-row-total"><span>مبلغ فروش:</span> <b>{{format(batchRowAmount(line),'money')}} {{currencyLabel}}</b></div>
@@ -232,7 +233,8 @@
     @if(panel==='manual'){
      <div class="section-title"><h3>بدهکار و بستانکار</h3><button class="ghost" type="button" (click)="addEntry()">＋ ردیف</button></div>
      <div class="data-grid">@for(e of entries;track e;let i=$index){<div class="entry-row journal-row">
-      <div class="form-field">حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;dirty=true" /></div>
+      <div class="form-field">حساب <m-combo label="حساب" [options]="accounts" [value]="e.account" (valueChange)="e.account=$event;e.bankAccount='';dirty=true" /></div>
+      @if(e.account==='bank'&&bankOptions.length){<div class="form-field journal-bank">حساب بانکی <m-combo label="حساب بانکی ردیف سند" [options]="bankOptions" [value]="e.bankAccount||''" (valueChange)="e.bankAccount=$event;dirty=true" /></div>}
       <label>سمت<select [(ngModel)]="e.side" (ngModelChange)="dirty=true"><option value="debit">بدهکار</option><option value="credit">بستانکار</option></select></label>
       <div class="form-field">طرف حساب <m-combo label="طرف حساب ردیف" [options]="parties" [value]="e.party" (valueChange)="e.party=$event;dirty=true" /></div>
       <label>مبلغ ({{currencyLabel}})<input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [(ngModel)]="e.amount" (ngModelChange)="dirty=true" (blur)="e.amount=tidy(e.amount)">@if(fieldWords(e.amount)){<span class="amount-spelling">{{fieldWords(e.amount)}}</span>}</label>
@@ -250,7 +252,7 @@
   @if(panel==='bankReviewItem'&&bankResult;as bank){
    <section class="fiscal-summary"><h3>{{bank['status']==='aggregate_totals_match'?'جمع‌های واردشده با دفتر برابرند':bank['status']==='statement_inconsistent'?'جمع‌های خود صورت‌حساب هم‌خوان نیستند':'بین دفتر و جمع صورت‌حساب اختلاف هست'}}</h3>
     <p>{{format(bank['from'],'date')}} تا {{format(bank['through'],'date')}} · واحد: {{currencyLabel}}</p>
-    <p>این نتیجه تطبیق تراکنش‌به‌تراکنش یا تأیید ماندهٔ یک حساب بانکی نیست.</p></section>
+    <p>{{bank['label']}}. @if(bank['scope']==='bank_account'){ثبت‌های قدیمیِ بدون انتساب در این نتیجه نیستند.} این نتیجه تطبیق تراکنش‌به‌تراکنش نیست.</p></section>
    <div class="table-area"><table aria-label="مقایسهٔ جمع دفتر بانک"><thead><tr><th>عنوان</th><th>دفتر بانک</th><th>صورت‌حساب</th><th>اختلاف دفتر منهای صورت‌حساب</th></tr></thead><tbody>
     @for(metric of bankMetrics;track metric[0]){<tr><th scope="row">{{metric[1]}}</th><td>{{format(bank['book'][metric[0]],'money')}}</td><td>{{format(bank['statement'][metric[0]],'money')}}</td><td>{{format(bank['differences'][metric[0]],'money')}}</td></tr>}
    </tbody></table></div>
@@ -349,7 +351,7 @@
   @if(panel==='fiscalItem'&&fiscal){<m-fiscal-review [record]="fiscal" [unit]="unit" />}
   @if(panel==='journalItem'){
    <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار ({{currencyLabel}})</th><th>بستانکار ({{currencyLabel}})</th></tr></thead><tbody>
-   @for(l of journal;track l['id']){<tr><td>{{format(l['account'],'label')}}</td><td>{{l['party']||'—'}}</td><td>{{format(l['debit'],'money')}}</td><td>{{format(l['credit'],'money')}}</td></tr>}
+   @for(l of journal;track l['id']){<tr><td>{{format(l['account'],'label')}} @if(l['account']==='bank'){ · {{l['bank_label']??'بدون انتساب'}} }</td><td>{{l['party']||'—'}}</td><td>{{format(l['debit'],'money')}}</td><td>{{format(l['credit'],'money')}}</td></tr>}
    </tbody></table>
   }
   </div>

@@ -13,6 +13,10 @@ const consignmentCaseProjection=`SELECT h.id,h.waybill_ref AS waybill,h.owner_id
    JOIN lot l ON l.id=c.lot_id WHERE c.manifest_id=h.id
   ) v WHERE v.items>0`;
 export const datasets:Record<string,{sql:string;roles?:string[]}>={
+ bankChoices:{sql:'SELECT id,label AS name,bank_name FROM bank_account WHERE active ORDER BY label,id',roles:['accountant','seller']},
+ bankAccounts:{roles:['accountant'],sql:`SELECT a.id,a.code,a.label,a.bank_name,
+  COALESCE(sum(l.debit-l.credit),0)::text AS balance FROM bank_account a LEFT JOIN journal_line l
+  ON l.bank_account_id=a.id AND l.account='bank' GROUP BY a.id ORDER BY a.label,a.id`},
  partnershipTerms:partnershipTermsDataset,
  storageServices:storageServiceDataset,
  commissionRules:commissionRulesDataset,
@@ -106,4 +110,4 @@ export const consignmentCaseSalesQuery=consignmentLotSalesQuery.replace(
  'il.lot_id=$1','EXISTS(SELECT 1 FROM consignment_manifest_lot c WHERE c.manifest_id=$1 AND c.lot_id=il.lot_id)');
 export const invoiceHeaderQuery='SELECT i.*,p.is_cash_customer,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)';
 export const invoiceLinesQuery='SELECT id,product_label,lot_id,grams,price,amount,discount,returned_g,returned_amount,weight_mode,gross_g,tare_g FROM invoice_line WHERE invoice_id=$1 ORDER BY id';
-export const journalDetailQuery='SELECT j.*,p.name party FROM journal_line j LEFT JOIN party p ON p.id=j.party_id WHERE j.journal_id=$1 ORDER BY j.id';
+export const journalDetailQuery='SELECT j.*,p.name party,b.label AS bank_label FROM journal_line j LEFT JOIN party p ON p.id=j.party_id LEFT JOIN bank_account b ON b.id=j.bank_account_id WHERE j.journal_id=$1 ORDER BY j.id';

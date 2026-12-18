@@ -237,3 +237,8 @@ m-persian-date{display:block;min-width:0}
  .multi-case .batch-weight{grid-column:5}.multi-case .batch-price{grid-column:6}.multi-case .batch-cash{grid-column:7}
  .multi-case .batch-bank{grid-column:8}.multi-case .batch-row-total{grid-column:9}.multi-case .batch-remove{grid-column:10}
 }
+.batch-destination,.journal-bank{grid-column:1/-1}
+@media screen and (min-width:1050px){
+ .batch-row .fields>.batch-destination{grid-row:2;grid-column:3/8}
+ .multi-case .batch-row .fields>.batch-destination{grid-column:4/9}
+}

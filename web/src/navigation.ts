@@ -17,7 +17,7 @@ export const menuGroups:MenuGroup[]=[
  ]},
  {id:'warehouse',name:'بخش سردخانه',icon:'▦',items:[item('warehouses'),item('movements'),item('inventoryCounts'),item('storageServices')]},
  {id:'bank',name:'بانک',icon:'▱',items:[
-  item('bankReconcile'),item('cheques'),item('cheques','ثبت چک','cheque'),item('cheques','تغییر وضعیت چک','chequeEvent')
+  item('bankAccounts'),item('bankReconcile'),item('cheques'),item('cheques','ثبت چک','cheque'),item('cheques','تغییر وضعیت چک','chequeEvent')
  ]},
  {id:'shipper',name:'باربارکن',icon:'⇄',items:[
   item('shipments','فهرست بارهای ارسالی'),item('shipments','ارسال بار','send'),item('shipments','ثبت نتیجهٔ ارسال','sentResult'),item('shipmentResults')

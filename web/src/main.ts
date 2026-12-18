@@ -21,7 +21,7 @@ import {amountInRials,amountWords,asciiDigits,displayAmount,displayInteger,entry
 import type {CurrencyUnit} from './locale';
 type Row=Record<string,any>;
 type SaleLine={lot:string;weight:string;price:string;discount:string;grossGrams?:number;tareGrams?:number};
-type BatchLine={lot:string;mode:'cash'|'named';buyer:string;weight:string;price:string;received:string;bankReceived:string};
+type BatchLine={bankAccount:string;lot:string;mode:'cash'|'named';buyer:string;weight:string;price:string;received:string;bankReceived:string};
 type IntakeLine={product:string;kind:'consignment'|'owned'|'partnership';weightMode:'net'|'gross_tare';net:string;gross:string;tare:string;cost:string};
 const fa=new Intl.NumberFormat('fa-IR');
 const fWeight=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3});
@@ -112,7 +112,7 @@ class App {
  readonly bankMetrics=[['opening','ماندهٔ ابتدا'],['deposits','واریز'],['withdrawals','برداشت'],['closing','ماندهٔ پایان']];
  settlePreview:Row|null=null;settleRows:Row[]=[];settleHasMore=false;settlePick:Set<string>|null=null;
  intakeLines:IntakeLine[]=[];
- lines:SaleLine[]=[];weighRow=-1;grossInput='';tareInput='';entries:{account:string;side:string;party:string;amount:string}[]=[];
+ lines:SaleLine[]=[];weighRow=-1;grossInput='';tareInput='';entries:{account:string;side:string;party:string;bankAccount?:string;amount:string}[]=[];
  busy=false;error='';dirty=false;origin:HTMLElement|null=null;requestKey='';uncertain=false;payloadSnapshot='';lastInput:HTMLInputElement|null=null;
  filters:Record<string,string>={};payType='cash';prior=0;
  dueBand='';dueDirection='';
@@ -147,7 +147,7 @@ class App {
  async saleForConsignment(c:Row,cash=false){await this.open('sale',{consignmentLot:String(c['id']),anonymousCash:cash?'yes':'no'});}
  async batchForConsignment(c:Row){await this.open('consignmentBatch',c['lots']?{consignmentManifest:String(c['id'])}:{consignmentLot:String(c['id'])});}
  get batchLots():Option[]{return (this.consignmentCase?.['lots']??[]).filter((l:Row)=>+l['remaining_g']>0).map((l:Row)=>({value:String(l['id']),label:l['product']+' · '+l['warehouse']+' · بار '+this.asId(l['id'])+' · '+this.format(l['remaining_g'],'weight')+' کیلو'}));}
- private newBatchLine():BatchLine{return {lot:'',mode:'cash',buyer:'',weight:'',price:'',received:'',bankReceived:''};}
+ private newBatchLine():BatchLine{return {bankAccount:'',lot:'',mode:'cash',buyer:'',weight:'',price:'',received:'',bankReceived:''};}
  addBatchLine(){
   if(this.busy||this.uncertain||this.batchLines.length>=30)return;
   this.batchLines.push(this.newBatchLine());this.dirty=true;
@@ -160,7 +160,7 @@ class App {
   setTimeout(()=>document.getElementById('batch-weight-'+Math.min(index,this.batchLines.length-1))?.focus(),0);
  }
  setBatchMode(line:BatchLine,mode:BatchLine['mode']){
-  if(line.mode===mode)return;line.mode=mode;line.buyer='';line.received='';line.bankReceived='';this.dirty=true;
+  if(line.mode===mode)return;line.mode=mode;line.buyer='';line.received='';line.bankReceived='';line.bankAccount='';this.dirty=true;
  }
  private batchNumbers(line:BatchLine){
   const g=grams(line.weight,'وزن'),price=this.money(line.price,'نرخ');
@@ -182,7 +182,16 @@ class App {
   return sum;
  }
  async settleConsignment(c:Row){await this.open('settle',{...(c['lots']?{settleManifest:String(c['id'])}:{settleLot:String(c['id'])}),owner:String(c['owner_id']),rateBp:''});}
- get formFields(){return this.cfg?.fields.filter(f=>!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>this.scopedSettlement&&f.key==='rateBp'?{...f,label:'درصد کارمزد'}:f)??[];}
+ get bankOptions(){return this.options({key:'bankAccount',label:'حساب بانکی',source:'bankChoices'});}
+ positiveMoney(raw:string){try{return this.money(raw||'0')>0;}catch{return false;}}
+ get bankFieldVisible(){
+  if(this.panel==='bankReview')return this.model['bankScope']==='individual';
+  if(!this.bankOptions.length)return false;
+  return this.panel==='sale'?!this.anonymousCash&&this.positiveMoney(this.model['bankReceived']):
+   this.panel==='payment'?this.model['method']==='bank':
+   this.panel==='chequeEvent'?['paid','cleared'].includes(this.model['state']):false;
+ }
+ get formFields(){return this.cfg?.fields.filter(f=>(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>this.scopedSettlement&&f.key==='rateBp'?{...f,label:'درصد کارمزد'}:f.key==='bankAccount'?{...f,required:true}:f)??[];}
  get currentTitle(){return this.panel==='bankReviewItem'?'نتیجهٔ مقایسهٔ بانک':this.panel==='partnershipTermsItem'?'نسخهٔ قرارداد شراکت':this.panel==='consignmentItem'?(this.consignmentCase?.['lots']?'پروندهٔ چندکالایی حق‌العمل‌کاری':'پروندهٔ بار حق‌العمل‌کاری'):this.scopedSale?'فروش همین بار':this.scopedSettlement?(this.model['settleManifest']?'صافی همین پرونده':'صافی همین بار'):this.panel==='storageItem'?'رسید خدمت سردخانه':this.panel==='intakeItem'?'جزئیات بارنامهٔ ورودی':this.panel==='partyStatementItem'?'گردش طرف‌حساب':this.panel==='fiscalItem'?'پروندهٔ سال مالی':this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.cfg?.title??'';}
  get draftTotal(){return this.lines.reduce((a,l)=>{try{const n=(BigInt(grams(l.weight))*BigInt(this.money(l.price,'نرخ'))+500n)/1000n-BigInt(this.money(l.discount||'0','تخفیف'));return a+(n>0n?n:0n);}catch{return a;}},0n);}
  get demoReadOnly(){return this.demo&&!this.train&&this.panel!=='sale';}
@@ -361,7 +370,7 @@ class App {
  async open(op:string,pre:Record<string,string>={}){
   if(!this.can(op)||!ops[op])return;if(this.panel&&!await this.close(false))return;
   this.begin(op);if(op==='consignmentBatch')this.batchLines=[this.newBatchLine(),this.newBatchLine()];if(op==='partnershipTermsCreate')this.termsShares=[{party:'',percent:''},{party:'',percent:''}];if(op==='settle')this.clearSettle();this.model={...ops[op].initial,...pre};for(const f of ops[op].fields)if(['money','num','weight'].includes(f.kind??'')&&this.model[f.key])this.model[f.key]=this.tidy(this.model[f.key]);this.lines=[{lot:op==='sale'?(pre['consignmentLot']??''):'',weight:'',price:'',discount:''}];this.intakeLines=[this.newIntakeLine()];this.entries=[{account:'',side:'debit',party:'',amount:''},{account:'',side:'credit',party:'',amount:''}];
-  try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(op==='sale'?['lots']:['manual','consignmentBatch','partnershipTermsCreate'].includes(op)?['parties']:op==='intakeManifest'?['products']:[])]);}catch(e){this.error=this.msg(e);}
+  try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(op==='sale'?['lots']:['manual','consignmentBatch'].includes(op)?['parties','bankChoices']:op==='partnershipTermsCreate'?['parties']:op==='intakeManifest'?['products']:[])]);}catch(e){this.error=this.msg(e);}
   this.cd.detectChanges();if(!window.matchMedia('(pointer: coarse)').matches)setTimeout(()=>this.focusForm(),0);
  }
  focusForm(){(document.querySelector('.drawer .fields input:not([disabled]),.drawer .data-grid input:not([disabled])') as HTMLElement|null)?.focus();}
@@ -417,7 +426,9 @@ class App {
    const abs=this.unit==='rial'?BigInt(whole):BigInt(whole)*10n+BigInt(fraction);
    numbers[key]=(sign&&this.model[sign]==='minus'?-abs:abs).toString();
   }
-  return {...dates,...numbers,scope:'aggregate_bank',statementBasis:'aggregate_all_accounts'};
+  const individual=this.model['bankScope']==='individual',account=this.model['bankAccount'];
+  if(individual&&!account)throw Error('حساب بانکی را انتخاب کنید.');
+  return {...dates,...numbers,...(individual?{scope:'bank_account',statementBasis:'individual_account',accountId:account}:{scope:'aggregate_bank',statementBasis:'aggregate_all_accounts'})};
  }
  async compareBank(){
   let body:Row;
@@ -434,7 +445,8 @@ class App {
       if(manifest&&!line.lot)throw Error('کالا را از همین پرونده انتخاب کنید.');
       if(line.mode==='named'&&!line.buyer)throw Error('خریدار را انتخاب کنید.');
       const x=this.batchNumbers(line);
-      return {mode:line.mode,...(manifest?{lot:line.lot}:{}),grams:x.g,price:x.price,...(line.mode==='named'?{buyer:line.buyer,received:x.received,bankReceived:x.bankReceived}:{})};
+      if(x.bankReceived&&this.bankOptions.length&&!line.bankAccount)throw Error('حساب بانکی را انتخاب کنید.');
+      return {mode:line.mode,...(manifest?{lot:line.lot}:{}),grams:x.g,price:x.price,...(line.mode==='named'?{buyer:line.buyer,received:x.received,bankReceived:x.bankReceived,...(x.bankReceived&&line.bankAccount?{bankAccount:line.bankAccount}:{})}:{})};
      }catch(e){throw Error('ردیف '+this.asId(i+1)+': '+this.msg(e));}
     });
     const inForm=this.consignmentCase;
@@ -476,7 +488,9 @@ class App {
     out['shares']=shares;
    }
    if(this.panel==='inventoryCount'&&this.countingLot)out['expectedGrams']=String(this.countingLot['remaining_g']);
-   if(this.panel==='manual'){out['entries']=this.entries.map(e=>{if(!e.account)throw Error('حساب هر ردیف را انتخاب کنید.');return {...e,amount:this.money(e.amount,'مبلغ سند')};});}
+   if(this.panel==='manual'){out['entries']=this.entries.map(e=>{if(!e.account)throw Error('حساب هر ردیف را انتخاب کنید.');if(e.account==='bank'&&this.bankOptions.length&&!e.bankAccount)throw Error('حساب بانکی ردیف سند را انتخاب کنید.');
+    const {bankAccount,...other}=e;
+    return {...other,...(e.account==='bank'&&bankAccount?{bankAccount}:{}),amount:this.money(e.amount,'مبلغ سند')};});}
    return {...out,...this.cfg.fixed};
  }
  async showPartyStatement(){

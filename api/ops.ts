@@ -10,7 +10,7 @@ import {prepareSettlement} from './settlement-preview.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
-const writes:Record<string,string[]>={partnershipTermsCreate:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
+const writes:Record<string,string[]>={bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
 export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
@@ -43,6 +43,11 @@ export function settlementPreviewFields(params:{owner:unknown;rateBp:unknown;cha
  if(typeof lineIds!=='string'&&lineIds!==undefined&&lineIds!==null)fail('فهرست اقلام صافی نامعتبر است.');
  return {...fields,...(typeof lineIds==='string'?{lineIds:lineIds.split(',')}:{})};
 }
+async function bankDimension(c:PoolClient,raw:unknown,hasMovement:boolean){
+ if(raw==null||raw==='')return null; // Legacy clients may omit the dimension, but nothing is assigned implicitly.
+ if(!hasMovement)fail('حساب بانکی فقط همراه با گردش بانکی پذیرفته می‌شود.');
+ return id((await get(c,'SELECT id FROM bank_account WHERE id=$1 AND active FOR SHARE',[id(raw)],'حساب بانکی فعال پیدا نشد.')).id);
+}
 async function recordSale(c:PoolClient,a:Actor,d:any,m:string,day:string,batch?:{id:number;row:number}){
  const who=a.id;
     const s=await shift(c,a),anonymous=d.anonymousCash===true,scope=d.consignmentLot===undefined?null:id(d.consignmentLot);
@@ -63,11 +68,12 @@ async function recordSale(c:PoolClient,a:Actor,d:any,m:string,day:string,batch?:
     for(const key of ids)lots.set(key,await get(c,'SELECT l.*,p.name product_label FROM lot l JOIN product p ON p.id=l.product_id WHERE l.id=$1 FOR UPDATE OF l',[key],'بار پیدا نشد.'));
     if(scope&&(lines.some(line=>line.lot!==scope)||lots.get(scope)?.kind!=='consignment'))fail('همهٔ اقلام باید از همین بار حق‌العمل‌کاری باشند.');
     const t=total(lines.map(l=>l.value)),received=anonymous?t:n(d.received??0,'مبلغ نقدی',0,t),bank=n(d.bankReceived??0,'مبلغ کارت/حوالهٔ تأییدشده',0,t-received);
+    const bankAccount=await bankDimension(c,d.bankAccount,bank>0);
     if(anonymous)await c.query("INSERT INTO party(name,active,is_cash_customer) VALUES('نقدی بدون نام',false,true) ON CONFLICT (is_cash_customer) WHERE is_cash_customer DO NOTHING");
     const party=anonymous?await get(c,'SELECT id,name FROM party WHERE is_cash_customer',[]):await get(c,'SELECT id,name FROM party WHERE id=$1 AND active AND NOT is_cash_customer',[id(d.buyer)],'خریدار فعال را انتخاب کنید.');
     const buyer=id(party.id);
     const inv=await get(c,'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day,consignment_batch_id,consignment_batch_row)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)RETURNING id',[buyer,who,s.id,t,received,m,bank,party.name,day,batch?.id??null,batch?.row??null]);
-    const e:Entry[]=[row('cash',received),row('bank',bank),row('receivable',t-received-bank,buyer)];
+    const e:Entry[]=[row('cash',received),row('bank',bank,null,bankAccount),row('receivable',t-received-bank,buyer)];
     for(const line of lines){
       const l=lots.get(line.lot);const before=Number(l.remaining_g);await stock(c,who,l,-line.g,'sale',Number(inv.id));
       const basis=l.kind==='owned'?prorate(Number(l.cost),before,Number(l.initial_g))-prorate(Number(l.cost),before-line.g,Number(l.initial_g)):0;
@@ -92,11 +98,11 @@ async function recordConsignmentBatch(c:PoolClient,a:Actor,d:any,day:string){
   try{
    if(!r||typeof r!=='object'||Array.isArray(r))fail('فروش نامعتبر است.');
    const mode=choice(r.mode,['cash','named'],'روش فروش');
-   if(mode==='cash'&&(r.buyer!==undefined||r.received!==undefined||r.bankReceived!==undefined))
+   if(mode==='cash'&&(r.buyer!==undefined||r.received!==undefined||r.bankReceived!==undefined||r.bankAccount!==undefined))
     fail('فروش نقدی بدون نام، خریدار یا دریافت جداگانه ندارد.');
    if(lotId!==null&&r.lot!==undefined&&id(r.lot)!==lotId)fail('ردیف به بار دیگری تعلق دارد.');
    const line={lot:lotId??id(r.lot),grams:n(r.grams,'وزن خالص',1,1e12),price:n(r.price,'نرخ',1,1e12)};
-   const payment=mode==='cash'?{anonymousCash:true}:{buyer:id(r.buyer),received:n(r.received??0,'دریافت نقدی'),bankReceived:n(r.bankReceived??0,'دریافت بانکی')};
+   const payment=mode==='cash'?{anonymousCash:true}:{buyer:id(r.buyer),received:n(r.received??0,'دریافت نقدی'),bankReceived:n(r.bankReceived??0,'دریافت بانکی'),bankAccount:r.bankAccount};
    return {note:string(r.note),sale:{...payment,consignmentLot:line.lot,lines:[line]}};
   }catch(e){return rowError(i,e);}
  }) as {note:string;sale:{lines:{lot:number;grams:number}[]}}[];
@@ -134,6 +140,12 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
   }
   switch(k){
+  case 'bankAccountCreate':{
+    const code=string(d.code,'کد حساب بانکی',true,30).toUpperCase();
+    if(!/^[A-Z0-9][A-Z0-9._-]{0,29}$/.test(code))fail('کد حساب را با حروف یا ارقام انگلیسی وارد کنید.');
+    return get(c,'INSERT INTO bank_account(code,label,bank_name,created_by)VALUES($1,$2,$3,$4) RETURNING id',
+     [code,string(d.label,'عنوان حساب',true,80),string(d.bankName,'نام بانک',false,80),who]);
+  }
   case 'partnershipTermsCreate': return executePartnershipTerms(c,a,d);
   case 'intakeManifest': return executeIntakeManifest(c,who,d,lotBody=>execute(c,a,'lot',lotBody));
   case 'inventoryCount': return executeInventoryCount(c,who,d,(lotId,grams,note)=>execute(c,a,'loss',{lot:lotId,grams,note}));
@@ -231,6 +243,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   case 'payment':{
     const party=id(d.party),amount=n(d.amount,'مبلغ',1),kind=choice(d.kind,['receive','pay']),method=choice(d.method,['cash','bank']);if(a.role==='seller'&&(kind!=='receive'||method!=='cash'))fail('این عملیات فقط برای حسابدار است.');
     await get(c,'SELECT id FROM party WHERE id=$1 AND NOT is_cash_customer',[party],'برای فروش نقدی کامل دریافت جدا ثبت نمی‌شود.');
+    const bankAccount=await bankDimension(c,d.bankAccount,method==='bank');
     const s=method==='cash'?await shift(c,a):null;
     const invoice=d.invoice?id(d.invoice):null;
     if(invoice){
@@ -242,7 +255,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
       if(amount>Number(inv.total)-Number(inv.received)-Number(inv.bank_received)-Number(prev)-Number(back))fail('وجه از ماندهٔ باز فاکتور بیشتر است.');
     }
     const v=await get(c,'INSERT INTO payment(actor,party_id,shift_id,kind,method,amount,note,invoice_id)VALUES($1,$2,$3,$4,$5,$6,$7,$8)RETURNING id',[who,party,s?.id??null,kind,method,amount,m,invoice]);
-    const entries=kind==='receive'?[row(method,amount),row('receivable',-amount,party)]:[row('payable',amount,party),row(method,-amount)];
+    const entries=kind==='receive'?[row(method,amount,null,bankAccount),row('receivable',-amount,party)]:[row('payable',amount,party),row(method,-amount,null,bankAccount)];
     await post(c,who,'payment',Number(v.id),entries,m);return v;
   }
   case 'cheque':{
@@ -264,6 +277,8 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     else if(next==='returned'&&['received','collection'].includes(q.state))e.push(row('receivable',v,p),row(q.state==='received'?'cheque':'cheque_collection',-v));
     else if(next==='endorsed'&&q.state==='received'){receiver=id(d.recipient);e.push(row('payable',v,receiver),row('cheque',-v));}
     else fail('این تغییر وضعیت برای این چک مجاز نیست.');
+    const bankAccount=await bankDimension(c,d.bankAccount,e.some(x=>x.account==='bank'));
+    for(const entry of e)if(entry.account==='bank'&&bankAccount!==null)entry.bankAccount=bankAccount;
     const ev=await get(c,'INSERT INTO cheque_event(cheque_id,actor,state,recipient_id)VALUES($1,$2,$3,$4)RETURNING id',[q.id,who,next,receiver]);
     await c.query('UPDATE cheque SET state=$2 WHERE id=$1',[q.id,next]);await post(c,who,'cheque_event',Number(ev.id),e,m);return ev;
   }
@@ -305,7 +320,13 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   case 'manual':{
     if(!m)fail('شرح سند لازم است.');
     if(!Array.isArray(d.entries)||d.entries.length<2||d.entries.length>50)fail('بین ۲ تا ۵۰ ردیف لازم است.');
-    const e=d.entries.map((x:any)=>{const account=choice(x.account,accounts,'حساب'),party=x.party?id(x.party):null,amount=n(x.amount,'مبلغ',1);if(['receivable','payable'].includes(account)&&!party)fail('برای حساب اشخاص، طرف حساب الزامی است.');return row(account,choice(x.side,['debit','credit'])==='debit'?amount:-amount,party);});
+    const e:Entry[]=[];
+    for(const x of d.entries){
+     const account=choice(x.account,accounts,'حساب'),party=x.party?id(x.party):null,amount=n(x.amount,'مبلغ',1);
+     if(['receivable','payable'].includes(account)&&!party)fail('برای حساب اشخاص، طرف حساب الزامی است.');
+     e.push(row(account,choice(x.side,['debit','credit'])==='debit'?amount:-amount,party,
+      await bankDimension(c,x.bankAccount,account==='bank')));
+    }
     const seq=await get(c,"SELECT nextval(pg_get_serial_sequence('journal','id')) as id",[]);await post(c,who,d.opening===true?'opening':'manual',Number(seq.id),e,m);return seq;
   }
   default:return fail('عملیات ناشناخته است.');
