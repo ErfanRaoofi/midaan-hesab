@@ -1,4 +1,4 @@
-import { fail, get, id } from './core.js?v=106dcb05dc66';
+import { fail, get, id } from './core.js?v=628854796b22';
 function checkRole(actor) {
     if (!['admin', 'accountant'].includes(actor.role))
         fail('انتساب قرارداد شراکت فقط برای مدیر یا حسابدار مجاز است.');

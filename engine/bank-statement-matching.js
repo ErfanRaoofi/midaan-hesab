@@ -1,4 +1,4 @@
-import { choice, fail, get, id, string } from './core.js?v=106dcb05dc66';
+import { choice, fail, get, id, string } from './core.js?v=628854796b22';
 export const bankStatementRoles = ['admin', 'accountant'];
 const MAX_ITEMS = 200;
 const MAX_DAYS = 366;
