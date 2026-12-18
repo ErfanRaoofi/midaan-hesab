@@ -141,6 +141,18 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await c('op/intakeManifest',receiptBody,id())).status,409);
  const manifest=(await c('intake-manifest/'+truck.id)).data;
  assert.deepEqual(manifest.lines.map(row=>String(row.grams)),['2500','100000']);
+ const consReceipt={...receiptBody,waybill:'CON-TRUCK-'+suffix,truckGrossGrams:6_000_000,truckTareGrams:5_100_000,declaredFreight:125_000,lines:receiptBody.lines.slice(0,1)};
+ const noMoneyBefore=(await pg.query('SELECT count(*)::text AS count FROM journal')).rows[0].count;
+ assert.equal((await c('op/consignmentManifest',{...consReceipt,lines:receiptBody.lines},id())).status,400);
+ assert.equal((await c('op/consignmentManifest',{...consReceipt,truckTareGrams:null},id())).status,400);
+ assert.equal((await c('op/consignmentManifest',{...consReceipt,truckGrossGrams:1},id())).status,400);
+ assert.equal((await c('op/consignmentManifest',{...consReceipt,declaredFreight:-1},id())).status,400);
+ const consTruckKey=id(),consTruck=await op('consignmentManifest',consReceipt,consTruckKey);
+ assert.deepEqual(await op('consignmentManifest',consReceipt,consTruckKey),consTruck);
+ const consSlip=(await c('intake-manifest/'+consTruck.id)).data;
+ assert.deepEqual([consSlip.grams,consSlip.truck_net_g,consSlip.declared_freight_rial],['2500','900000','125000']);
+ assert.equal((await pg.query('SELECT count(*)::text AS count FROM journal')).rows[0].count,noMoneyBefore);
+
  const consignmentLots=await c('data/consignmentLots'), fullLots=await c('data/lots');
  assert.equal(consignmentLots.status,200);
  assert(consignmentLots.data.some(row=>String(row.id)===String(truck.lot_ids[0])));
@@ -258,6 +270,8 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.deepEqual(write.remaining_by_lot,{[descendant.id]:'1000',[multi.lot_ids[1]]:'1000'});
  const groupedCase=(await c('consignment-case/'+multi.id)).data;
  assert.equal(groupedCase.remaining_g,'6000');assert.equal(groupedCase.sales.length,2);
+ assert.deepEqual([groupedCase.open_sale_lines,groupedCase.settled_sale_lines],['2','0']);
+ assert.equal((await other('consignment-case/'+multi.id)).data.open_sale_lines,undefined);
  assert.equal((await other('consignment-case/'+multi.id)).data.sales.length,0);
  const mQuery='settlement-preview?owner='+ownerCon+'&manifest='+multi.id+'&rateBp=800';
  const mPreview=(await c(mQuery)).data;
@@ -265,6 +279,11 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await c('op/settle',{owner:ownerCon,lot:batchLot,rateBp:800,previewKey:mPreview.previewKey},id())).status,400);
  const mClosed=await op('settle',{owner:ownerCon,manifest:multi.id,rateBp:800,previewKey:mPreview.previewKey});
  assert.equal(String((await c('settlement/'+mClosed.id)).data.consignment_manifest_id),multi.id);
+ const settledCase=(await c('consignment-case/'+multi.id)).data;
+ assert.deepEqual([settledCase.open_sale_lines,settledCase.settled_sale_lines,settledCase.remaining_g],['0','2','6000']);
+ assert((await c('data/consignmentSettlements')).data.some(x=>x.id===mClosed.id));
+ assert.notEqual((await other('data/consignmentSettlements')).status,200);
+
  assert.equal((await c('settlement-preview?owner='+ownerCon+'&lot='+batchLot+'&rateBp=750')).data.gross,800000);
  assert.equal((await op('close',{counted:200000})).expected,'200000');
  const comparison={scope:'aggregate_bank',statementBasis:'aggregate_all_accounts',from:dayForRule,through:dayForRule,

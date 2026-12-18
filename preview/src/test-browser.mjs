@@ -226,8 +226,8 @@ try{
  await topNav.waitFor();
  await loaded(page.locator('.nav .brand-mark'));
  assert.match(await page.locator('.nav .logo').innerText(),/حجره‌بان/);
- assert.deepEqual(await topNav.locator('.nav-group-toggle').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[◇◫▧▦▱⇄≋▥⚙] */,'').replace(/ *[⌄‹]$/,''))),
-  ['تعاریف','دفتر روزانه','حسابداری','بخش سردخانه','بانک','باربارکن','صافی و فاکتور','گزارشات حسابداری','امکانات']);
+ assert.deepEqual(await topNav.locator('.nav-group-toggle').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[◇◫▧▦▱⇄≋▥⚙▤] */,'').replace(/ *[⌄‹]$/,''))),
+  ['تعاریف','دفتر روزانه','حق‌العمل‌کاری','حسابداری','بخش سردخانه','بانک','باربارکن','صافی و فاکتور','گزارشات حسابداری','امکانات']);
  const bankToggle=topNav.getByRole('button',{name:'بانک',exact:true});
  const chevron=bankToggle.locator('.nav-chevron path');
  const tip=path=>{
@@ -672,16 +672,28 @@ try{
  assert(batchLook.sales.slice(0,3).every(row=>row.consignment_batch_id));
  await workbench.getByRole('button',{name:'بستن فرم'}).tap();
  await workbench.waitFor({state:'hidden'});
- await page.evaluate(async ()=>{
-  const parties=await (await window.__demoScoped('/api/data/parties')).json();
-  const products=await (await window.__demoScoped('/api/data/products')).json();
-  const owner=parties.find(x=>x.name==='صاحب‌بار نمونهٔ سرو'),apple=products.find(x=>x.name==='سیب قرمز'),orange=products.find(x=>x.name.includes('پرتقال'));
-  const r=await window.__demoScoped('/api/op/intakeManifest',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({waybill:'CASE-MULTI-17',owner:owner.id,warehouse:0,lines:[{product:apple.id,kind:'consignment',weightMode:'net',grams:6000},{product:orange.id,kind:'consignment',weightMode:'net',grams:4000}]})});
-  if(!r.ok)throw Error(await r.text());
- });
- await go('پرونده‌های چندکالایی','دفتر روزانه');
- await page.getByRole('row').filter({hasText:'CASE-MULTI-17'}).getByRole('button',{name:/مشاهده/}).tap();
+ await go('پرونده‌های چندکالایی','حق‌العمل‌کاری');
+ await page.getByRole('button',{name:/بارنامهٔ حق‌العمل‌کاری جدید/}).tap();
+ const transport=page.getByRole('dialog',{name:'ثبت بارنامهٔ حق‌العمل‌کاری',exact:true});
+ await transport.getByRole('textbox',{name:'شماره بارنامه',exact:true}).fill('CASE-MULTI-17');
+ await transport.getByRole('button',{name:'فهرست صاحب‌بار / فروشنده',exact:true}).tap();
+ await page.getByRole('option',{name:'صاحب‌بار نمونهٔ سرو',exact:true}).tap();
+ await transport.getByRole('textbox',{name:'پلاک خودرو',exact:true}).fill('آزمایش ۲۱');
+ await transport.getByRole('textbox',{name:'وزن کامیون پر (کیلوگرم)',exact:true}).fill('۷٬۰۰۰');
+ await transport.getByRole('textbox',{name:'وزن کامیون خالی (کیلوگرم)',exact:true}).fill('۶٬۹۰۰');
+ await transport.getByRole('textbox',{name:/کرایهٔ اعلامی/}).fill('۱۰۰');
+ await transport.getByRole('button',{name:/افزودن قلم/}).tap();
+ for(const [i,[name,weight]] of [['سیب قرمز','۶'],['پرتقال','۴']].entries()){
+  const line=transport.getByRole('region',{name:'قلم '+(i+1),exact:true});
+  await line.getByRole('button',{name:/فهرست کالای قلم/}).tap();
+  await page.getByRole('option',{name:new RegExp(name)}).tap();
+  await line.getByRole('textbox',{name:'وزن خالص (کیلو)',exact:true}).fill(weight);
+  assert.equal(await line.getByRole('combobox',{name:'نوع بار',exact:true}).count(),0);
+ }
+ await transport.getByRole('button',{name:/ثبت قطعی/}).tap();
  const multiCase=page.getByRole('dialog',{name:'پروندهٔ چندکالایی حق‌العمل‌کاری',exact:true});
+ await multiCase.getByText(/اختلاف وزن خودرو: ۱۰۰ کیلوگرم/).waitFor();
+ await multiCase.locator('[aria-label="وضعیت صافی فروش‌ها"]').filter({hasText:/اقلام در انتظار صافی: ۰/}).waitFor();
  await multiCase.getByRole('button',{name:'جدول فروش چندخریدار',exact:true}).tap();
  const multiGrid=page.getByRole('dialog',{name:'جدول فروش چندخریدار',exact:true});
  for(const [i,name] of ['سیب قرمز','پرتقال'].entries()){
@@ -693,6 +705,7 @@ try{
  }
  await multiGrid.getByRole('button',{name:/ثبت قطعی همهٔ فروش‌ها/}).tap();
  await multiCase.getByRole('status').filter({hasText:/۲ فاکتور/}).waitFor();
+ await multiCase.locator('[aria-label="وضعیت صافی فروش‌ها"]').filter({hasText:/اقلام در انتظار صافی: ۲/}).waitFor();
  const stockTable=multiCase.getByRole('table',{name:'موجودی کالاهای پرونده'});
  await stockTable.getByRole('row').filter({hasText:'سیب قرمز'}).getByRole('cell',{name:'۵',exact:true}).waitFor();
  await stockTable.getByRole('row').filter({hasText:'پرتقال'}).getByRole('cell',{name:'۳',exact:true}).waitFor();
@@ -705,6 +718,11 @@ try{
  await multiClose.getByRole('button',{name:/ثبت قطعی/}).tap();
  await page.getByRole('dialog',{name:'برگهٔ صافی',exact:true}).getByText(/پرونده/).waitFor();
  await page.getByRole('button',{name:'بستن فرم',exact:true}).tap();
+ await go('صافی‌های حق‌العمل‌کاری','حق‌العمل‌کاری');
+ await page.getByRole('row').filter({hasText:'صاحب‌بار نمونهٔ سرو'}).first().getByRole('button',{name:/مشاهده/}).tap();
+ await page.getByRole('dialog',{name:'برگهٔ صافی',exact:true}).waitFor();
+ await page.getByRole('button',{name:'بستن فرم',exact:true}).tap();
+
 
 
  await go('حساب‌های بانکی','بانک');

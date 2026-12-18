@@ -16,7 +16,7 @@ import {storageServiceDetailQuery} from './storage-service.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
 import {prepareBankReconciliation} from './bank-reconciliation.js';
-import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
+import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
 const pool=new pg.Pool({connectionString:env.DATABASE_URL,connectionTimeoutMillis:4000,max:12});
@@ -91,6 +91,7 @@ class Api {
    const caseId=id(raw);
    const item=(await c.query(consignmentCaseQuery,[caseId])).rows[0];if(!item)fail('پروندهٔ حق‌العمل‌کاری پیدا نشد.');
    return {...item,lots:(await c.query(consignmentCaseLotsQuery,[caseId])).rows,
+    ...(['admin','accountant'].includes(a.role)?(await c.query(consignmentCaseCoverageQuery,[caseId])).rows[0]:{}),
     sales:a.role==='warehouse'?[]:(await c.query(consignmentCaseSalesQuery,[caseId,a.role==='seller'?a.id:null])).rows};
   });
  }
@@ -99,7 +100,8 @@ class Api {
    const lotId=id(raw);
    const item=(await c.query(consignmentLotQuery,[lotId])).rows[0];if(!item)fail('بار حق‌العمل‌کاری پیدا نشد.');
    if(a.role==='warehouse')return {...item,sales:[]};
-   return {...item,sales:(await c.query(consignmentLotSalesQuery,[lotId,a.role==='seller'?a.id:null])).rows};
+   return {...item,...(['admin','accountant'].includes(a.role)?(await c.query(consignmentLotCoverageQuery,[lotId])).rows[0]:{}),
+    sales:(await c.query(consignmentLotSalesQuery,[lotId,a.role==='seller'?a.id:null])).rows};
   });
  }
  @Get('settlement-preview')async previewSettlement(@Req() r:Request,@Query() query:Record<string,unknown>){

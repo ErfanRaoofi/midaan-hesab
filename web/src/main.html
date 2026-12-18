@@ -183,14 +183,15 @@
      <div class="info-bar"><div><b>موجودی دفتری: {{format(current['remaining_g'],'weight')}} کیلوگرم</b>
       <p>اگر هم‌زمان فروش یا انتقالی ثبت شود، شمارش تا بازخوانی مانده پذیرفته نمی‌شود.</p></div></div>
     }
-    @if(panel==='intakeManifest'){
+    @if(manifestEntry){
+     @if(panel==='consignmentManifest'){<p class="demo-info">همهٔ اقلام حق‌العمل‌کاری‌اند. وزن کامیون و کرایه فقط مشخصات بارنامه‌اند؛ موجودی از وزن اقلام می‌آید و برای کرایهٔ اعلامی سند خودکار ثبت نمی‌شود.</p>}
      <div class="section-title"><h3>اقلام بارنامه</h3><button class="ghost" type="button" (click)="addIntakeLine()" [disabled]="intakeLines.length>=50">＋ افزودن قلم</button></div>
      @for(line of intakeLines;track line;let i=$index){
       <section class="fiscal-review-block manifest-line" [attr.aria-label]="'قلم '+(i+1)">
        <div class="section-title"><b>قلم {{asId(i+1)}}</b><button class="icon-btn" type="button" [disabled]="intakeLines.length===1" (click)="removeIntakeLine(i)" [attr.aria-label]="'حذف قلم '+(i+1)">×</button></div>
        <div class="fields">
         <div class="form-field field-note">کالا <m-combo [label]="'کالای قلم '+(i+1)" [options]="intakeProducts" [value]="line.product" (valueChange)="line.product=$event;dirty=true" /></div>
-        <label>نوع بار <select [ngModel]="line.kind" (ngModelChange)="setIntakeKind(line,$event)"><option value="consignment">حق‌العمل‌کاری</option><option value="owned">خرید قطعی</option><option value="partnership">شراکتی</option></select></label>
+        @if(panel!=='consignmentManifest'){<label>نوع بار <select [ngModel]="line.kind" (ngModelChange)="setIntakeKind(line,$event)"><option value="consignment">حق‌العمل‌کاری</option><option value="owned">خرید قطعی</option><option value="partnership">شراکتی</option></select></label>}
         <label>روش توزین <select [ngModel]="line.weightMode" (ngModelChange)="setIntakeMode(line,$event)"><option value="net">وزن خالص مستقیم</option><option value="gross_tare">ناخالص منهای وزن ظرف</option></select></label>
         @if(line.weightMode==='net'){<label>وزن خالص (کیلو)<input faNumber inputmode="decimal" [(ngModel)]="line.net" (ngModelChange)="dirty=true"></label>}
         @else{
@@ -343,9 +344,12 @@
   }
   @if(panel==='consignmentItem'&&consignmentCase;as cargo){
    <section class="fiscal-summary"><p class="kicker">@if(cargo['lots']){بارنامهٔ {{cargo['waybill']}}}@else{بار {{asId(cargo['id'])}}}</p><h3>{{cargo['product']??'پروندهٔ حق‌العمل‌کاری'}} · {{cargo['owner']}}</h3>
+    @if(cargo['vehicle']){<p>خودرو: {{cargo['vehicle']}} @if(cargo['truck_net_g']!=null){· اختلاف وزن خودرو: {{format(cargo['truck_net_g'],'weight')}} کیلوگرم}</p>}
     <p>ماندهٔ انبار: {{format(cargo['remaining_g'],'weight')}} کیلوگرم @if(cargo['warehouse']){ · {{cargo['warehouse']}} }</p>
+    @if(cargo['open_sale_lines']!=null){<p aria-label="وضعیت صافی فروش‌ها">اقلام در انتظار صافی: {{asId(cargo['open_sale_lines'])}} · اقلام صافی‌شده: {{asId(cargo['settled_sale_lines'])}}</p>}
    </section>
    <div class="tools">
+    @if(cargo['lots']&&(role==='warehouse'||role==='accountant'||role==='admin')){<button class="ghost" type="button" (click)="detail({id:cargo['id']},'intakeManifests')">رسید ورود بار</button>}
     @if(can('sale')&&+cargo['remaining_g']>0){
      <button class="primary" type="button" (click)="batchForConsignment(cargo)">جدول فروش چندخریدار</button>
      @if(!cargo['lots']){<button class="ghost" type="button" (click)="saleForConsignment(cargo,true)">فروش نقدی بدون نام</button>
@@ -365,7 +369,7 @@
    }
    @if(role!=='warehouse'){
     <div class="table-area fiscal-review-block"><table aria-label="فروش‌های همین بار"><thead><tr><th>فاکتور</th><th>نوبت</th>@if(cargo['lots']){<th>کالا</th>}<th>خریدار</th><th>وضعیت هنگام صدور</th><th>وزن پس از برگشت</th><th>مبلغ پس از برگشت ({{currencyLabel}})</th><th>صافی</th></tr></thead>
-     <tbody>@for(s of cargo['sales'];track s.id){<tr><td><button class="link-btn" type="button" (click)="detail({id:s.invoice_id},'invoices',''+cargo['id'],!!cargo['lots'])">{{asId(s.invoice_id)}}</button></td><td>{{s.consignment_batch_id?asId(s.consignment_batch_id):'—'}}</td>@if(cargo['lots']){<td>{{s.product}}</td>}<td>{{s.buyer}}</td><td>{{format(s.payment_type,'label')}}</td><td>{{format(s.net_g,'weight')}}</td><td>{{format(s.net_amount,'money')}}</td><td>{{s.settlement_id?asId(s.settlement_id):'باز'}}</td></tr>}
+     <tbody>@for(s of cargo['sales'];track s.id){<tr><td><button class="link-btn" type="button" (click)="detail({id:s.invoice_id},'invoices',''+cargo['id'],!!cargo['lots'])">{{asId(s.invoice_id)}}</button></td><td>{{s.consignment_batch_id?asId(s.consignment_batch_id):'—'}}</td>@if(cargo['lots']){<td>{{s.product}}</td>}<td>{{s.buyer}}</td><td>{{format(s.payment_type,'label')}}</td><td>{{format(s.net_g,'weight')}}</td><td>{{format(s.net_amount,'money')}}</td><td>@if(s.settlement_id&&can('settle')){<button class="link-btn" type="button" (click)="detail({id:s.settlement_id},'settlements')">صافی {{asId(s.settlement_id)}}</button>}@else if(s.settlement_id){ {{asId(s.settlement_id)}} }@else{ {{+s.net_amount>0?'باز':'برگشت کامل'}} }</td></tr>}
       @empty{<tr><td [attr.colspan]="cargo['lots']?8:7">هنوز فروشی برای این بار ثبت نشده است.</td></tr>}
      </tbody></table></div>
     @if(cargo['sales'].length===100){<p class="muted">آخرین ۱۰۰ قلم فروش مجاز نمایش داده شده‌اند.</p>}
@@ -451,6 +455,8 @@
     <m-paper-heading size="A5" [title]="'رسید بارنامه '+record['waybill']" [caption]="record['owner']+' · '+record['warehouse']"
      [reference]="record['waybill']" [date]="format(record['work_day'],'date')" [organization]="paperOrganization" [demo]="demo"/>
     <p class="paper-context">مبدأ: {{record['origin']||'—'}} · خودرو: {{record['vehicle']||'—'}}</p>
+    @if(record['truck_net_g']!=null){<p class="paper-context">کامیون پر: {{format(record['truck_gross_g'],'weight')}} · خالی: {{format(record['truck_tare_g'],'weight')}} · اختلاف وزن خودرو: {{format(record['truck_net_g'],'weight')}} کیلوگرم</p>}
+    @if(record['declared_freight_rial']!=null){<p class="paper-context">کرایهٔ اعلامی: {{format(record['declared_freight_rial'],'money')}} {{currencyLabel}} (بدون ثبت مالی خودکار)</p>}
     <div class="table-area"><table><thead><tr><th>کالا</th><th>بار</th><th>خالص (کیلو)</th><th>ناخالص (کیلو)</th><th>ظرف (کیلو)</th></tr></thead>
     <tbody>@for(line of record['lines'];track line.lot_id){<tr><td>{{line.product}}</td><td>{{asId(line.lot_id)}}</td><td>{{format(line.grams,'weight')}}</td><td>{{format(line.gross_g,'weight')}}</td><td>{{format(line.tare_g,'weight')}}</td></tr>}</tbody>
     </table></div><p>{{record['carrier']}} {{record['note']}}</p>
@@ -476,7 +482,7 @@
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <bdi class="paper-button-size">{{invoicePaper==='A5'?'A5':invoicePaper+' mm'}}</bdi> <kbd>Ctrl+Shift+Enter</kbd></button>}}
-   @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
+   @if(manifestEntry){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'){
     <label class="paper-picker">کاغذ فاکتور <select aria-label="کاغذ فاکتور" [value]="invoicePaper" (change)="setInvoicePaper($any($event.target).value)"><option value="A5">A5</option><option value="80">حرارتی ۸۰ میلی‌متر</option><option value="58">حرارتی ۵۸ میلی‌متر</option></select></label>
    }
