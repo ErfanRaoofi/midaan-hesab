@@ -136,7 +136,7 @@
       <span>{{labelUnit(f.label)}} @if(f.required){<span class="required" aria-hidden="true">*</span>}</span>
       @if(f.kind==='pick'){<m-combo [label]="f.label" [options]="options(f)" [value]="model[f.key]||''" (valueChange)="change(f.key,$event)" />}
       @else if(f.kind==='money'||f.kind==='num'||f.kind==='weight'){
-      <input faNumber [attr.inputmode]="f.kind==='weight'||(scopedSettlement&&f.key==='rateBp')||(f.kind==='money'&&unit==='toman')?'decimal':'numeric'" [attr.aria-label]="labelUnit(f.label)" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" (blur)="model[f.key]&&change(f.key,tidy(model[f.key]))" autocomplete="off">
+      <input faNumber [attr.inputmode]="f.kind==='weight'||(panel==='settle'&&f.key==='rateBp')||(f.kind==='money'&&unit==='toman')?'decimal':'numeric'" [attr.aria-label]="labelUnit(f.label)" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" (blur)="model[f.key]&&change(f.key,tidy(model[f.key]))" autocomplete="off">
       @if(f.kind==='money'&&fieldWords(model[f.key]||'')){<span class="amount-spelling">{{fieldWords(model[f.key]||'')}}</span>}}
       @else if(f.kind==='identifier'){
       <input faNumber="identifier" [attr.inputmode]="f.key==='phone'?'tel':null" [attr.aria-label]="labelUnit(f.label)" [readonly]="panel==='productEdit'&&f.key==='code'" [ngModel]="model[f.key]||''" (ngModelChange)="change(f.key,$event)" autocomplete="off">}
@@ -164,22 +164,31 @@
     }
     @if(panel==='settle'){
      <div class="fiscal-review-block settlement-preview">
-      <div class="section-title"><h3>پیش‌نمایش صافی</h3><button class="ghost" type="button" (click)="previewSettlement()">محاسبهٔ پیش‌نمایش</button></div>
-      @if(settleHasMore){<p class="demo-info">۵۰۰ قلم اول در این نوبت آمادهٔ صافی‌اند. برای باقی اقلام، یک صافی دیگر بگیرید.</p>}
-      @if(settleRows.length){
-       <p class="muted">{{asId(settlementSelected)}} قلم انتخاب شده است. بعد از هر تغییر، پیش‌نمایش را دوباره بگیرید.</p>
-       <div class="table-area"><table><thead><tr><th>انتخاب</th><th>کالا</th><th>خریدار</th><th>فاکتور</th><th>وزن خالص</th><th>مبلغ پس از برگشت</th></tr></thead>
-        <tbody>@for(line of settleRows;track line.id){<tr><td><input type="checkbox" [attr.aria-label]="'انتخاب قلم '+asId(line.id)" [checked]="settlePick?.has(''+line.id)??true" (change)="toggleSettlementRow(line,$any($event.target).checked)"></td><td>{{line.product}}</td><td>{{line.buyer}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.net_g,'weight')}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody>
-       </table></div>
+      <h3>محاسبهٔ صافی</h3>
+      @if(!model['owner']){<p class="muted">صاحب‌بار را انتخاب کنید تا فروش‌های باز خودکار نمایش داده شوند.</p>}
+      @else if(settleLoading){<p class="muted" role="status">در حال دریافت فروش‌های باز…</p>}
+      @else if(settleRefreshRequired||settleLoadError){
+       @if(settleLoadError){<p class="muted" role="status">{{settleLoadError}}</p>}
+       @if(settleRefreshRequired){<p class="muted" role="status">بعد از بازخوانی، اقلام و مبلغ جدید را بررسی کنید.</p>}
+       <button class="ghost" type="button" (click)="loadSettlementRows()">بازخوانی فروش‌ها</button>
       }
-      @if(settlePreview;as p){
+      @if(settlementDraft;as p){
        <div class="receipt-totals" aria-label="جمع پیش‌نمایش صافی">
         <div><span>فروش پس از مرجوعی</span><b>{{format(p.gross,'money')}} {{currencyLabel}}</b></div>
-        <div><span>کارمزد · {{percentText(p.rate)}}</span><b>{{format(p.commission,'money')}} {{currencyLabel}}</b></div>
-        <div><span>کسورات</span><b>{{format(p.charge,'money')}} {{currencyLabel}}</b></div>
-        <div><span>خالص صافی</span><b>{{format(p.net,'money')}} {{currencyLabel}}</b></div>
+        <div><span>کارمزد @if(p.rate!==null){· {{percentText(p.rate)}}}</span><b>{{p.commission===null?'—':format(p.commission,'money')+' '+currencyLabel}}</b></div>
+        <div><span>کسورات</span><b>{{p.charge===null?'—':format(p.charge,'money')+' '+currencyLabel}}</b></div>
+        <div><span>خالص صافی</span><b>{{p.net===null?'—':format(p.net,'money')+' '+currencyLabel}}</b></div>
        </div>
-      }@else{<p class="muted">تا پیش از محاسبه و ثبت قطعی، هیچ سندی ایجاد نمی‌شود.</p>}
+       @if(p.error){<p class="muted" role="status">{{p.error}}</p>}
+       <details>
+        <summary>اقلام فروش · {{asId(p.rows.length)}} از {{asId(settleRows.length)}} قلم انتخاب شده</summary>
+        <div class="table-area"><table><thead><tr><th>انتخاب</th><th>کالا</th><th>خریدار</th><th>فاکتور</th><th>وزن خالص</th><th>مبلغ پس از برگشت</th></tr></thead>
+         <tbody>@for(line of settleRows;track line.id){<tr><td><input type="checkbox" [attr.aria-label]="'انتخاب قلم '+asId(line.id)" [checked]="settlePick.has(''+line.id)" (change)="toggleSettlementRow(line,$any($event.target).checked)"></td><td>{{line.product}}</td><td>{{line.buyer}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.net_g,'weight')}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody>
+        </table></div>
+       </details>
+       @if(settleHasMore){<p class="demo-info">در هر نوبت تا ۵۰۰ قلم. برای باقی اقلام، یک صافی دیگر بگیرید.</p>}
+       <p class="muted">تا «ثبت قطعی» را نزنید، سندی ثبت نمی‌شود.</p>
+      }
      </div>
     }
     @if(panel==='inventoryCount'&&countingLot;as current){
@@ -508,7 +517,7 @@
    }
    }
    <div class="foot-actions">
-   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!uncertain&&(!settlementDraft||!!settlementDraft.error))" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <bdi class="paper-button-size">{{invoicePaper==='A5'?'A5':invoicePaper+' mm'}}</bdi> <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(manifestEntry){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'){

@@ -121,7 +121,9 @@ class App {
  statementRows:Row|null=null;statementCandidates:Row|null=null;statementHistory:Row|null=null;chosenStatementJournal:Row|null=null;statementFilter:Row|null=null;statementForm:Record<string,string>={};
  bankResult:Row|null=null;termsResult:Row|null=null;partnershipLotResult:Row|null=null;termsShares:{party:string;percent:string}[]=[];
  readonly bankMetrics=[['opening','ماندهٔ ابتدا'],['deposits','واریز'],['withdrawals','برداشت'],['closing','ماندهٔ پایان']];
- settlePreview:Row|null=null;settleRows:Row[]=[];settleHasMore=false;settlePick:Set<string>|null=null;
+ settleRows:Row[]=[];settleHasMore=false;settlePick=new Set<string>();
+ settleLoading=false;settleLoadError='';settleRefreshRequired=false;
+ private settleLoadId=0;
  intakeLines:IntakeLine[]=[];
  lines:SaleLine[]=[];weighRow=-1;grossInput='';tareInput='';entries:{account:string;side:string;party:string;bankAccount?:string;amount:string}[]=[];
  busy=false;error='';dirty=false;origin:HTMLElement|null=null;requestKey='';uncertain=false;payloadSnapshot='';lastInput:HTMLInputElement|null=null;
@@ -262,7 +264,7 @@ class App {
    this.panel==='payment'?this.model['method']==='bank':
    this.panel==='chequeEvent'?['paid','cleared'].includes(this.model['state'])&&!(this.model['state']==='paid'&&this.selectedCheque?.['book_account_id']):false;
  }
- get formFields(){return this.cfg?.fields.filter(f=>(this.panel!=='cheque'||(f.key!=='book'||this.model['direction']==='out')&&(f.key!=='leaf'||!!this.model['book'])&&(f.key!=='bankName'||!this.model['book']))&&(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>this.scopedSettlement&&f.key==='rateBp'?{...f,label:'درصد کارمزد'}:f.key==='bankAccount'?{...f,required:true}:f)??[];}
+ get formFields(){return this.cfg?.fields.filter(f=>(this.panel!=='cheque'||(f.key!=='book'||this.model['direction']==='out')&&(f.key!=='leaf'||!!this.model['book'])&&(f.key!=='bankName'||!this.model['book']))&&(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>f.key==='bankAccount'?{...f,required:true}:f)??[];}
  get currentTitle(){return this.panel==='partnershipLotItem'?'قرارداد بار شراکتی':this.panel==='statementRows'?'ردیف‌های صورت‌حساب بانک':this.panel==='statementCandidates'?'سندهای پیشنهادی برای تطبیق':this.panel==='statementHistory'?'تاریخچهٔ تطبیق بانک':this.panel==='bankReviewItem'?'نتیجهٔ مقایسهٔ بانک':this.panel==='partnershipTermsItem'?'نسخهٔ قرارداد شراکت':this.panel==='consignmentItem'?(this.consignmentCase?.['lots']?'پروندهٔ چندکالایی حق‌العمل‌کاری':'پروندهٔ بار حق‌العمل‌کاری'):this.scopedSale?'فروش همین بار':this.scopedSettlement?(this.model['settleManifest']?'صافی همین پرونده':'صافی همین بار'):this.panel==='storageItem'?'رسید خدمت سردخانه':this.panel==='intakeItem'?'جزئیات بارنامهٔ ورودی':this.panel==='partyStatementItem'?'گردش طرف‌حساب':this.panel==='fiscalItem'?'پروندهٔ سال مالی':this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.panel==='settlementBatchOutput'?'پیش‌نمایش چاپ صافی‌ها':this.cfg?.title??'';}
  get draftTotal(){return this.lines.reduce((a,l)=>{try{const n=(BigInt(grams(l.weight))*BigInt(this.money(l.price,'نرخ'))+500n)/1000n-BigInt(this.money(l.discount||'0','تخفیف'));return a+(n>0n?n:0n);}catch{return a;}},0n);}
  get demoReadOnly(){return this.demo&&!this.train&&this.panel!=='sale';}
@@ -385,59 +387,108 @@ class App {
   },0);
  }
  get parties(){return this.options({key:'party',label:'طرف حساب',source:'parties'});}
- private clearSettle(){this.settlePreview=null;this.settleRows=[];this.settlePick=null;this.settleHasMore=false;}
+ private clearSettle(){
+  this.settleLoadId++;this.settleRows=[];this.settlePick.clear();this.settleHasMore=false;
+  this.settleLoading=false;this.settleLoadError='';this.settleRefreshRequired=false;
+ }
  change(k:string,v:string){
-  if(this.uncertain||this.model[k]===v)return;
+  if(this.uncertain||(this.panel==='settle'&&this.busy)||this.model[k]===v)return;
   if(this.panel==='cheque'&&k==='direction'){this.model['book']='';this.model['leaf']='';}
   if(this.panel==='cheque'&&k==='book')this.model['leaf']='';
   if(this.panel==='partnershipLotAssign'&&k==='lot')this.model['terms']='';
-  if(this.panel==='settle'){
-   if(k==='owner'){this.clearSettle();this.model['commissionRule']='';}
-   else if(['rateBp','charge','commissionRule'].includes(k))this.settlePreview=null;
-  }
+  if(this.panel==='settle'&&k==='owner')this.model['commissionRule']='';
   this.model[k]=v;this.dirty=true;
+  if(this.panel==='settle'&&k==='owner')void this.loadSettlementRows();
  }
  toggleSettlementRow(row:Row,checked:boolean){
-  if(this.busy||this.uncertain)return;
-  const set=new Set(this.settlePick??this.settleRows.map(r=>String(r['id'])));
-  if(checked)set.add(String(row['id']));else set.delete(String(row['id']));
-  this.settlePick=set;this.settlePreview=null;this.dirty=true;
+  if(this.busy||this.uncertain||this.settleLoading)return;
+  if(checked)this.settlePick.add(String(row['id']));else this.settlePick.delete(String(row['id']));
+  this.dirty=true;
  }
- get settlementSelected(){return this.settlePick?.size??this.settleRows.length;}
- private settlementFields(){
-  if(!this.model['owner'])throw Error('صاحب‌بار را انتخاب کنید.');
+ private settlementScope(){
+  return {owner:this.model['owner']??'',...(this.model['settleLot']?{lot:this.model['settleLot']}:{}),
+   ...(this.model['settleManifest']?{manifest:this.model['settleManifest']}:{})};
+ }
+ private settlementRate(){
   const rule=this.model['commissionRule'];
-  let rate=0;
-  if(!rule){
-   if(this.scopedSettlement){
-    const percent=numberText(this.model['rateBp']||'');
-    if(!/^\d+(?:\.\d{1,2})?$/.test(percent))throw Error('درصد کارمزد را مشخص کنید؛ مثلاً ۸ یا ۷٫۵. برای بدون کارمزد ۰ بزنید.');
-    const [whole,fraction='']=percent.split('.');
-    rate=integer(whole+fraction.padEnd(2,'0'),'درصد کارمزد');
-    if(rate>10000)throw Error('درصد باید بین صفر و صد باشد.');
-   }else rate=integer(this.model['rateBp']||'0','کارمزد');
+  if(rule){
+   const version=this.refs['commissionRules']?.find(r=>String(r['id'])===rule&&String(r['owner_id'])===this.model['owner']&&r['status']==='active');
+   if(!version)throw Error('نسخهٔ معتبر کارمزد را انتخاب کنید یا درصد را دستی وارد کنید.');
+   return integer(String(version['rate_bp']),'درصد کارمزد');
   }
-  return {owner:this.model['owner'],rateBp:rate,...(this.model['settleLot']?{lot:this.model['settleLot']}:{}) ,...(this.model['settleManifest']?{manifest:this.model['settleManifest']}:{}),
-   charge:this.money(this.model['charge']||'0','کسورات'),...(rule?{commissionRule:rule}:{}),
-   ...(this.settlePick?{lineIds:[...this.settlePick]}:{})};
+  const percent=numberText(this.model['rateBp']||'');
+  if(!/^\d+(?:\.\d{1,2})?$/.test(percent))throw Error('درصد کارمزد را مشخص کنید؛ مثلاً ۸ یا ۷٫۵. برای بدون کارمزد ۰ بزنید.');
+  const [whole,fraction='']=percent.split('.');
+  const rate=integer(whole+fraction.padEnd(2,'0'),'درصد کارمزد');
+  if(rate>10000)throw Error('درصد باید بین صفر و صد باشد.');
+  return rate;
  }
- async previewSettlement(){
-  if(this.busy||this.uncertain||this.panel!=='settle')return;
-  this.error='';const fresh=this.settlePick===null;this.settlePreview=null;
-  let fields:ReturnType<App['settlementFields']>;
-  try{fields=this.settlementFields();if(fields.lineIds&&!fields.lineIds.length)throw Error('دست‌کم یک قلم برای صافی انتخاب کنید.');}catch(e){this.error=this.msg(e);return;}
-  this.busy=true;
+ get settlementDraft(){
+  if(!this.settleRows.length||this.settleLoading||this.settleRefreshRequired)return null;
+  const rows=this.settleRows.filter(row=>this.settlePick.has(String(row['id'])));
+  const gross=rows.reduce((sum,row)=>sum+BigInt(row['amount']),0n);
+  let charge:bigint|null=null,rate:number|null=null,commission:bigint|null=null,net:bigint|null=null,error='';
   try{
-   const query=new URLSearchParams({owner:fields.owner,rateBp:String(fields.rateBp),charge:String(fields.charge)});
-   if(fields.commissionRule)query.set('commissionRule',fields.commissionRule);
-   if(fields.lot)query.set('lot',fields.lot);
-   if(fields.manifest)query.set('manifest',fields.manifest);
-   if(fields.lineIds)query.set('lineIds',fields.lineIds.join(','));
-   const next=await api('settlement-preview?'+query.toString());
-   if(fresh)this.settleRows=next.rows;
-   if(fresh)this.settleHasMore=!!next.hasMore;
-   this.settlePreview=next;this.settlePick=new Set((next.rows as Row[]).map(r=>String(r['id'])));
-  }catch(e){this.error=this.msg(e);this.settlePick=null;}finally{this.busy=false;this.cd.detectChanges();}
+   if(!rows.length)throw Error('دست‌کم یک قلم برای صافی انتخاب کنید.');
+   if(gross>BigInt(Number.MAX_SAFE_INTEGER))throw Error('جمع مبلغ از محدودهٔ مجاز بیشتر است. قلم‌های کمتری انتخاب کنید.');
+   charge=BigInt(this.money(this.model['charge']||'0','کسورات'));
+   rate=this.settlementRate();
+   // Match server prorate: once on selected gross, round half up in integer rials.
+   commission=(gross*BigInt(rate)+5000n)/10000n;
+   net=gross-commission-charge;
+   if(net<0n)throw Error('کارمزد و کسورات از جمع فروش بیشتر است.');
+  }catch(e){error=this.msg(e);}
+  return {rows,gross,charge,rate,commission,net,error};
+ }
+ private settlementQuote(fields:ReturnType<App['settlementScope']>&{rateBp:number;charge:number;commissionRule?:string;lineIds?:string[]}){
+  const query=new URLSearchParams({owner:fields.owner,rateBp:String(fields.rateBp),charge:String(fields.charge)});
+  if(fields.commissionRule)query.set('commissionRule',fields.commissionRule);
+  if(fields.lot)query.set('lot',fields.lot);
+  if(fields.manifest)query.set('manifest',fields.manifest);
+  if(fields.lineIds)query.set('lineIds',fields.lineIds.join(','));
+  return api('settlement-preview?'+query.toString());
+ }
+ async loadSettlementRows(){
+  if(this.busy||this.uncertain||this.panel!=='settle')return;
+  const refreshRules=this.settleRefreshRequired;
+  this.clearSettle();this.error='';
+  const scope=this.settlementScope();
+  if(!scope.owner)return;
+  const sequence=this.settleLoadId,drawer=this.requestKey,context=requestContext;
+  const current=()=>sequence===this.settleLoadId&&drawer===this.requestKey&&context===requestContext&&this.panel==='settle';
+  this.settleLoading=true;
+  try{
+   // Load only sale candidates. Invalid or incomplete draft values must not prevent loading them.
+   const [quote,rules]=await Promise.all([this.settlementQuote({...scope,rateBp:0,charge:0}),
+    refreshRules?api('data/commissionRules'):Promise.resolve(null)]);
+   if(!current())return;
+   if(rules){
+    this.refs['commissionRules']=rules;
+    const picked=this.model['commissionRule'];
+    if(picked&&!rules.some((r:Row)=>String(r['id'])===picked&&r['status']==='active')){
+     this.model['commissionRule']='';this.model['rateBp']='';
+    }
+   }
+   this.settleRows=quote.rows;this.settleHasMore=!!quote.hasMore;
+   this.settlePick=new Set(this.settleRows.map(row=>String(row['id'])));
+  }catch(e){if(current())this.settleLoadError=this.msg(e);}
+  finally{if(current()){this.settleLoading=false;this.cd.markForCheck();}}
+ }
+ private async confirmSettlementDraft(){
+  const draft=this.settlementDraft;
+  if(!draft||draft.error||draft.rate===null)throw Error(draft?.error||'اول فروش‌های این صافی را بازبینی کنید.');
+  const rule=this.model['commissionRule'];
+  const fields={...this.settlementScope(),rateBp:rule?0:draft.rate,charge:Number(draft.charge),
+   ...(rule?{commissionRule:rule}:{}),lineIds:draft.rows.map(row=>String(row['id']))};
+  const snapshot=(rows:Row[])=>JSON.stringify(rows.map(r=>[r['id'],r['invoice_id'],r['lot_id'],r['grams'],r['returned_g'],r['returned_amount'],r['amount']]));
+  const quote=await this.settlementQuote(fields);
+  if(snapshot(quote.rows)!==snapshot(draft.rows)||BigInt(quote.gross)!==draft.gross||
+    Number(quote.rate)!==draft.rate||BigInt(quote.charge)!==draft.charge||
+    BigInt(quote.commission)!==draft.commission||BigInt(quote.net)!==draft.net){
+   this.settleRefreshRequired=true;
+   throw Error('اقلام یا مبلغ صافی تغییر کرده است. فروش‌ها را بازخوانی و دوباره بررسی کنید.');
+  }
+  return {...fields,note:this.model['note']??'',previewKey:quote.previewKey};
  }
  get storageEstimate(){
   if(this.panel!=='storageService')return null;
@@ -454,6 +505,7 @@ class App {
   if(!this.can(op)||!ops[op])return;if(this.panel&&!await this.close(false))return;
   if(op==='party'&&this.page.id==='parties'&&this.partyRoles.some(x=>x.key===this.partyGroup))pre={businessRoles:this.partyGroup,...pre};
   this.begin(op);if(op==='consignmentBatch')this.batchLines=[this.newBatchLine(),this.newBatchLine()];if(op==='partnershipTermsCreate')this.termsShares=[{party:'',percent:''},{party:'',percent:''}];if(op==='settle')this.clearSettle();this.model={...ops[op].initial,...pre};for(const f of ops[op].fields)if(['money','num','weight'].includes(f.kind??'')&&this.model[f.key])this.model[f.key]=this.tidy(this.model[f.key]);this.lines=[{lot:op==='sale'?(pre['consignmentLot']??''):'',weight:'',price:'',discount:''}];this.intakeLines=[this.newIntakeLine()];this.entries=[{account:'',side:'debit',party:'',amount:''},{account:'',side:'credit',party:'',amount:''}];
+  if(op==='settle'&&this.model['owner'])void this.loadSettlementRows();
   try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(op==='sale'?['lots']:['manual','consignmentBatch'].includes(op)?['parties','bankChoices']:op==='partnershipTermsCreate'?['parties']:['intakeManifest','consignmentManifest'].includes(op)?['products']:[])]);}catch(e){this.error=this.msg(e);}
   this.cd.detectChanges();if(!window.matchMedia('(pointer: coarse)').matches)setTimeout(()=>this.focusForm(),0);
  }
@@ -470,6 +522,7 @@ class App {
   }
   const origin=this.origin;
   if(this.panel==='settlementBatchOutput'){this.outputDocuments=[];this.outputReady=false;this.outputAttempt=null;}
+  if(this.panel==='settle')this.clearSettle();
   if(['sale','consignmentBatch'].includes(this.panel))this.forgetDraft();this.panel='';this.error='';this.dirty=false;
   this.cd.markForCheck();if(restoreFocus)setTimeout(()=>origin?.focus({preventScroll:true}),0);return true;
  }
@@ -581,10 +634,6 @@ class App {
     }
     return manifest?{manifest,rows}:{lot:this.model['consignmentLot'],rows};
    }
-   if(this.panel==='settle'){
-    if(!this.settlePreview)throw Error('اول پیش‌نمایش صافی را بگیرید.');
-    return {...this.settlementFields(),note:this.model['note']??'',previewKey:this.settlePreview['previewKey']};
-   }
    const out:Row={};for(const f of this.formFields){const v=this.model[f.key]??'';if(!v.trim()&&f.required)throw Error(f.label+' الزامی است.');if(!v.trim()&&!f.required)continue;if(f.kind==='date'){const date=parsePersianDate(v);if(!date)throw Error('تاریخ شمسی معتبر وارد کنید؛ مثلاً ۱۴۰۵/۰۹/۲۷.');out[f.key]=asIsoDate(date);continue;}out[f.key]=f.kind==='money'?this.money(v,this.labelUnit(f.label)):f.kind==='num'?integer(v,f.label):f.kind==='weight'?grams(v,f.label):f.kind==='identifier'?asciiDigits(v):f.key==='opening'&&this.panel==='manual'?v==='yes':v;}
    if(this.editingParty)out['businessRoles']=(this.model['businessRoles']??'').split(',').filter(Boolean);
    if(this.editingDefinition)out['recordId']=this.model['recordId'];
@@ -629,7 +678,14 @@ class App {
   }catch(e){this.error=this.msg(e);}finally{this.busy=false;this.cd.detectChanges();}
  }
  async save(print=false){if(!this.cfg||this.busy||this.demoReadOnly)return;if(this.panel==='partyReport'){await this.showPartyStatement();return;}if(this.panel==='bankReview'){await this.compareBank();return;}if(this.panel==='bankStatementBrowse'){await this.loadStatementRows();return;}this.error='';if(this.panel==='sale'&&this.weighRow>=0){this.error='قبل از ثبت، وزن خالص را اعمال کنید یا فرم توزین را ببندید.';return;}let body:any;
-  try{body=this.uncertain?JSON.parse(this.payloadSnapshot):this.body();}catch(e){this.error=this.msg(e);return;}
+  try{
+   if(this.panel==='settle'&&!this.uncertain){
+    this.busy=true;
+    try{body=await this.confirmSettlementDraft();}
+    catch(e){if(e instanceof ApiError&&e.status===400)this.settleRefreshRequired=true;throw e;}
+    finally{this.busy=false;this.cd.markForCheck();}
+   }else body=this.uncertain?JSON.parse(this.payloadSnapshot):this.body();
+  }catch(e){this.error=this.msg(e);this.cd.markForCheck();return;}
   const op=this.panel,route=this.cfg.route??op;this.busy=true;const snapshot=JSON.stringify(body);if(!this.uncertain&&this.payloadSnapshot&&this.payloadSnapshot!==snapshot)this.requestKey=uuid();this.payloadSnapshot=snapshot;
   try{const r=await api('op/'+route,body,this.requestKey);this.connected=true;this.uncertain=false;this.dirty=false;if(['sale','consignmentBatch'].includes(op))this.forgetDraft();const savedOrigin=this.origin;this.panel='';this.notice='ثبت شد'+(r.id?' · شماره '+fa.format(Number(r.id)):'')+'.';await this.load();
     if(op.startsWith('fiscal')){
@@ -657,7 +713,7 @@ class App {
     else if(op==='settle')await this.detail({id:r.id},'settlements');
     else if(op==='storageService')await this.detail({id:r.id},'storageServices');
     else setTimeout(()=>this.origin?.focus(),0);
-  }catch(e){if(e instanceof ApiError&&(e.status===0||e.status>=500)){this.uncertain=true;if(!e.status)this.connected=false;this.error='نتیجهٔ ثبت هنوز معلوم نیست. «بررسی دوباره» همان درخواست را بدون ساخت سند تکراری پیگیری می‌کند.';}else{this.uncertain=false;if(op==='settle'){this.clearSettle();}this.error=this.msg(e);}}finally{this.busy=false;this.cd.detectChanges();}}
+  }catch(e){if(e instanceof ApiError&&(e.status===0||e.status>=500)){this.uncertain=true;if(!e.status)this.connected=false;this.error='نتیجهٔ ثبت هنوز معلوم نیست. «بررسی دوباره» همان درخواست را بدون ساخت سند تکراری پیگیری می‌کند.';}else{this.uncertain=false;if(op==='settle'&&e instanceof ApiError&&e.status===400)this.settleRefreshRequired=true;this.error=this.msg(e);}}finally{this.busy=false;this.cd.detectChanges();}}
  async detail(r:Row,source=this.page.id,consignment:string|null=null,manifest=false){
   if(source==='users'&&this.can('userDisplayName')){
    await this.open('userDisplayName',{recordId:String(r['id']),name:r['display_name']||r['username']});return;
