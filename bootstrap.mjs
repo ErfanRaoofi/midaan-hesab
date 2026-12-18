@@ -1,4 +1,4 @@
-import {makeOrganizationDemo} from './organization-demo.mjs?v=51115adddf9c';
+import {makeOrganizationDemo} from './organization-demo.mjs?v=0a3a0c85122f';
 const request=window.fetch.bind(window);
 const css=document.querySelector('[data-main-module]');
 const status=document.querySelector('#training-status');

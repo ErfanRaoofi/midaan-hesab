@@ -1,4 +1,4 @@
-import { fail, get, id, n, prorate, total } from './core.js?v=51115adddf9c';
+import { fail, get, id, n, prorate, total } from './core.js?v=0a3a0c85122f';
 const candidates = `SELECT il.id::text,il.invoice_id::text,il.lot_id::text,
  COALESCE(NULLIF(il.product_label,''),p.name) AS product,COALESCE(NULLIF(i.buyer_label,''),b.name) AS buyer,
  il.grams::text,il.returned_g::text,(il.grams-il.returned_g)::text AS net_g,

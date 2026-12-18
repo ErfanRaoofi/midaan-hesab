@@ -1,15 +1,15 @@
-import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=51115adddf9c';
-import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=51115adddf9c';
-import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=51115adddf9c';
-import {PGlite} from './vendor/index.js?v=51115adddf9c';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=51115adddf9c';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=51115adddf9c';
-import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=51115adddf9c';
-import {partyStatementQuery} from './engine/party-statement.js?v=51115adddf9c';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=51115adddf9c';
-import {choice,id,string,fail} from './engine/core.js?v=51115adddf9c';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=51115adddf9c';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=51115adddf9c';
+import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=0a3a0c85122f';
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=0a3a0c85122f';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=0a3a0c85122f';
+import {PGlite} from './vendor/index.js?v=0a3a0c85122f';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=0a3a0c85122f';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=0a3a0c85122f';
+import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=0a3a0c85122f';
+import {partyStatementQuery} from './engine/party-statement.js?v=0a3a0c85122f';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=0a3a0c85122f';
+import {choice,id,string,fail} from './engine/core.js?v=0a3a0c85122f';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=0a3a0c85122f';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=0a3a0c85122f';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -85,7 +85,7 @@ export async function makeTraining(migrations,{empty=false}={}){
     if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');
     const {sql,roles}=datasets[name];
     if(active.role!=='admin'&&roles&&!roles.includes(active.role))return json({message:'دسترسی ندارید.'},403);
-    const args=name==='dashboard'?[active.id,active.role]:name==='shifts'?[active.id]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
+    const args=name==='dashboard'?[active.id,active.role]:name==='shifts'?[active.id]:name==='shipments'?[active.role]:['invoices','payments'].includes(name)?[active.role==='seller'?active.id:null]:[];
     return json((await db.query(sql,args)).rows);
    }
    if(path.startsWith('intake-manifest/')){

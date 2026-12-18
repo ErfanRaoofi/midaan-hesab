@@ -1,4 +1,4 @@
-import { fail, get, id, n, string } from './core.js?v=51115adddf9c';
+import { fail, get, id, n, string } from './core.js?v=0a3a0c85122f';
 export const inventoryCountsSql = `SELECT q.id,q.lot_id,q.previous_g,q.measured_g,q.difference_g,
  q.reason,q.work_day::text,q.created_at,q.actor,l.lot_ref,p.name AS product,o.name AS owner,
  w.name AS warehouse,u.username

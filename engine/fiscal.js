@@ -1,4 +1,4 @@
-import { fail, get, id, string } from './core.js?v=51115adddf9c';
+import { fail, get, id, string } from './core.js?v=0a3a0c85122f';
 export const fiscalActions = new Set(['fiscalCreate', 'fiscalActivate', 'fiscalClose', 'fiscalReopen']);
 const exclusive = 'SELECT pg_advisory_xact_lock(790131)';
 const activeDay = "((now() AT TIME ZONE 'Asia/Tehran')::date)::text";
