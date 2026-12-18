@@ -1,4 +1,4 @@
-import {makeTraining,demoPassword} from './training.mjs?v=0646b91d1c87';
+import {makeTraining,demoPassword} from './training.mjs?v=ab66f1ef7e12';
 
 const roles=new Set(['admin','accountant','seller','warehouse']);
 const archives=new Set(['admin','accountant']);
@@ -117,6 +117,36 @@ export async function makeOrganizationDemo(migrations){
    const org=await createOrg(crypto.randomUUID(),name,user,true);
    return json(describe(org,user),201);
   }
+  const ownerMatch=/^owner\/organizations\/([^/]+)(?:\/(years|members))?$/.exec(path);
+  if(ownerMatch){
+   if(!user.platformAdmin)return err('فقط سازندهٔ سامانه دسترسی دارد.',403);
+   const targetOrg=organizations.get(ownerMatch[1]),actor=targetOrg?.members.get(user.username);
+   if(!actor)return err(missingOrg,403);
+   const section=ownerMatch[2];
+   if(get&&!section){
+    const members=[...targetOrg.members].map(([username,m])=>({username,role:m.role})).sort((a,b)=>a.username.localeCompare(b.username));
+    return json({organization:{id:targetOrg.id,name:targetOrg.name},members,years:(await targetOrg.training.listYears()).years});
+   }
+   if(post&&section==='years'){
+    targetOrg.training.setActor(actor.actor);
+    return targetOrg.training.api('op/fiscalCreate',{body:JSON.stringify(b),headers:{'Idempotency-Key':crypto.randomUUID()}});
+   }
+   if(post&&section==='members'){
+    const username=nameOf(b?.username),role=b?.role;
+    if(!username||!roles.has(role))return err('نام کاربری یا نقش نامعتبر است.');
+    if(username===user.username||username===targetOrg.owner)return err('نقش سازنده یا مالک قابل تغییر نیست.',403);
+    let person=people.get(username),created=false;
+    if(b?.password!==undefined){
+     if(person)return err('این حساب موجود است؛ رمز وارد نکنید.',409);
+     if(!hasPassword(b.password))return err(badPassword);
+     person=await addPerson(username,b.password);created=true;
+    }
+    if(!person)return err('حساب کاربر پیدا نشد.');
+    try{const local=await addMember(targetOrg,person,role);return json({id:String(local.id),username,role},201);}
+    catch(e){if(created)people.delete(username);throw e;}
+   }
+   return err('مسیر تعریف نشده است.',404);
+  }
   if(path==='context/organization'&&post){
    if(!b||!(b.id===null||typeof b.id==='string'))return err('سازمان نامعتبر است.');
    const next=b.id===null?null:organizations.get(b.id);
@@ -127,7 +157,7 @@ export async function makeOrganizationDemo(migrations){
   const member=membership();
   if(!member)return err('ابتدا سازمان را انتخاب کنید.',403);
   if(path==='organizations/members'&&(get||post)){
-   if(member.role!=='admin')return err('مدیریت اعضا فقط برای مدیر همان سازمان مجاز است.',403);
+   if(!user.platformAdmin)return err('مدیریت اعضا فقط برای سازندهٔ سامانه مجاز است.',403);
    if(get)return json([...organization.members].map(([username,m])=>({username,role:m.role}))
       .sort((a,b)=>a.username.localeCompare(b.username)));
    if(headers.get('X-Midaan-Organization')!==organization.id&&(!contextToken||headers.get('X-Midaan-Context')!==contextToken))
@@ -169,8 +199,9 @@ export async function makeOrganizationDemo(migrations){
    const needsActiveYear=organization.id!==legacyId||status.enforced;
    if(!setupFiscal&&needsActiveYear&&(!status.usable||status.id!==period.id))return err(stale,409);
   }
+  if(post&&path==='op/fiscalCreate'&&!user.platformAdmin)return err('تعریف سال مالی فقط برای سازنده مجاز است.',403);
   if(path==='op/user'&&post){
-   if(member.role!=='admin')return err('دسترسی ندارید.',403);
+   if(!user.platformAdmin||member.role!=='admin')return err('دسترسی ندارید.',403);
    const key=headers.get('Idempotency-Key');
    if(!key||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(key))return err('شناسهٔ ثبت نامعتبر است.');
    const username=nameOf(b?.username),role=b?.role,password=b?.password;

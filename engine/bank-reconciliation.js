@@ -1,4 +1,4 @@
-import { fail, get, id } from './core.js?v=0646b91d1c87';
+import { fail, get, id } from './core.js?v=ab66f1ef7e12';
 export const bankReconciliationRoles = ['admin', 'accountant'];
 export const bankReconciliationScope = 'aggregate_bank';
 export const aggregateStatementBasis = 'aggregate_all_accounts';

@@ -1,4 +1,4 @@
-import { fail, get, id, n, string } from './core.js?v=0646b91d1c87';
+import { fail, get, id, n, string } from './core.js?v=ab66f1ef7e12';
 const columns = 't.id::text,t.agreement_code,t.agreement_title,t.effective_on::text,t.terms_note,t.shares,t.created_by::text,t.created_at';
 const tehranDay = "(now() AT TIME ZONE 'Asia/Tehran')::date";
 function checkRole(a) {

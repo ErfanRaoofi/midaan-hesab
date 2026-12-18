@@ -1,15 +1,16 @@
-import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=0646b91d1c87';
-import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=0646b91d1c87';
-import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=0646b91d1c87';
-import {PGlite} from './vendor/index.js?v=0646b91d1c87';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=0646b91d1c87';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=0646b91d1c87';
-import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,visibleInvoiceHeader,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=0646b91d1c87';
-import {partyStatementQuery} from './engine/party-statement.js?v=0646b91d1c87';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=0646b91d1c87';
-import {choice,id,string,fail} from './engine/core.js?v=0646b91d1c87';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=0646b91d1c87';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=0646b91d1c87';
+import {dashboardPlanner} from './engine/dashboard-planner.js?v=ab66f1ef7e12';
+import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=ab66f1ef7e12';
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=ab66f1ef7e12';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=ab66f1ef7e12';
+import {PGlite} from './vendor/index.js?v=ab66f1ef7e12';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=ab66f1ef7e12';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=ab66f1ef7e12';
+import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,visibleInvoiceHeader,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=ab66f1ef7e12';
+import {partyStatementQuery} from './engine/party-statement.js?v=ab66f1ef7e12';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=ab66f1ef7e12';
+import {choice,id,string,fail} from './engine/core.js?v=ab66f1ef7e12';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=ab66f1ef7e12';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=ab66f1ef7e12';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -80,6 +81,8 @@ export async function makeTraining(migrations,{empty=false}={}){
    if(!actor)return json({message:'ابتدا وارد محیط تمرین شوید.'},401);
    const active={...actor,id:Number(actor.id)};
    if(path==='me')return json(active);
+   if(path==='dashboard-planner')return await db.transaction(async trx=>json(await dashboardPlanner(wrap(trx),active)));
+   if(path==='dashboard-planner/notes')path='op/dashboardPlannerNote';
    if(path.startsWith('data/')){
     const name=path.slice(5);
     if(!Object.hasOwn(datasets,name))fail('فهرست نامعتبر است.');
