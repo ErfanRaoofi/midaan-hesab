@@ -127,6 +127,12 @@
    @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
    @if(demo&&panel==='sale'&&!scopedSale){<button type="button" class="ghost sample-button" (click)="fillSample()" [disabled]="busy||uncertain">پر کردن فاکتور نمونه</button>}
    <fieldset [disabled]="busy||uncertain">
+    @if(panel==='sale'&&!scopedSale){
+     <label class="form-field"><span>روش فروش</span><select aria-label="روش فروش" [ngModel]="anonymousCash?'yes':'no'" (ngModelChange)="change('anonymousCash',$event)">
+      <option value="no">فروش به شخص</option><option value="yes">نقدی بدون نام</option>
+     </select></label>
+     @if(anonymousCash){<p class="demo-info">کل مبلغ مستقیم به صندوق همین شیفت می‌رود؛ بدهی مشتری ایجاد نمی‌شود.</p>}
+    }
     @if(scopedSale){<p class="demo-info">بار شمارهٔ {{asId(model['consignmentLot'])}} · {{anonymousCash?'نقدی بدون نام؛ کل مبلغ به صندوق می‌رود.':'فروش به شخص؛ برای نسیه مبلغ دریافتی را صفر بگذارید.'}}</p>}
     @if(scopedSettlement){<p class="demo-info">@if(model['settleManifest']){صافی فقط برای اقلام حق‌العمل‌کاری پروندهٔ {{consignmentCase?.['waybill']??asId(model['settleManifest'])}} است.}@else{صافی فقط برای بار شمارهٔ {{asId(model['settleLot'])}} است.} نرخ را به درصد واقعی بزنید؛ مثلاً ۸ برای هشت درصد.</p>}
     @if(panel==='product'||panel==='productEdit'){<p class="demo-info">واحد در شناسنامهٔ کالا ذخیره می‌شود. وزن و نرخ فروش همچنان بر مبنای کیلوگرم‌اند.</p>}
@@ -438,8 +444,14 @@
     <table><thead><tr><th>کالا</th><th>کیلوگرم</th><th>{{currencyLabel}}/کیلو</th><th>تخفیف</th><th>جمع ({{currencyLabel}})</th></tr></thead><tbody>
     @for(l of invoice['lines'];track l.id){<tr><td>{{l.product_label}}</td><td>{{format(l.grams,'weight')}}</td><td>{{format(l.price,'money')}}</td><td>{{format(l.discount,'money')}}</td><td>{{format(l.amount,'money')}}</td></tr>}</tbody></table>
     <div class="receipt-totals"><div class="paper-emphasis"><span>جمع اولیه</span><b>{{format(invoice['total'],'money')}} {{currencyLabel}}</b></div><div><span>نقدی هنگام ثبت</span><b>{{format(invoice['received'],'money')}} {{currencyLabel}}</b></div><div><span>کارت یا حوالهٔ ثبت‌شده</span><b>{{format(invoice['bank_received'],'money')}} {{currencyLabel}}</b></div><div><span>نسیه هنگام ثبت</span><b>{{format(issuedDue,'money')}} {{currencyLabel}}</b></div></div>
+    @if(issueReceivable;as balance){
+     <div class="receipt-totals" aria-label="ماندهٔ مشتری هنگام صدور">
+      <div><span>{{issueBalanceLabel(balance.prior)}} قبل از صدور</span><b>{{format(absolute(balance.prior),'money')}} {{currencyLabel}}</b></div>
+      <div class="paper-emphasis"><span>{{issueBalanceLabel(balance.total)}} کل پس از صدور</span><b>{{format(absolute(balance.total),'money')}} {{currencyLabel}}</b></div>
+     </div>
+    }
     @if(showWords){<p class="amount-spelling">جمع به حروف: {{words(invoice['total'])}}</p>}
-    <footer class="paper-note">مبالغ به {{currencyLabel}}. این رسید وضعیت فاکتور هنگام صدور را نشان می‌دهد، نه ماندهٔ فعلی حساب.</footer>
+    <footer class="paper-note">مبالغ به {{currencyLabel}}. ارقام فاکتور و ماندهٔ درج‌شده مربوط به زمان صدورند، نه ماندهٔ امروز.</footer>
    }@else{
     <div class="thermal-content">
      <header class="thermal-header"><img class="thermal-brand-mark" src="brand/arch-thermal.svg" width="34" height="34" alt=""><b>{{paperOrganization||'حجره‌بان'}}</b><h3>رسید فروش</h3>
@@ -458,8 +470,12 @@
       <div><dt>نقدی</dt><dd>{{format(invoice['received'],'money')}}</dd></div>
       <div><dt>بانکی</dt><dd>{{format(invoice['bank_received'],'money')}}</dd></div>
       <div><dt>نسیه هنگام صدور</dt><dd>{{format(issuedDue,'money')}}</dd></div>
+      @if(issueReceivable;as balance){
+       <div><dt>{{issueBalanceLabel(balance.prior)}} قبلی</dt><dd>{{format(absolute(balance.prior),'money')}}</dd></div>
+       <div><dt>{{issueBalanceLabel(balance.total)}} کل</dt><dd>{{format(absolute(balance.total),'money')}}</dd></div>
+      }
      </dl>
-     <p class="thermal-note">این رسید وضعیت زمان صدور فاکتور را نشان می‌دهد.</p>
+     <p class="thermal-note">ارقام مربوط به زمان صدورند.</p>
     </div>
    }
    </article>
@@ -548,7 +564,7 @@
    @if(panel==='consignmentBatch'){
     <div class="live-total" aria-label="جمع فروش‌های جدول"><span>جمع <b>{{format(batchTotals.total,'money')}} {{currencyLabel}}</b></span><span>نقدی <b>{{format(batchTotals.cash,'money')}}</b></span><span>بانکی <b>{{format(batchTotals.bank,'money')}}</b></span><span>نسیه <b>{{format(batchTotals.due,'money')}}</b></span></div>
    }
-   @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
+   @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>{{anonymousCash?'نقدی':'نسیه'}} <b>{{format(anonymousCash?draftTotal:owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    @if(panel==='settlementBatchOutput'){
    @if(outputMessage){<p class="toast" role="status">{{outputMessage}}</p>}
    @if(outputReady&&!outputRecorded){

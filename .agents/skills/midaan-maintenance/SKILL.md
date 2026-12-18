@@ -23,6 +23,8 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For daily sales, verify a general anonymous invoice across owned and consignment lots, no separate payment input, correct till/refund without a receivable, and unchanged scoped checks. Freeze credit receipts at issue across concurrent sales, later payments/refunds and reprints; hide customer history for the seller role. Test A5 and thermal printing.
+
 - For partnership contract assignment, test Tehran intake date eligibility, membership, ledger neutrality and the same locked version for transferred lots. Keep declarations separate from money allocation.
 - For settlement batches, verify explicit output confirmation, a cancelled preview with no output history, separate A5 cover starts, and no movement in the journal.
 - For print changes, use Chromium preferCSSPageSize, assert every PDF MediaBox, and test a long A4 report for pagination; avoid masking page-size CSS by passing a test paper format. Inspect embedded Persian fonts and the test training label.

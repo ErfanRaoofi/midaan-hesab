@@ -16,7 +16,7 @@ import {storageServiceDetailQuery} from './storage-service.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './intake-manifest.js';
 import {fiscalActions,fiscalReview,statementParams} from './fiscal.js';
 import {prepareBankReconciliation} from './bank-reconciliation.js';
-import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
+import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,visibleInvoiceHeader,invoiceLinesQuery,journalDetailQuery} from './datasets.js';
 const env=process.env;
 if(!env.DATABASE_URL)throw Error('DATABASE_URL is required');
 const pool=new pg.Pool({connectionString:env.DATABASE_URL,connectionTimeoutMillis:4000,max:12});
@@ -127,7 +127,7 @@ class Api {
   return tenant.work(r,'read',async ({c,a})=>{
    if(a.role==='warehouse')fail('دسترسی ندارید.');
    const i=(await c.query(invoiceHeaderQuery,[id(raw),a.role==='seller'?a.id:null])).rows[0];if(!i)fail('فاکتور پیدا نشد.');
-   return {...i,lines:(await c.query(invoiceLinesQuery,[i.id])).rows};
+   return {...visibleInvoiceHeader(i,a.role),lines:(await c.query(invoiceLinesQuery,[i.id])).rows};
   });
  }
  @Get('journal/:id')journal(@Req() r:Request,@Param('id') raw:string){

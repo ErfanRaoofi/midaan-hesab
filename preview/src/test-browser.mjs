@@ -943,6 +943,57 @@ try{
  const audit=page.getByRole('dialog',{name:'تاریخچهٔ تطبیق بانک',exact:true});
  await audit.getByText('بازبینی مرورگری',{exact:true}).waitFor();
  await audit.getByRole('button',{name:'بستن فرم'}).tap();
+ await go('فروش روزانه','دفتر روزانه');
+ const dailyFixture=await page.evaluate(async ()=>{
+  const make=async(k,body)=>{
+   const response=await window.__demoScoped('/api/op/'+k,{method:'POST',
+    headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(body)});
+   if(!response.ok)throw Error(await response.text());
+   return response.json();
+  };
+  const party=await make('party',{name:'مشتری تمرینی رسید نسیه'});
+  const product=(await (await window.__demoScoped('/api/data/products')).json()).find(x=>x.name==='سیب قرمز');
+  const lot=await make('lot',{kind:'consignment',product:product.id,owner:party.id,warehouse:0,grams:12000});
+  await make('sale',{buyer:party.id,lines:[{lot:lot.id,grams:1000,price:25000}]});
+  return {lot:lot.id,buyer:party.id};
+ });
+ const openDaily=async()=>{
+  await page.locator('.new-action').filter({hasText:'فاکتور جدید'}).tap();
+ };
+ const daily=page.getByRole('dialog',{name:'فاکتور فروش جدید',exact:true});
+ const dailyNumber=Number(dailyFixture.lot).toLocaleString('fa-IR');
+ const pickDaily=async()=>{
+  await daily.getByRole('button',{name:'فهرست بار ردیف 1'}).tap();
+  await page.getByRole('option',{name:new RegExp('بار '+dailyNumber+' ·')}).tap();
+  await daily.getByRole('textbox',{name:'وزن ردیف 1'}).fill('۱');
+  await daily.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۵٬۰۰۰');
+ };
+ await openDaily();
+ await daily.getByLabel('روش فروش',{exact:true}).selectOption('yes');
+ assert.equal(await daily.getByRole('combobox',{name:'خریدار',exact:true}).count(),0);
+ assert.equal(await daily.getByRole('textbox',{name:/دریافت نقدی/}).count(),0);
+ await pickDaily();
+ await daily.getByRole('button',{name:/ثبت قطعی/}).tap();
+ const dailyReceipt=page.getByRole('dialog',{name:'فاکتور فروش',exact:true});
+ await dailyReceipt.getByText('خریدار: نقدی بدون نام',{exact:true}).waitFor();
+ assert.equal(await dailyReceipt.locator('[aria-label="ماندهٔ مشتری هنگام صدور"]').count(),0);
+ await dailyReceipt.getByRole('button',{name:'بستن فرم'}).tap();
+ await openDaily();
+ await daily.getByRole('button',{name:'فهرست خریدار',exact:true}).tap();
+ await page.getByRole('option',{name:'مشتری تمرینی رسید نسیه',exact:true}).tap();
+ await pickDaily();
+ await daily.getByRole('button',{name:/ثبت قطعی/}).tap();
+ const bal= dailyReceipt.locator('[aria-label="ماندهٔ مشتری هنگام صدور"]');
+ await bal.getByText('۲٬۵۰۰ تومان',{exact:true}).waitFor();
+ await bal.getByText('۷٬۵۰۰ تومان',{exact:true}).waitFor();
+ await checkPdf(page,'A5',null);
+ await dailyReceipt.getByLabel('کاغذ فاکتور').selectOption('58');
+ await dailyReceipt.getByText('بدهی قبلی',{exact:true}).waitFor();
+ await dailyReceipt.getByText('۷٬۵۰۰',{exact:true}).waitFor();
+ await checkPdf(page,'58',null);
+ await dailyReceipt.getByLabel('کاغذ فاکتور').selectOption('A5');
+ await dailyReceipt.getByRole('button',{name:'بستن فرم'}).tap();
+
 
  await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();

@@ -508,6 +508,44 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
 
 
 
+
+ // General cash sale can span existing owned and consignment lots, but cannot take a buyer or bank split.
+ const walkInOwner=(await op('party',{name:'طرف حساب تست فروش روزانه '+suffix})).id;
+ const walkInOwned=(await op('lot',{kind:'owned',product,owner:walkInOwner,grams:40000,cost:120000})).id;
+ const walkInLot=(await op('lot',{kind:'consignment',product,owner,grams:40000})).id;
+ await op('open',{opening:0});
+ assert.equal((await other('op/open',{opening:0,cashbox:otherBox},id())).status,201);
+ const walkIn={anonymousCash:true,lines:[{lot:walkInOwned,grams:1000,price:10000},{lot:walkInLot,grams:1000,price:12000}]};
+ for(const detail of [{buyer:walkInOwner},{received:1},{bankReceived:1},{bankAccount:bA},{consignmentLot:walkInLot}]){
+  assert.equal((await c('op/sale',{...walkIn,...detail},id())).status,400);
+ }
+ const walkInKey=id(),walkInSale=await op('sale',walkIn,walkInKey);
+ assert.deepEqual(await op('sale',walkIn,walkInKey),walkInSale);
+ const walkInReceipt=(await c('invoice/'+walkInSale.id)).data;
+ assert.equal(walkInReceipt.is_cash_customer,true);
+ assert.equal(walkInReceipt.received,'22000');
+ assert.equal(walkInReceipt.prior_receivable,null);
+ const walkInAccounts=(await pg.query("SELECT l.account FROM journal_line l JOIN journal j ON j.id=l.journal_id WHERE j.source='sale' AND j.ref=$1",[walkInSale.id])).rows.map(r=>r.account);
+ assert(!walkInAccounts.includes('receivable'));
+ const walkInRefund=await op('return',{line:walkInReceipt.lines[0].id,grams:1000});
+ assert.equal(walkInRefund.refund,10000);
+ // Prior customer receivable is immutable and excludes the same counterparty's supplier balance.
+ const credit={buyer:walkInOwner,lines:[{lot:walkInLot,grams:1000,price:1000}]};
+ await op('manual',{note:'ماندهٔ افتتاحیه فروش روزانه',opening:true,entries:[
+  {account:'receivable',side:'debit',party:walkInOwner,amount:25000},{account:'opening',side:'credit',amount:25000}]});
+ const parallelCredit=await Promise.all([c('op/sale',credit,id()),other('op/sale',credit,id())]);
+ assert.deepEqual(parallelCredit.map(r=>r.status),[201,201]);
+ const receiptIds=parallelCredit.map(r=>r.data.id);
+ const creditReceipts=await Promise.all(receiptIds.map(v=>c('invoice/'+v)));
+ assert.deepEqual(creditReceipts.map(r=>r.data.prior_receivable).sort(),['25000','26000']);
+ assert.equal(Object.hasOwn((await other('invoice/'+receiptIds[1])).data,'prior_receivable'),false);
+ await op('payment',{party:walkInOwner,invoice:receiptIds[0],amount:1000,kind:'receive',method:'bank',bankAccount:bA});
+ assert.deepEqual((await c('invoice/'+receiptIds[0])).data,creditReceipts[0].data);
+ const nextCredit=await op('sale',credit);
+ assert.equal((await c('invoice/'+nextCredit.id)).data.prior_receivable,'26000');
+ assert.equal((await op('close',{counted:12000})).expected,'12000');
+ assert.equal((await other('op/close',{counted:0},id())).data.expected,'0');
+
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
    const offset=(n)=>new Date(Date.parse(status.today+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);

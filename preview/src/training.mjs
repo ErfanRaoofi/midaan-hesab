@@ -4,7 +4,7 @@ import {prepareBankReconciliation} from './engine/bank-reconciliation.js';
 import {PGlite} from './vendor/index.js';
 import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js';
 import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js';
-import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
+import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,visibleInvoiceHeader,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js';
 import {partyStatementQuery} from './engine/party-statement.js';
 import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js';
 import {choice,id,string,fail} from './engine/core.js';
@@ -142,7 +142,7 @@ export async function makeTraining(migrations,{empty=false}={}){
     if(active.role==='warehouse')return json({message:'دسترسی ندارید.'},403);
     const i=(await db.query(invoiceHeaderQuery,[id(path.slice(8)),active.role==='seller'?active.id:null])).rows[0];
     if(!i)fail('فاکتور پیدا نشد.');
-    return json({...i,lines:(await db.query(invoiceLinesQuery,[i.id])).rows});
+    return json({...visibleInvoiceHeader(i,active.role),lines:(await db.query(invoiceLinesQuery,[i.id])).rows});
    }
    if(path.startsWith('journal/')){
     if(!['accountant','admin'].includes(active.role))return json({message:'دسترسی ندارید.'},403);

@@ -141,5 +141,9 @@ export const consignmentLotSalesQuery=`SELECT il.id,il.invoice_id,i.work_day,i.c
 export const consignmentCaseSalesQuery=consignmentLotSalesQuery.replace(
  'il.lot_id=$1','EXISTS(SELECT 1 FROM consignment_manifest_lot c WHERE c.manifest_id=$1 AND c.lot_id=il.lot_id)');
 export const invoiceHeaderQuery='SELECT i.*,p.is_cash_customer,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE i.id=$1 AND ($2::bigint IS NULL OR i.actor=$2)';
+export function visibleInvoiceHeader(header:Record<string,unknown>,role:string){
+ const {prior_receivable,...rest}=header;
+ return ['accountant','admin'].includes(role)?{...rest,prior_receivable}:rest;
+}
 export const invoiceLinesQuery='SELECT id,product_label,lot_id,grams,price,amount,discount,returned_g,returned_amount,weight_mode,gross_g,tare_g FROM invoice_line WHERE invoice_id=$1 ORDER BY id';
 export const journalDetailQuery='SELECT j.*,p.name party,b.label AS bank_label FROM journal_line j LEFT JOIN party p ON p.id=j.party_id LEFT JOIN bank_account b ON b.id=j.bank_account_id WHERE j.journal_id=$1 ORDER BY j.id';

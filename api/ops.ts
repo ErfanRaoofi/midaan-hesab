@@ -53,8 +53,8 @@ async function bankDimension(c:PoolClient,raw:unknown,hasMovement:boolean){
 async function recordSale(c:PoolClient,a:Actor,d:any,m:string,day:string,batch?:{id:number;row:number}){
  const who=a.id;
     const s=await shift(c,a),anonymous=d.anonymousCash===true,scope=d.consignmentLot===undefined?null:id(d.consignmentLot);
-    if(anonymous&&(!scope||d.buyer!==undefined||d.received!==undefined||d.bankReceived!==undefined))
-      fail('فروش نقدی بدون نام برای یک بار حق‌العمل‌کاری است و کل مبلغ را نقد ثبت می‌کند.');
+    if(anonymous&&[d.buyer,d.received,d.bankReceived,d.bankAccount].some(v=>v!==undefined))
+      fail('فروش نقدی بدون نام خریدار یا مبلغ دریافت جداگانه ندارد؛ کل فاکتور نقدی است.');
     if(!Array.isArray(d.lines)||d.lines.length<1||d.lines.length>80)fail('فاکتور باید ۱ تا ۸۰ ردیف داشته باشد.');
     const lines=d.lines.map((l:any)=>{
       const g=n(l.grams,'وزن خالص (گرم)',1,1e12),rate=n(l.price,'نرخ هر کیلو',1,1e12),grossValue=n(prorate(g,rate,1000),'مبلغ ردیف',1),discount=n(l.discount??0,'تخفیف ردیف',0,grossValue-1);
@@ -74,8 +74,13 @@ async function recordSale(c:PoolClient,a:Actor,d:any,m:string,day:string,batch?:
     if(anonymous)await c.query("INSERT INTO party(name,active,is_cash_customer) VALUES('نقدی بدون نام',false,true) ON CONFLICT (is_cash_customer) WHERE is_cash_customer DO NOTHING");
     const party=anonymous?await get(c,'SELECT id,name FROM party WHERE is_cash_customer',[]):await get(c,'SELECT id,name FROM party WHERE id=$1 AND active AND NOT is_cash_customer',[id(d.buyer)],'خریدار فعال را انتخاب کنید.');
     const buyer=id(party.id);
-    const inv=await get(c,'INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day,consignment_batch_id,consignment_batch_row)VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)RETURNING id',[buyer,who,s.id,t,received,m,bank,party.name,day,batch?.id??null,batch?.row??null]);
-    const e:Entry[]=[row('cash',received),row('bank',bank,null,bankAccount),row('receivable',t-received-bank,buyer)];
+    const due=t-received-bank;
+    // Freeze the posted receivable before this invoice; supplier payables are not customer debt.
+    const prior=due>0?(await get(c,`SELECT COALESCE(sum(debit-credit),0)::text AS balance
+     FROM journal_line WHERE account='receivable' AND party_id=$1`,[buyer])).balance:null;
+    const inv=await get(c,`INSERT INTO invoice(buyer_id,actor,shift_id,total,received,note,bank_received,buyer_label,work_day,consignment_batch_id,consignment_batch_row,prior_receivable)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,[buyer,who,s.id,t,received,m,bank,party.name,day,batch?.id??null,batch?.row??null,prior]);
+    const e:Entry[]=[row('cash',received),row('bank',bank,null,bankAccount),row('receivable',due,buyer)];
     for(const line of lines){
       const l=lots.get(line.lot);const before=Number(l.remaining_g);await stock(c,who,l,-line.g,'sale',Number(inv.id));
       const basis=l.kind==='owned'?prorate(Number(l.cost),before,Number(l.initial_g))-prorate(Number(l.cost),before-line.g,Number(l.initial_g)):0;
@@ -141,6 +146,10 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     await fiscalGate(c,day.day);
     if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
   }
+  // All operations that can touch receivables take the same tenant-local lock
+  // before acquiring a till, invoice, or stock row. Reprints never take it.
+  if(['sale','consignmentBatch','return','payment','cheque','chequeEvent','manual','sentResult','storageService'].includes(k))
+   await c.query("SELECT pg_advisory_xact_lock(790132,hashtext(current_setting('search_path')))");
   switch(k){
   case 'bankStatementRecord':return recordBankStatementRow(c,a,d);
   case 'bankStatementLink':return linkBankStatementRow(c,a,d);
