@@ -283,6 +283,23 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.deepEqual([settledCase.open_sale_lines,settledCase.settled_sale_lines,settledCase.remaining_g],['0','2','6000']);
  assert((await c('data/consignmentSettlements')).data.some(x=>x.id===mClosed.id));
  assert.notEqual((await other('data/consignmentSettlements')).status,200);
+ const priorOutput=(await pg.query('SELECT count(*)::text AS count FROM settlement_output_batch')).rows[0].count;
+ const priorJ=(await pg.query('SELECT count(*)::text AS count FROM journal')).rows[0].count;
+ const output={settlementIds:[mClosed.id],channel:'pdf'};
+ assert.notEqual((await other('op/confirmSettlementOutput',output,id())).status,201);
+ assert.equal((await c('op/confirmSettlementOutput',{...output,settlementIds:[mClosed.id,999999999]},id())).status,400);
+ assert.equal((await c('op/confirmSettlementOutput',{...output,settlementIds:[mClosed.id,mClosed.id]},id())).status,400);
+ assert.equal((await c('op/confirmSettlementOutput',{...output,channel:'sent'},id())).status,400);
+ assert.equal((await pg.query('SELECT count(*)::text AS count FROM settlement_output_batch')).rows[0].count,priorOutput);
+ const receiptKeyOutput=id(),confirmedPdf=await op('confirmSettlementOutput',output,receiptKeyOutput);
+ assert.deepEqual(await op('confirmSettlementOutput',output,receiptKeyOutput),confirmedPdf);
+ assert.equal((await c('op/confirmSettlementOutput',{...output,channel:'paper'},receiptKeyOutput)).status,409);
+ await op('confirmSettlementOutput',{...output,channel:'paper'});
+ const outputListed=(await c('data/consignmentSettlements')).data.find(x=>x.id===mClosed.id);
+ assert.deepEqual([outputListed.output_channel,outputListed.output_by,outputListed.output_count],['paper','admin','2']);
+ assert(outputListed.output_at);
+ assert.equal((await pg.query('SELECT count(*)::text AS count FROM journal')).rows[0].count,priorJ);
+
 
  assert.equal((await c('settlement-preview?owner='+ownerCon+'&lot='+batchLot+'&rateBp=750')).data.gross,800000);
  assert.equal((await op('close',{counted:200000})).expected,'200000');

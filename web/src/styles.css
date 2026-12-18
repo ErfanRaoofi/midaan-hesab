@@ -335,3 +335,13 @@ m-paper-heading{display:block}
 .party-roles legend{font-weight:bold;padding-inline:5px}
 .party-roles label{min-height:36px;display:inline-flex;align-items:center;gap:5px;margin-inline-end:10px}
 .party-roles input{width:18px;height:18px;accent-color:var(--accent)}
+
+.settlement-output-pick{inline-size:20px;block-size:20px;accent-color:var(--accent);vertical-align:middle}
+.settlement-output .settlement-output-sheet+.settlement-output-sheet{margin-block-start:18px;padding-block-start:18px;border-block-start:1px dashed var(--paper-line)}
+@media print{
+ #midaan-print-copy.settlement-output .settlement-output-sheet+.settlement-output-sheet{
+  break-before:page;margin:0;padding:0;border:0
+ }
+}
+
+.settlement-output-label{display:block;white-space:nowrap}

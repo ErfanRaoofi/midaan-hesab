@@ -11,7 +11,7 @@ const item=(id:string,name?:string,action?:string,preset?:Record<string,string>)
 export const overview=item('dashboard');
 export const menuGroups:MenuGroup[]=[
  {id:'definitions',name:'تعاریف',icon:'◇',items:[item('chartSetup'),item('parties'),item('products'),item('measurementUnits'),item('fiscalYears'),item('users'),item('chequebooks'),item('cashboxes','تعریف صندوق'),item('bankAccounts','تعریف حساب بانکی'),item('warehouses','تعریف انبار و سردخانه'),item('commissionRules'),item('partnershipTerms'),item('partnershipLots')]},
- {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('consignmentLots'),item('consignmentCases'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
+ {id:'daily',name:'دفتر روزانه',icon:'◫',items:[item('invoices'),item('intakeManifests'),item('lots'),item('shifts'),item('cashboxes'),item('transfers'),item('days')]},
  {id:'consignment',name:'حق‌العمل‌کاری',icon:'▤',items:[item('consignmentLots'),item('consignmentCases'),item('consignmentSettlements')]},
  {id:'accounting',name:'حسابداری',icon:'▧',items:[
   item('journal'),item('journal','سند افتتاحیه','manual',{opening:'yes'}),item('payments')

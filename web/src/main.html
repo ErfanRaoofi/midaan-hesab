@@ -82,19 +82,22 @@
    @if(notice){<div class="toast" role="status"><span>{{notice}}</span><button type="button" class="icon-btn" (click)="notice=''" aria-label="بستن پیام">×</button></div>}
    <section class="list-card" [attr.aria-label]="page.name">
     <div class="toolbar">
-     <label class="search"><span aria-hidden="true">⌕</span><input faNumber="identifier" id="list-search" placeholder="جست‌وجو در فهرست…" aria-label="جست‌وجو در فهرست" [(ngModel)]="query" (ngModelChange)="cursor=0"><kbd>F4</kbd></label>
-     <div class="tools">@for(a of actions.slice(1);track a[0]){<button class="ghost" type="button" (click)="open(a[0])">{{a[1]}}</button>}<button type="button" class="ghost" (click)="exportCsv()" [disabled]="!filtered.length">خروجی CSV</button><button type="button" class="icon-btn" aria-label="به‌روزرسانی فهرست" (click)="load()">↻</button></div>
+     <label class="search"><span aria-hidden="true">⌕</span><input faNumber="identifier" id="list-search" placeholder="جست‌وجو در فهرست…" aria-label="جست‌وجو در فهرست" [(ngModel)]="query" (ngModelChange)="cursor=0;outputSelection.clear()"><kbd>F4</kbd></label>
+     <div class="tools">@if(canSelectSettlementOutput&&selectedOutputRows.length){
+      <button class="primary" type="button" [disabled]="busy" (click)="prepareSettlementOutput()">پیش‌نمایش چاپ صافی‌ها ({{asId(selectedOutputRows.length)}})</button>
+     }@for(a of actions.slice(1);track a[0]){<button class="ghost" type="button" (click)="open(a[0])">{{a[1]}}</button>}<button type="button" class="ghost" (click)="exportCsv()" [disabled]="!filtered.length">خروجی CSV</button><button type="button" class="icon-btn" aria-label="به‌روزرسانی فهرست" (click)="load()">↻</button></div>
     </div>
     @if(pageError){<p class="alert" role="alert">{{pageError}}</p>}
     @if(hasMoney){<p class="table-currency muted">واحد مبالغ: {{currencyLabel}}</p>}
     <div class="table-area">
-     <table><thead><tr>@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{labelUnit(col[1])}}</th>}@if(showDetail()){<th scope="col">جزئیات</th>}</tr></thead>
+     <table><thead><tr>@if(canSelectSettlementOutput){<th scope="col">چاپ</th>}@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{labelUnit(col[1])}}</th>}@if(showDetail()){<th scope="col">جزئیات</th>}</tr></thead>
      <tbody>
      @for(rec of filtered;track $index;let i=$index){<tr [class.selected]="i===cursor" [id]="'row-'+i" [attr.tabindex]="i===cursor?0:-1" (click)="cursor=i" (keydown.enter)="detail(rec)">
-      @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'"><span [attr.title]="showWords&&col[2]==='money'?words(rec[col[0]]):null">{{format(rec[col[0]],col[2])}}</span></td>}
+      @if(canSelectSettlementOutput){<td><input class="settlement-output-pick" type="checkbox" [attr.aria-label]="'انتخاب صافی '+asId(rec['id'])" [checked]="outputSelection.has(''+rec['id'])" [disabled]="busy||(!outputSelection.has(''+rec['id'])&&outputSelection.size>=maxSettlementOutputs)" (keydown.enter)="$event.stopPropagation()" (change)="pickSettlementOutput(rec,$any($event.target).checked)"></td>}
+      @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'"><span [attr.title]="showWords&&col[2]==='money'?words(rec[col[0]]):null">{{format(rec[col[0]],col[2])}}</span>@if(col[0]==='output_at'&&rec['output_channel']){<small class="muted settlement-output-label">{{format(rec['output_channel'],'label')}}</small>}</td>}
       @if(showDetail()){<td><button class="link-btn" type="button" (click)="detail(rec)">{{canEditDefinition?'ویرایش':'مشاهده'}} ←</button></td>}
      </tr>}
-     @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+(showDetail()?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
+     @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+(showDetail()?1:0)+(canSelectSettlementOutput?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
      </tbody></table>
     </div>
     <div class="list-foot"><span>{{asId(filtered.length)}} ردیف</span><span>↑ ↓ انتخاب ردیف · Enter جزئیات</span></div>
@@ -411,16 +414,31 @@
    @if(receiptConsignment){<button class="ghost" type="button" (click)="detail({id:receiptConsignment},receiptManifest?'consignmentCases':'consignmentLots')">بازگشت به پروندهٔ بار</button>}
    @if(can('return')){<button class="ghost" type="button" (click)="open('return')">ثبت مرجوعی</button>}
   }
-  @if(panel==='settlementItem'&&settlement){
-   <article id="print-area" class="receipt paper paper-a5"><m-paper-heading size="A5" title="صافی صاحب‌بار" [caption]="settlement['owner']"
-     [reference]="asId(settlement['id'])" [date]="format(settlement['created_at'],'date')" [organization]="paperOrganization" [demo]="demo"/>
-    <p class="paper-context"><b>کارمزد {{percentText(settlement['rate_bp'])}}</b> @if(settlement['consignment_lot_id']){ · بار {{asId(settlement['consignment_lot_id'])}} }@if(settlement['consignment_manifest_id']){ · پرونده {{asId(settlement['consignment_manifest_id'])}} }</p>
-    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div [class.paper-emphasis]="x[0]==='net'"><span>{{x[1]}}</span><b>{{format(settlement[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(settlement['net'])}}</p>}<p>{{settlement['note']}}</p>
-    @if(settlement['rule_label']){<p class="muted">نسخهٔ کارمزد: {{settlement['rule_label']}}</p>}
-    @if(settlement['lines']?.length){<table aria-label="اقلام صافی قطعی"><thead><tr><th>کالا</th><th>خریدار</th><th>فاکتور</th><th>مبلغ زمان صافی ({{currencyLabel}})</th></tr></thead>
-     <tbody>@for(line of settlement['lines'];track line.line_id){<tr><td>{{line.product}}</td><td>{{line.buyer}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody></table>}
+  <ng-template #settlementDocument let-sheet>
+   <m-paper-heading size="A5" title="صافی صاحب‌بار" [caption]="sheet['owner']"
+     [reference]="asId(sheet['id'])" [date]="format(sheet['created_at'],'date')" [organization]="paperOrganization" [demo]="demo"/>
+    <p class="paper-context"><b>کارمزد {{percentText(sheet['rate_bp'])}}</b> @if(sheet['consignment_lot_id']){ · بار {{asId(sheet['consignment_lot_id'])}} }@if(sheet['consignment_manifest_id']){ · پرونده {{asId(sheet['consignment_manifest_id'])}} }</p>
+    <div class="receipt-totals">@for(x of [['gross','فروش'],['commission','کارمزد'],['charge','کسورات'],['net','خالص صافی']];track x[0]){<div [class.paper-emphasis]="x[0]==='net'"><span>{{x[1]}}</span><b>{{format(sheet[x[0]],'money')}} {{currencyLabel}}</b></div>}</div>@if(showWords){<p class="amount-spelling">{{words(sheet['net'])}}</p>}<p>{{sheet['note']}}</p>
+    @if(sheet['rule_label']){<p class="muted">نسخهٔ کارمزد: {{sheet['rule_label']}}</p>}
+    @if(sheet['lines']?.length){<table aria-label="اقلام صافی قطعی"><thead><tr><th>کالا</th><th>خریدار</th><th>فاکتور</th><th>مبلغ زمان صافی ({{currencyLabel}})</th></tr></thead>
+     <tbody>@for(line of sheet['lines'];track line.line_id){<tr><td>{{line.product}}</td><td>{{line.buyer}}</td><td>{{asId(line.invoice_id)}}</td><td>{{format(line.amount,'money')}}</td></tr>}</tbody></table>}
 
+  </ng-template>
+  @if(panel==='settlementItem'&&settlement){
+   <article id="print-area" class="receipt paper paper-a5">
+    <ng-container [ngTemplateOutlet]="settlementDocument" [ngTemplateOutletContext]="{$implicit:settlement}"/>
    </article>
+  }
+  @if(panel==='settlementBatchOutput'){
+   <p class="demo-info">{{asId(outputDocuments.length)}} صافی آمادهٔ چاپ روی A5 است. هر صافی از صفحهٔ خودش شروع می‌شود. باز کردن چاپ، چیزی در سابقه ثبت نمی‌کند.</p>
+   <div id="print-area" class="paper paper-a5 settlement-output">
+    @for(doc of outputDocuments;track doc['id']){
+     <article class="settlement-output-sheet">
+      <ng-container [ngTemplateOutlet]="settlementDocument" [ngTemplateOutletContext]="{$implicit:doc}"/>
+     </article>
+    }
+   </div>
+
   }
   @if(panel==='partyStatementItem'&&partyStatement;as statement){
    <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="گردش طرف‌حساب" [caption]="statement['party']" [organization]="paperOrganization" [demo]="demo"/>
@@ -479,6 +497,16 @@
     <div class="live-total" aria-label="جمع فروش‌های جدول"><span>جمع <b>{{format(batchTotals.total,'money')}} {{currencyLabel}}</b></span><span>نقدی <b>{{format(batchTotals.cash,'money')}}</b></span><span>بانکی <b>{{format(batchTotals.bank,'money')}}</b></span><span>نسیه <b>{{format(batchTotals.due,'money')}}</b></span></div>
    }
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
+   @if(panel==='settlementBatchOutput'){
+   @if(outputMessage){<p class="toast" role="status">{{outputMessage}}</p>}
+   @if(outputReady&&!outputRecorded){
+    <p class="demo-info">فقط اگر خروجی را گرفتید، نوع آن را برای ثبت در سابقه انتخاب کنید. اگر چاپ را لغو کردید، همین پنجره را ببندید.</p>
+    <div class="tools">
+     <button class="ghost" type="button" [disabled]="busy||(outputAttempt!=null&&outputAttempt.channel!=='paper')" (click)="confirmSettlementOutput('paper')">تأیید دریافت نسخهٔ کاغذی</button>
+     <button class="ghost" type="button" [disabled]="busy||(outputAttempt!=null&&outputAttempt.channel!=='pdf')" (click)="confirmSettlementOutput('pdf')">تأیید ذخیرهٔ PDF</button>
+    </div>
+   }
+   }
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <bdi class="paper-button-size">{{invoicePaper==='A5'?'A5':invoicePaper+' mm'}}</bdi> <kbd>Ctrl+Shift+Enter</kbd></button>}}

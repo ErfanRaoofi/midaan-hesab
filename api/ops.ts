@@ -12,7 +12,7 @@ import {prepareSettlement} from './settlement-preview.js';
 import {accounts,choice,fail,get,id,n,post,prorate,row,string,total} from './core.js';
 import type {Entry} from './core.js';
 export type Actor={id:number;role:string;username:string};
-const writes:Record<string,string[]>={userDisplayName:[],measurementUnit:['warehouse','accountant'],productEdit:['warehouse','accountant'],partyEdit:['accountant'],chequebook:['accountant'],bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],consignmentManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
+const writes:Record<string,string[]>={confirmSettlementOutput:['accountant'],userDisplayName:[],measurementUnit:['warehouse','accountant'],productEdit:['warehouse','accountant'],partyEdit:['accountant'],chequebook:['accountant'],bankStatementRecord:['accountant'],bankStatementLink:['accountant'],bankStatementReverse:['accountant'],bankAccountCreate:['accountant'],partnershipTermsCreate:['accountant'],partnershipLotAssign:['accountant'],storageService:['accountant'],commissionRuleCreate:['accountant'],intakeManifest:['warehouse'],consignmentManifest:['warehouse'],inventoryCount:['warehouse','accountant'],party:['seller','accountant','warehouse'],product:['warehouse','accountant'],warehouse:['warehouse'],lot:['warehouse'],loss:['warehouse','accountant'],move:['warehouse'],open:['seller','accountant'],close:['seller','accountant'],sale:['seller','accountant'],consignmentBatch:['seller','accountant'],return:['accountant'],settle:['accountant'],payment:['accountant','seller'],cheque:['accountant'],chequeEvent:['accountant'],send:['warehouse','accountant'],sentResult:['accountant'],manual:['accountant'],closeDay:['accountant'],cashbox:['accountant'],cashTransfer:['accountant']};
 export function allow(action:string,a:Actor){if(fiscalActions.has(action)){if(a.role!=='admin')fail('مدیریت سال مالی فقط برای مدیر مجاز است.');return;}if(!Object.hasOwn(writes,action)&&action!=='user')fail('عملیات ناشناخته است.');if(a.role!=='admin'&&!writes[action]?.includes(a.role))fail('برای این عملیات دسترسی ندارید.');}
 const one=async(c:PoolClient,table:string,x:number,lock=false)=>get(c,'SELECT * FROM '+table+' WHERE id=$1'+(lock?' FOR UPDATE':''),[x]);
 const shift=(c:PoolClient,a:Actor)=>get(c,'SELECT * FROM shift_state WHERE actor=$1 AND closed_at IS NULL FOR UPDATE',[a.id],'ابتدا شیفت صندوق را باز کنید.');
@@ -136,7 +136,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   const who=a.id,m=string(d.note);
   // Serialize closing against financial operations; parallel operations acquire a shared lock.
   const day=await get(c,"SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day",[]);
-  if(!['party','partyEdit','product','productEdit','measurementUnit','chequebook','userDisplayName','warehouse','cashbox'].includes(k)){
+  if(!['party','partyEdit','product','productEdit','measurementUnit','chequebook','userDisplayName','warehouse','cashbox','confirmSettlementOutput'].includes(k)){
     await c.query(k==='closeDay'?'SELECT pg_advisory_xact_lock(790131)':'SELECT pg_advisory_xact_lock_shared(790131)');
     await fiscalGate(c,day.day);
     if(k!=='closeDay'&&(await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL',[day.day])).rowCount)fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
@@ -157,6 +157,17 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
   case 'inventoryCount': return executeInventoryCount(c,who,d,(lotId,grams,note)=>execute(c,a,'loss',{lot:lotId,grams,note}));
   case 'storageService': return executeStorageService(c,who,d);
   case 'commissionRuleCreate': return executeCommissionRule(c,a,d);
+  case 'confirmSettlementOutput':{
+    if(!Array.isArray(d.settlementIds)||d.settlementIds.length<1||d.settlementIds.length>20)fail('بین یک تا ۲۰ صافی انتخاب کنید.');
+    const ids=d.settlementIds.map(id);
+    if(new Set(ids).size!==ids.length)fail('شمارهٔ صافی تکراری است.');
+    const kind=choice(d.channel,['paper','pdf'],'نوع خروجی');
+    const valid=await c.query('SELECT id FROM consignment_only_settlement WHERE id=ANY($1::bigint[])',[ids]);
+    if(valid.rowCount!==ids.length)fail('همهٔ برگه‌ها باید از صافی‌های حق‌العمل‌کاری همین حجره باشند.');
+    const batch=await get(c,'INSERT INTO settlement_output_batch(actor,channel) VALUES($1,$2) RETURNING id,created_at',[who,kind]);
+    await c.query('INSERT INTO settlement_output_item(batch_id,settlement_id) SELECT $1,id FROM unnest($2::bigint[]) AS selected(id)',[batch.id,ids]);
+    return {...batch,count:ids.length};
+  }
   case 'userDisplayName':
     return get(c,'UPDATE app_user SET display_name=$1 WHERE id=$2 AND active RETURNING id',[string(d.name,'نام نمایشی',true,80),id(d.recordId)],'کاربر فعال در این حجره پیدا نشد.');
   case 'measurementUnit':{

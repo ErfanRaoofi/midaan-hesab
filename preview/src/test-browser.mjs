@@ -598,7 +598,7 @@ try{
   if(!r.ok)throw Error(await r.text());
   return (await r.json()).id;
  });
- await go('بار حق‌العمل‌کاری','دفتر روزانه');
+ await go('بار حق‌العمل‌کاری','حق‌العمل‌کاری');
  await page.getByRole('row').filter({hasText:'CASE-FLOW-17'}).getByRole('button',{name:/مشاهده/}).tap();
  const workbench=page.getByRole('dialog',{name:'پروندهٔ بار حق‌العمل‌کاری',exact:true});
  const sell=async(cash,weight,name)=>{
@@ -719,6 +719,31 @@ try{
  await page.getByRole('dialog',{name:'برگهٔ صافی',exact:true}).getByText(/پرونده/).waitFor();
  await page.getByRole('button',{name:'بستن فرم',exact:true}).tap();
  await go('صافی‌های حق‌العمل‌کاری','حق‌العمل‌کاری');
+ const picksForPrint=page.getByRole('checkbox',{name:/انتخاب صافی/});
+ assert(await picksForPrint.count()>=2);
+ const selectedNames=await Promise.all([picksForPrint.nth(0).getAttribute('aria-label'),picksForPrint.nth(1).getAttribute('aria-label')]);
+ await picksForPrint.nth(0).check();
+ await picksForPrint.nth(1).check();
+ await page.getByRole('button',{name:/پیش‌نمایش چاپ صافی‌ها/}).tap();
+ const printing=page.getByRole('dialog',{name:'پیش‌نمایش چاپ صافی‌ها',exact:true});
+ await printing.waitFor();
+ assert.equal(await printing.locator('.settlement-output-sheet').count(),2);
+ assert.equal(await printing.getByRole('button',{name:'تأیید ذخیرهٔ PDF'}).count(),0);
+ assert.equal(await checkPdf(page,'A5','Hojrehban-Consignment-Batch-A5.pdf',true),2,'Each compact statement starts on its own A5 page');
+ assert.equal(await printing.getByRole('button',{name:'تأیید ذخیرهٔ PDF'}).count(),0,'PDF rendering itself must not log an output');
+ await page.evaluate(()=>{window.print=()=>{window.__testPrintCalls=(window.__testPrintCalls||0)+1;};});
+ await printing.getByRole('button',{name:'چاپ سند A5',exact:true}).tap();
+ await page.waitForFunction(()=>window.__testPrintCalls===1);
+ await printing.getByRole('button',{name:'بستن فرم'}).tap();
+ assert.equal(await page.locator('.settlement-output-label').filter({hasText:'فایل PDF'}).count(),0,'Cancelling must not log a successful print');
+ for(const name of selectedNames)await page.getByRole('checkbox',{name,exact:true}).check();
+ await page.getByRole('button',{name:/پیش‌نمایش چاپ صافی‌ها/}).tap();
+ await printing.getByRole('button',{name:'چاپ سند A5',exact:true}).tap();
+ await printing.getByRole('button',{name:'تأیید ذخیرهٔ PDF'}).tap();
+ await printing.getByRole('status').filter({hasText:'خروجی ۲ صافی در سابقه ثبت شد.'}).waitFor();
+ await printing.getByRole('button',{name:'بستن فرم'}).tap();
+ assert.equal(await page.locator('.settlement-output-label').filter({hasText:'فایل PDF'}).count(),2);
+
  await page.getByRole('row').filter({hasText:'صاحب‌بار نمونهٔ سرو'}).first().getByRole('button',{name:/مشاهده/}).tap();
  await page.getByRole('dialog',{name:'برگهٔ صافی',exact:true}).waitFor();
  await page.getByRole('button',{name:'بستن فرم',exact:true}).tap();
@@ -822,7 +847,7 @@ try{
  const warehouse=await expand('باربارکن');
  assert.equal(await warehouse.getByRole('button',{name:'ارسال بار',exact:true}).count(),1);
  assert.equal(await warehouse.getByRole('button',{name:'ثبت نتیجهٔ ارسال',exact:true}).count(),0);
- await go('بار حق‌العمل‌کاری','دفتر روزانه');
+ await go('بار حق‌العمل‌کاری','حق‌العمل‌کاری');
  const consignmentButton=page.getByRole('button',{name:/ثبت بار حق‌العمل‌کاری/});
  await consignmentButton.tap();
  const consignmentForm=page.getByRole('dialog',{name:'ثبت بار حق‌العمل‌کاری',exact:true});
@@ -901,9 +926,9 @@ try{
  if(process.env.MIDAAN_SHEET_SHOTS)await wide.screenshot({path:'/tmp/midaan-sheet-desktop.png'});
  await wide.getByRole('button',{name:'بستن فرم'}).click();
  await wideSheet.waitFor({state:'hidden'});
- const dailyOnDesktop=wide.getByRole('button',{name:'دفتر روزانه',exact:true});
- if(await dailyOnDesktop.getAttribute('aria-expanded')!=='true')await dailyOnDesktop.click();
- await wide.getByRole('list',{name:'دفتر روزانه',exact:true}).getByRole('button',{name:'بار حق‌العمل‌کاری',exact:true}).click();
+ const consignmentOnDesktop=wide.getByRole('button',{name:'حق‌العمل‌کاری',exact:true});
+ if(await consignmentOnDesktop.getAttribute('aria-expanded')!=='true')await consignmentOnDesktop.click();
+ await wide.getByRole('list',{name:'حق‌العمل‌کاری',exact:true}).getByRole('button',{name:'بار حق‌العمل‌کاری',exact:true}).click();
  await wide.getByRole('heading',{name:'بار حق‌العمل‌کاری',exact:true}).waitFor();
  await wide.keyboard.press('F2');
  const keyboardConsignment=wide.getByRole('dialog',{name:'ثبت بار حق‌العمل‌کاری',exact:true});
