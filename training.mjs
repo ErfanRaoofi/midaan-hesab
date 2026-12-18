@@ -1,15 +1,15 @@
-import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=a9fd4b8aa071';
-import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=a9fd4b8aa071';
-import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=a9fd4b8aa071';
-import {PGlite} from './vendor/index.js?v=a9fd4b8aa071';
-import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=a9fd4b8aa071';
-import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=a9fd4b8aa071';
-import {datasets,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=a9fd4b8aa071';
-import {partyStatementQuery} from './engine/party-statement.js?v=a9fd4b8aa071';
-import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=a9fd4b8aa071';
-import {choice,id,string,fail} from './engine/core.js?v=a9fd4b8aa071';
-import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=a9fd4b8aa071';
-import {storageServiceDetailQuery} from './engine/storage-service.js?v=a9fd4b8aa071';
+import {readPartnershipLotAssignment} from './engine/partnership-lot.js?v=106dcb05dc66';
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js?v=106dcb05dc66';
+import {prepareBankReconciliation} from './engine/bank-reconciliation.js?v=106dcb05dc66';
+import {PGlite} from './vendor/index.js?v=106dcb05dc66';
+import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js?v=106dcb05dc66';
+import {fiscalActions,fiscalReview,statementParams,fiscalYearsSql,fiscalStatusSql} from './engine/fiscal.js?v=106dcb05dc66';
+import {datasets,consignmentCaseCoverageQuery,consignmentLotCoverageQuery,consignmentCaseQuery,consignmentCaseLotsQuery,consignmentCaseSalesQuery,consignmentLotQuery,consignmentLotSalesQuery,invoiceHeaderQuery,invoiceLinesQuery,journalDetailQuery} from './engine/datasets.js?v=106dcb05dc66';
+import {partyStatementQuery} from './engine/party-statement.js?v=106dcb05dc66';
+import {intakeManifestDetailQuery,intakeManifestLinesQuery} from './engine/intake-manifest.js?v=106dcb05dc66';
+import {choice,id,string,fail} from './engine/core.js?v=106dcb05dc66';
+import {settlementDetailQuery,settlementDetailLinesQuery} from './engine/settlement-preview.js?v=106dcb05dc66';
+import {storageServiceDetailQuery} from './engine/storage-service.js?v=106dcb05dc66';
 
 export const demoPassword='Demo-Midaan-1405';
 const asJson=v=>JSON.stringify(v,(_key,x)=>typeof x==='bigint'?x.toString():x);
@@ -113,13 +113,15 @@ export async function makeTraining(migrations,{empty=false}={}){
     const caseId=id(path.slice('consignment-case/'.length));
     const item=(await db.query(consignmentCaseQuery,[caseId])).rows[0];if(!item)fail('پروندهٔ حق‌العمل‌کاری پیدا نشد.');
     return json({...item,lots:(await db.query(consignmentCaseLotsQuery,[caseId])).rows,
+     ...(['admin','accountant'].includes(active.role)?(await db.query(consignmentCaseCoverageQuery,[caseId])).rows[0]:{}),
      sales:active.role==='warehouse'?[]:(await db.query(consignmentCaseSalesQuery,[caseId,active.role==='seller'?active.id:null])).rows});
    }
    if(path.startsWith('consignment-lot/')){
     const lotId=id(path.slice('consignment-lot/'.length));
     const item=(await db.query(consignmentLotQuery,[lotId])).rows[0];if(!item)fail('بار حق‌العمل‌کاری پیدا نشد.');
     if(active.role==='warehouse')return json({...item,sales:[]});
-    return json({...item,sales:(await db.query(consignmentLotSalesQuery,[lotId,active.role==='seller'?active.id:null])).rows});
+    return json({...item,...(['admin','accountant'].includes(active.role)?(await db.query(consignmentLotCoverageQuery,[lotId])).rows[0]:{}),
+     sales:(await db.query(consignmentLotSalesQuery,[lotId,active.role==='seller'?active.id:null])).rows});
    }
    if(path==='settlement-preview'){
     if(!['admin','accountant'].includes(active.role))return json({message:'دسترسی ندارید.'},403);

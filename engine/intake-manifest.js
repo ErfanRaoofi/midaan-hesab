@@ -1,8 +1,8 @@
-import { choice, fail, get, id, n, prorate, string } from './core.js?v=a9fd4b8aa071';
+import { choice, fail, get, id, n, prorate, string } from './core.js?v=106dcb05dc66';
 const MAX_GRAMS = 1_000_000_000_000;
 const kindOptions = ['consignment', 'owned', 'partnership'];
 const modeOptions = ['net', 'gross_tare'];
-const headerKeys = ['waybill', 'owner', 'warehouse', 'origin', 'vehicle', 'carrier', 'note', 'lines'];
+const headerKeys = ['waybill', 'owner', 'warehouse', 'origin', 'vehicle', 'carrier', 'note', 'lines', 'truckGrossGrams', 'truckTareGrams', 'declaredFreight'];
 const lineKeys = ['product', 'kind', 'weightMode', 'grams', 'grossGrams', 'tareGrams', 'cost', 'rate', 'note'];
 const has = (v) => v !== undefined && v !== null && v !== '';
 const fa = new Intl.NumberFormat('fa-IR', { useGrouping: false });
@@ -61,7 +61,7 @@ function intakeLine(v, index) {
 // Must run inside the same transaction as the caller's authorization, fiscal
 // day gate and idempotency claim. createLot invokes the existing atomic lot
 // routine; do not make a separate connection or transaction for any line.
-export async function executeIntakeManifest(c, actorId, body, createLot) {
+export async function executeIntakeManifest(c, actorId, body, createLot, onlyConsignment = false) {
     const b = input(body, headerKeys, 'بارنامه');
     const waybill = waybillText(b.waybill);
     const owner = id(b.owner), warehouse = n(b.warehouse ?? 0, 'محل نگهداری');
@@ -70,14 +70,23 @@ export async function executeIntakeManifest(c, actorId, body, createLot) {
     if (!Array.isArray(b.lines) || b.lines.length < 1 || b.lines.length > 50)
         fail('بارنامه باید یک تا ۵۰ قلم داشته باشد.');
     const lines = b.lines.map(intakeLine);
+    if (onlyConsignment && lines.some(line => line.kind !== 'consignment'))
+        fail('پروندهٔ حق‌العمل‌کاری فقط قلم حق‌العمل‌کاری می‌پذیرد.');
+    const gross = has(b.truckGrossGrams) ? n(b.truckGrossGrams, 'وزن کامیون پر', 1, MAX_GRAMS) : null;
+    const tare = has(b.truckTareGrams) ? n(b.truckTareGrams, 'وزن کامیون خالی', 1, MAX_GRAMS) : null;
+    if ((gross === null) !== (tare === null))
+        fail('وزن کامیون پر و خالی را با هم وارد کنید.');
+    if (gross !== null && tare !== null && gross <= tare)
+        fail('وزن کامیون پر باید از وزن کامیون خالی بیشتر باشد.');
+    const freight = has(b.declaredFreight) ? n(b.declaredFreight, 'کرایهٔ اعلامی') : null;
     const holder = await get(c, 'SELECT name FROM party WHERE id=$1 AND active', [owner], 'صاحب‌بار فعال پیدا نشد.');
     const place = await get(c, 'SELECT name FROM warehouse WHERE id=$1', [warehouse], 'محل نگهداری پیدا نشد.');
     const { rows } = await c.query('SELECT id::text,name FROM product WHERE active AND id=ANY($1::bigint[])', [[...new Set(lines.map(x => x.product))]]);
     const products = new Map(rows.map(row => [String(row.id), String(row.name)]));
     if (lines.some(line => !products.has(String(line.product))))
         fail('یک یا چند کالای فعال پیدا نشد.');
-    const h = await get(c, `INSERT INTO intake_manifest(waybill_ref,owner_id,owner_label,warehouse_id,warehouse_label,origin,vehicle,carrier,note,actor)
-  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id::text`, [waybill, owner, holder.name, warehouse, place.name, origin, vehicle, carrier, note, actorId]);
+    const h = await get(c, `INSERT INTO intake_manifest(waybill_ref,owner_id,owner_label,warehouse_id,warehouse_label,origin,vehicle,carrier,note,actor,truck_gross_g,truck_tare_g,declared_freight_rial)
+  VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id::text`, [waybill, owner, holder.name, warehouse, place.name, origin, vehicle, carrier, note, actorId, gross, tare, freight]);
     const lot_ids = [];
     for (const [index, line] of lines.entries()) {
         const lot = await createLot({ product: line.product, owner, warehouse, kind: line.kind, grams: line.net, cost: line.cost, lotRef: waybill, note: line.note || note });
@@ -88,7 +97,7 @@ export async function executeIntakeManifest(c, actorId, body, createLot) {
     return { id: String(h.id), lot_ids };
 }
 const headerQuery = `SELECT h.id::text,h.waybill_ref AS waybill,h.owner_id::text,h.owner_label AS owner,
- h.warehouse_id::text,h.warehouse_label AS warehouse,h.origin,h.vehicle,h.carrier,h.note,
+ h.warehouse_id::text,h.warehouse_label AS warehouse,h.origin,h.vehicle,h.carrier,h.note,h.truck_gross_g,h.truck_tare_g,(h.truck_gross_g-h.truck_tare_g) AS truck_net_g,h.declared_freight_rial,
  h.work_day::text,h.created_at,r.line_count,r.grams
  FROM intake_manifest h CROSS JOIN LATERAL (
   SELECT count(*)::text AS line_count,COALESCE(sum(l.net_g),0)::text AS grams

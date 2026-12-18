@@ -1,15 +1,15 @@
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=a9fd4b8aa071';
-import { BadRequestException } from './compat.js?v=a9fd4b8aa071';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=a9fd4b8aa071';
-import { executeIntakeManifest } from './intake-manifest.js?v=a9fd4b8aa071';
-import { executeInventoryCount } from './inventory-count.js?v=a9fd4b8aa071';
-import { executeStorageService } from './storage-service.js?v=a9fd4b8aa071';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=a9fd4b8aa071';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=a9fd4b8aa071';
-import { executePartnershipTerms } from './partnership-terms.js?v=a9fd4b8aa071';
-import { prepareSettlement } from './settlement-preview.js?v=a9fd4b8aa071';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=a9fd4b8aa071';
-const writes = { userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=106dcb05dc66';
+import { BadRequestException } from './compat.js?v=106dcb05dc66';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=106dcb05dc66';
+import { executeIntakeManifest } from './intake-manifest.js?v=106dcb05dc66';
+import { executeInventoryCount } from './inventory-count.js?v=106dcb05dc66';
+import { executeStorageService } from './storage-service.js?v=106dcb05dc66';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=106dcb05dc66';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=106dcb05dc66';
+import { executePartnershipTerms } from './partnership-terms.js?v=106dcb05dc66';
+import { prepareSettlement } from './settlement-preview.js?v=106dcb05dc66';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=106dcb05dc66';
+const writes = { userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -193,7 +193,8 @@ export async function execute(c, a, k, d) {
         }
         case 'partnershipLotAssign': return executePartnershipLotAssignment(c, a, d);
         case 'partnershipTermsCreate': return executePartnershipTerms(c, a, d);
-        case 'intakeManifest': return executeIntakeManifest(c, who, d, lotBody => execute(c, a, 'lot', lotBody));
+        case 'intakeManifest':
+        case 'consignmentManifest': return executeIntakeManifest(c, who, d, lotBody => execute(c, a, 'lot', lotBody), k === 'consignmentManifest');
         case 'inventoryCount': return executeInventoryCount(c, who, d, (lotId, grams, note) => execute(c, a, 'loss', { lot: lotId, grams, note }));
         case 'storageService': return executeStorageService(c, who, d);
         case 'commissionRuleCreate': return executeCommissionRule(c, a, d);
