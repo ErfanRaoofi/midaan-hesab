@@ -1357,6 +1357,8 @@ try{
  await wide.getByRole('button',{name:'تازه‌سازی یادداشت‌ها و یادآوری‌ها'}).click();
  const upcomingCheques=wide.getByRole('list',{name:'چک‌های باز نزدیک سررسید'});
  await wide.setViewportSize({width:390,height:844});
+ const closeMobileNav=wide.getByRole('button',{name:'بستن منوی اصلی',exact:true});
+ if(await closeMobileNav.isVisible())await closeMobileNav.click();
  const pager=wide.getByRole('group',{name:'صفحه‌بندی سررسید چک‌ها'});
  await wide.getByText('۱۰۱ چک باز در این بازه',{exact:true}).waitFor();
  const seen=new Set();
@@ -1373,6 +1375,8 @@ try{
  await pager.getByRole('button',{name:'قبلی',exact:true}).click();
  await pager.getByText('صفحهٔ ۵ از ۶',{exact:true}).waitFor();
  await wide.setViewportSize({width:1440,height:940});
+ const dashboardNavToggle=wide.locator('#nav-toggle');
+ if(await dashboardNavToggle.getAttribute('aria-expanded')==='false')await dashboardNavToggle.click();
  await wide.getByRole('button',{name:'خروج',exact:true}).click();
  await wide.getByRole('button',{name:'ثبت‌نام',exact:true}).click();
  await wide.getByLabel('نام کاربری',{exact:true}).fill('ui-member');
