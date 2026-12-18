@@ -1,3 +1,4 @@
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './engine/bank-statement-matching.js';
 import {prepareBankReconciliation} from './engine/bank-reconciliation.js';
 import {PGlite} from './vendor/index.js';
 import {allow,execute,prepareSettlementForOwner,settlementPreviewFields} from './engine/ops.js';
@@ -92,6 +93,16 @@ export async function makeTraining(migrations,{empty=false}={}){
     const rows=(await db.query(intakeManifestLinesQuery,[header.id])).rows;
     const lines=active.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;
     return json({...header,lines});
+   }
+   if(path.startsWith('bank-statement/')){
+    const report=path.slice('bank-statement/'.length), b=JSON.parse(opts.body??'null');
+    return db.transaction(async trx=>{
+     const c=wrap(trx);
+     if(report==='rows')return json(await readBankStatementRows(c,active.role,b));
+     if(report==='candidates')return json(await readBankStatementCandidates(c,active.role,b));
+     if(report==='history')return json(await readBankStatementHistory(c,active.role,b));
+     return fail('گزارش صورت‌حساب نامعتبر است.');
+    });
    }
    if(path==='bank-reconciliation'){
     return db.transaction(async trx=>json(await prepareBankReconciliation(wrap(trx),active.role,JSON.parse(opts.body??'null'))));

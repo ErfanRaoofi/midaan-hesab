@@ -314,6 +314,27 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(BigInt(afterBank.closing)-BigInt(pre.closing),89100n);
  assert.equal((await c('bank-reconciliation',{...by(bA),statementBasis:'aggregate_all_accounts'})).status,400);
  assert.notEqual((await other('data/bankAccounts')).status,200);
+ const filterMatch={accountId:bA,from:dayForRule,through:dayForRule,status:'all'};
+ const statementBody={accountId:bA,day:dayForRule,reference:'ST-'+suffix,direction:'deposit',amount:'100000'};
+ const statementKey=id(),registered=await op('bankStatementRecord',statementBody,statementKey);
+ assert.deepEqual(await op('bankStatementRecord',statementBody,statementKey),registered);
+ assert.equal((await c('op/bankStatementRecord',statementBody,id())).status,409);
+ const candidateFilter={statementId:registered.id,from:dayForRule,through:dayForRule};
+ assert.notEqual((await other('bank-statement/candidates',candidateFilter)).status,200);
+ const candidates=(await c('bank-statement/candidates',candidateFilter)).data.candidates;
+ assert.equal(candidates.length,1);assert.equal(candidates[0].amount,'100000');
+ const falseTarget=(await pg.query("SELECT id FROM journal_line WHERE bank_account_id=$1 AND credit=40000",[bB])).rows[0].id;
+ assert.equal((await c('op/bankStatementLink',{statementId:registered.id,journalLineId:falseTarget},id())).status,400);
+ const savedMatch=await op('bankStatementLink',{statementId:registered.id,journalLineId:candidates[0].journal_line_id});
+ const matched=(await c('bank-statement/rows',filterMatch)).data.rows;
+ assert.equal(matched.find(x=>x.id===registered.id).match_id,savedMatch.id);
+ assert.equal((await c('op/bankStatementLink',{statementId:registered.id,journalLineId:candidates[0].journal_line_id},id())).status,400);
+ await op('bankStatementReverse',{matchId:savedMatch.id,reason:'بازبینی آزمایشی'});
+ const timeline=(await c('bank-statement/history',{statementId:registered.id})).data.history;
+ assert.equal(timeline[0].reversal_reason,'بازبینی آزمایشی');
+ assert.equal(timeline[0].reversed_by,'admin');
+ const same=(await c('bank-reconciliation',comparison)).data.book;
+ assert.deepEqual(same,afterBank,'matching must not change any financial posting');
 
 
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){

@@ -39,6 +39,9 @@
     <m-workspace-dashboard [data]="dashboard" [pages]="quickPages" [unit]="unit" [showWords]="showWords" [role]="role"
      [loading]="loading" [error]="pageError" (settings)="showSettings()" (refresh)="load()" (navigate)="goFromDashboard($event)"
      (sale)="newDashboardSale()" (invoice)="detail({id:$event},'invoices')" />
+   }@else if(page.id==='bankStatementMatch'){
+    <section class="info-bar"><div><b>تطبیق بدون ثبت سند مالی</b><p>ردیف صورت‌حساب را برای یک حساب ثبت کنید. از فهرست، سندهای هم‌مبلغ و هم‌جهت همان حساب را بررسی و یکی را صریحاً تأیید کنید.</p>
+     <button class="ghost" type="button" (click)="open('bankStatementRecord')">ثبت ردیف صورت‌حساب</button></div></section>
    }@else if(page.id==='bankReconcile'){
     <section class="info-bar"><div><b>جمع دفتر و صورت‌حساب را کنار هم ببینید</b><p>یک حساب یا دفتر تجمیعی را انتخاب کنید و ارقام صورت‌حساب همان دامنه را وارد کنید. گردش‌های قدیمیِ بدون حساب فقط در جمع تجمیعی دیده می‌شوند. این مقایسه سندی ثبت نمی‌کند.</p></div></section>
    }@else if(page.id==='settings'){
@@ -96,6 +99,11 @@
    @if(panel==='fiscalReopen'){<p class="demo-info">بازگشایی فقط در همان تاریخ کاری مجاز است. دلیل و نسخهٔ قبلی بستن در تاریخچه نگه داشته می‌شوند.</p>}
    @if(panel==='consignmentIntake'){<p class="demo-info">نوع این ثبت حق‌العمل‌کاری است. برای خرید قطعی یا بار شراکتی از «بار و موجودی» استفاده کنید.</p>}
    @if(panel==='return'&&invoice?.['is_cash_customer']){<p class="demo-info">این مرجوعی با بازپرداخت نقدی از صندوق شیفت فعلی ثبت می‌شود.</p>}
+   @if(panel==='bankStatementRecord'){<p class="demo-info">شناسهٔ سطر را از صورت‌حساب همین حساب وارد کنید. ثبت سطر، سند مالی یا گردش تازه در دفتر نمی‌سازد.</p>}
+   @if(panel==='bankStatementLink'&&chosenStatementJournal;as picked){
+    <p class="demo-info">سند {{asId(picked['journal_id'])}}، {{format(picked['posted_day'],'date')}}، {{format(picked['amount'],'money')}} {{currencyLabel}}. این تأیید فقط ارتباط دو ثبت را نگه می‌دارد.</p>
+   }
+   @if(panel==='bankStatementReverse'){<p class="demo-info">با برگشت تطبیق، دلیل و زمان در تاریخچه می‌ماند. سند و ردیف صورت‌حساب حذف نمی‌شوند.</p>}
    @if(panel==='bankReview'){<p class="demo-info">بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار جمع‌ها را مقایسه می‌کند و تراکنش‌ها را تک‌تک تطبیق نمی‌دهد.</p>}
    @if(panel==='partnershipTermsCreate'){<p class="demo-info">درصدهای واقعاً توافق‌شده را ثبت کنید. نسخه‌ها تغییر نمی‌کنند و این فرم مبلغ یا سندی ثبت نمی‌کند.</p>}
    @if(demoReadOnly){<p class="demo-info">این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.</p>}
@@ -249,6 +257,38 @@
     @for(s of terms['shares'];track s.party_id){<tr><td>{{s.party_name}}</td><td>{{percentText(s.share_bp)}}</td></tr>}
    </tbody></table></div><p class="muted">این نسخه برای ثبت توافق است، نه تقسیم سود یا ثبت سند.</p>
   }
+  @if(panel==='statementRows'&&statementRows;as result){
+   <section class="fiscal-summary"><h3>{{result['account']?.label}}</h3>
+    <p>مانده یا دفتر با تطبیق تغییر نمی‌کند.</p>
+    <div class="tools"><button class="ghost" type="button" [disabled]="busy" (click)="open('bankStatementBrowse',statementForm)">تغییر حساب یا بازه</button>
+     <button class="ghost" type="button" [disabled]="busy" (click)="open('bankStatementRecord',{accountId:statementForm['accountId']||'',day:statementForm['through']||''})">ثبت ردیف جدید</button></div>
+   </section>
+   @if(result['truncated']){<p class="muted">برای دیدن همهٔ ردیف‌ها بازه را کوچک‌تر کنید.</p>}
+   <div class="table-area"><table aria-label="ردیف‌های صورت‌حساب"><thead><tr><th>روز</th><th>شناسه</th><th>مبلغ ({{currencyLabel}})</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+    @for(s of result['rows'];track s.id){<tr><td>{{format(s.day,'date')}}</td><td>{{s.reference}}</td><td>{{format(s.direction,'label')}} {{format(s.amount,'money')}}</td>
+     <td>{{s.match_id?'سند '+asId(s.journal_id):'بدون تطبیق'}}</td><td><div class="tools">
+      @if(!s.match_id){<button class="link-btn" type="button" [disabled]="busy" (click)="candidatesForStatement(s)">یافتن سند</button>}
+      @else{<button class="link-btn" type="button" [disabled]="busy" (click)="reverseStatementJournal(s)">برگشت تطبیق</button>}
+      <button class="link-btn" type="button" [disabled]="busy" (click)="historyForStatement(s)">تاریخچه</button>
+     </div></td></tr>}
+    @empty{<tr><td colspan="5">ردیفی در این بازه ثبت نشده است.</td></tr>}
+   </tbody></table></div>
+  }
+  @if(panel==='statementCandidates'&&statementCandidates;as result){
+   <section class="fiscal-summary"><h3>ردیف {{result['statement']?.reference}}</h3><p>سندهای هم‌مبلغ و هم‌جهتِ همین حساب که هنوز تطبیق نشده‌اند.</p></section>
+   @if(result['truncated']){<p class="muted">نتایج زیادند؛ بازه را کوچک‌تر کنید.</p>}
+   <div class="table-area"><table aria-label="سندهای قابل تطبیق"><thead><tr><th>سند</th><th>روز ثبت</th><th>مبلغ ({{currencyLabel}})</th><th>شرح</th><th>انتخاب</th></tr></thead><tbody>
+    @for(d of result['candidates'];track d.journal_line_id){<tr><td>{{asId(d.journal_id)}}</td><td>{{format(d.posted_day,'date')}}</td><td>{{format(d.amount,'money')}}</td><td>{{d.note||format(d.source,'label')}}</td><td><button class="link-btn" type="button" (click)="chooseStatementJournal(d)">تطبیق با این سند</button></td></tr>}
+    @empty{<tr><td colspan="5">در بازهٔ انتخابی سند هم‌مبلغ و هم‌جهت پیدا نشد.</td></tr>}
+   </tbody></table></div>
+   <button class="ghost" type="button" [disabled]="busy" (click)="backToStatementRows()">بازگشت به صورت‌حساب</button>
+  }
+  @if(panel==='statementHistory'&&statementHistory;as result){
+   <div class="table-area"><table aria-label="سوابق تطبیق صورت‌حساب"><thead><tr><th>سند</th><th>ثبت‌کنندهٔ تطبیق</th><th>وضعیت</th><th>دلیل برگشت</th></tr></thead><tbody>
+    @for(h of result['history'];track h.id){<tr><td>{{asId(h.journal_id)}}</td><td>{{h.linked_by}}</td><td>{{h.reversed_at?'برگشت داده شد':'فعال'}}</td><td>{{h.reversal_reason||'—'}}</td></tr>}
+    @empty{<tr><td colspan="4">برای این ردیف هنوز تطبیقی ثبت نشده است.</td></tr>}
+   </tbody></table></div><button class="ghost" type="button" [disabled]="busy" (click)="backToStatementRows()">بازگشت به صورت‌حساب</button>
+  }
   @if(panel==='bankReviewItem'&&bankResult;as bank){
    <section class="fiscal-summary"><h3>{{bank['status']==='aggregate_totals_match'?'جمع‌های واردشده با دفتر برابرند':bank['status']==='statement_inconsistent'?'جمع‌های خود صورت‌حساب هم‌خوان نیستند':'بین دفتر و جمع صورت‌حساب اختلاف هست'}}</h3>
     <p>{{format(bank['from'],'date')}} تا {{format(bank['through'],'date')}} · واحد: {{currencyLabel}}</p>
@@ -361,7 +401,7 @@
    }
    @if(panel==='sale'){<div class="live-total"><span>جمع <b>{{format(draftTotal,'money')}} {{currencyLabel}}</b></span><span>نسیه <b>{{format(owing,'money')}} {{currencyLabel}}</b></span>@if(showWords){<span class="amount-spelling wide">{{words(draftTotal)}}</span>}</div>}
    <div class="foot-actions">
-   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
+   @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!settlePreview&&!uncertain)" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <kbd>Ctrl+Shift+Enter</kbd></button>}}
    @if(panel==='intakeManifest'){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'||panel==='settlementItem'||panel==='intakeItem'||panel==='storageItem'){<button class="primary" type="button" (click)="print()">چاپ سند</button>}

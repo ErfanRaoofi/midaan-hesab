@@ -1,3 +1,4 @@
+import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './bank-statement-matching.js';
 import 'reflect-metadata';
 import {Body, Controller,HttpCode, Get, Post, Param, Query, Req, Res, Module, ConflictException, HttpException, ServiceUnavailableException} from '@nestjs/common';
 import {NestFactory} from '@nestjs/core';
@@ -68,6 +69,14 @@ class Api {
    const header=(await c.query(intakeManifestDetailQuery,[id(raw)])).rows[0];if(!header)fail('بارنامه پیدا نشد.');
    const rows=(await c.query(intakeManifestLinesQuery,[header.id])).rows;
    const lines=a.role==='warehouse'?rows.map(({cost,rate,...field})=>field):rows;return {...header,lines};
+  });
+ }
+ @Post('bank-statement/:report')@HttpCode(200)bankStatementReport(@Req() r:Request,@Param('report') report:string,@Body() b:unknown){
+  return tenant.work(r,'read',async ({c,a})=>{
+   if(report==='rows')return readBankStatementRows(c,a.role,b);
+   if(report==='candidates')return readBankStatementCandidates(c,a.role,b);
+   if(report==='history')return readBankStatementHistory(c,a.role,b);
+   return fail('گزارش صورت‌حساب نامعتبر است.');
   });
  }
  @Post('bank-reconciliation')@HttpCode(200)bankReconciliation(@Req() r:Request,@Body() b:unknown){

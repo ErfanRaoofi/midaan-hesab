@@ -199,7 +199,7 @@ try{
  const banking=await expand('بانک');
  assert.equal(await chevron.evaluate(tip),'down');
  assert.deepEqual(await banking.getByRole('button').allTextContents().then(labels=>labels.map(s=>s.trim().replace(/^[•＋] */,''))),
-  ['حساب‌های بانکی','مقایسهٔ دفتر بانک','چک‌ها','ثبت چک','تغییر وضعیت چک']);
+  ['حساب‌های بانکی','مقایسهٔ دفتر بانک','تطبیق ردیف‌های بانک','چک‌ها','ثبت چک','تغییر وضعیت چک']);
  await expand('حسابداری');
  assert.equal(await topNav.getByRole('button',{name:'بانک',exact:true}).getAttribute('aria-expanded'),'false');
  assert.equal(await chevron.evaluate(tip),'left');
@@ -616,6 +616,39 @@ try{
  await scopedBankResult.getByText('جمع‌های واردشده با دفتر برابرند',{exact:true}).waitFor();
  await scopedBankResult.getByText(/ثبت‌های قدیمیِ بدون انتساب/).waitFor();
  await scopedBankResult.getByRole('button',{name:'بستن فرم'}).tap();
+ await go('تطبیق ردیف‌های بانک','بانک');
+ await page.getByRole('button',{name:'ثبت ردیف صورت‌حساب',exact:true}).tap();
+ const statementEntry=page.getByRole('dialog',{name:'ثبت ردیف صورت‌حساب',exact:true});
+ await statementEntry.getByRole('button',{name:'فهرست حساب بانکی',exact:true}).tap();
+ await page.getByRole('option',{name:'حساب نمونهٔ مرورگر',exact:true}).tap();
+ await statementEntry.getByRole('textbox',{name:'تاریخ ردیف (شمسی)'}).fill(example(0));
+ await statementEntry.getByRole('textbox',{name:'شناسهٔ ردیف صورت‌حساب'}).fill('STM-UI-REF');
+ const matchingAmount=statementEntry.getByRole('textbox',{name:/مبلغ ردیف/});
+ const amountRial=(await matchingAmount.getAttribute('aria-label')).includes('تومان')?10_000:1_000;
+ await page.evaluate(async amount=>{
+  const preferences=await (await window.__demoScoped('/api/data/bankAccounts')).json();
+  const account=preferences.find(x=>x.label==='حساب نمونهٔ مرورگر');
+  const counterpart=(await (await window.__demoScoped('/api/data/parties')).json()).find(x=>x.name==='خریدار نمونهٔ بهار');
+  const payment=await window.__demoScoped('/api/op/payment',{method:'POST',headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify({party:counterpart.id,kind:'receive',method:'bank',amount,bankAccount:account.id,note:'سند آزمایشی تطبیق'})});
+  if(!payment.ok)throw Error(await payment.text());
+ },amountRial);
+ await matchingAmount.fill('۱٬۰۰۰');
+ await statementEntry.getByRole('button',{name:/ثبت قطعی/}).tap();
+ const registeredStatement=page.getByRole('dialog',{name:'ردیف‌های صورت‌حساب بانک',exact:true});
+ const transactionRow=registeredStatement.getByRole('row').filter({hasText:'STM-UI-REF'});
+ await transactionRow.getByRole('button',{name:'یافتن سند',exact:true}).tap();
+ const suggestions=page.getByRole('dialog',{name:'سندهای پیشنهادی برای تطبیق',exact:true});
+ await suggestions.getByRole('row').filter({hasText:'سند آزمایشی تطبیق'}).getByRole('button',{name:'تطبیق با این سند',exact:true}).tap();
+ await page.getByRole('dialog',{name:'تأیید تطبیق سند بانک',exact:true}).getByRole('button',{name:/ثبت قطعی/}).tap();
+ await transactionRow.getByRole('button',{name:'برگشت تطبیق',exact:true}).tap();
+ const unmatch=page.getByRole('dialog',{name:'برگشت تطبیق بانک',exact:true});
+ await unmatch.getByRole('textbox',{name:'دلیل برگشت تطبیق'}).fill('بازبینی مرورگری');
+ await unmatch.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await transactionRow.getByRole('button',{name:'تاریخچه',exact:true}).tap();
+ const audit=page.getByRole('dialog',{name:'تاریخچهٔ تطبیق بانک',exact:true});
+ await audit.getByText('بازبینی مرورگری',{exact:true}).waitFor();
+ await audit.getByRole('button',{name:'بستن فرم'}).tap();
+
  await menuToggle.tap();
  await page.getByRole('button',{name:'خروج',exact:true}).tap();
  await page.getByRole('textbox',{name:'نام کاربری'}).fill('demo-warehouse');
