@@ -25,6 +25,7 @@ type Row=Record<string,any>;
 type SaleLine={lot:string;weight:string;price:string;discount:string;grossGrams?:number;tareGrams?:number};
 type BatchLine={bankAccount:string;lot:string;mode:'cash'|'named';buyer:string;weight:string;price:string;received:string;bankReceived:string};
 type SendLine={lot:string;weight:string};
+type PurchaseLine={seller:string;product:string;weight:string;price:string;mode:'cash'|'credit'};
 type IntakeLine={product:string;kind:'consignment'|'owned'|'partnership';weightMode:'net'|'gross_tare';net:string;gross:string;tare:string;cost:string};
 const fa=new Intl.NumberFormat('fa-IR');
 const fWeight=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3});
@@ -125,7 +126,7 @@ class App {
  settleRows:Row[]=[];settleHasMore=false;settlePick=new Set<string>();
  settleLoading=false;settleLoadError='';settleRefreshRequired=false;
  private settleLoadId=0;
- intakeLines:IntakeLine[]=[];sendLines:SendLine[]=[];
+ intakeLines:IntakeLine[]=[];sendLines:SendLine[]=[];purchaseLines:PurchaseLine[]=[];
  lines:SaleLine[]=[];weighRow=-1;grossInput='';tareInput='';entries:{account:string;side:string;party:string;bankAccount?:string;amount:string}[]=[];
  busy=false;error='';dirty=false;origin:HTMLElement|null=null;requestKey='';uncertain=false;payloadSnapshot='';lastInput:HTMLInputElement|null=null;
  filters:Record<string,string>={};payType='cash';prior=0;
@@ -265,7 +266,7 @@ class App {
    this.panel==='payment'?this.model['method']==='bank':
    this.panel==='chequeEvent'?['paid','cleared'].includes(this.model['state'])&&!(this.model['state']==='paid'&&this.selectedCheque?.['book_account_id']):false;
  }
- get formFields(){return this.cfg?.fields.filter(f=>(this.panel!=='cheque'||(f.key!=='book'||this.model['direction']==='out')&&(f.key!=='leaf'||!!this.model['book'])&&(f.key!=='bankName'||!this.model['book']))&&(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&!(this.scopedSend&&['partner','kind','vehiclePlate'].includes(f.key))&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>f.key==='bankAccount'?{...f,required:true}:f)??[];}
+ get formFields(){return this.cfg?.fields.filter(f=>(this.panel!=='cheque'||(f.key!=='book'||this.model['direction']==='out')&&(f.key!=='leaf'||!!this.model['book'])&&(f.key!=='bankName'||!this.model['book']))&&(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&!(this.panel==='send'&&f.key==='dispatchSource'&&!this.canDirectPurchase)&&!(this.panel==='send'&&f.key==='warehouse'&&!this.directPurchase)&&!(this.scopedSend&&['partner','kind','vehiclePlate'].includes(f.key))&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>f.key==='bankAccount'?{...f,required:true}:f)??[];}
  get currentTitle(){return this.panel==='partnershipLotItem'?'قرارداد بار شراکتی':this.panel==='statementRows'?'ردیف‌های صورت‌حساب بانک':this.panel==='statementCandidates'?'سندهای پیشنهادی برای تطبیق':this.panel==='statementHistory'?'تاریخچهٔ تطبیق بانک':this.panel==='bankReviewItem'?'نتیجهٔ مقایسهٔ بانک':this.panel==='partnershipTermsItem'?'نسخهٔ قرارداد شراکت':this.panel==='consignmentItem'?(this.consignmentCase?.['lots']?'پروندهٔ چندکالایی حق‌العمل‌کاری':'پروندهٔ بار حق‌العمل‌کاری'):this.scopedSale?'فروش همین بار':this.scopedSettlement?(this.model['settleManifest']?'صافی همین پرونده':'صافی همین بار'):this.panel==='storageItem'?'رسید خدمت سردخانه':this.panel==='intakeItem'?'جزئیات بارنامهٔ ورودی':this.panel==='partyStatementItem'?'گردش طرف‌حساب':this.panel==='fiscalItem'?'پروندهٔ سال مالی':this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.panel==='settlementBatchOutput'?'پیش‌نمایش چاپ صافی‌ها':this.cfg?.title??'';}
  get draftTotal(){return this.lines.reduce((a,l)=>{try{const n=(BigInt(grams(l.weight))*BigInt(this.money(l.price,'نرخ'))+500n)/1000n-BigInt(this.money(l.discount||'0','تخفیف'));return a+(n>0n?n:0n);}catch{return a;}},0n);}
  get demoReadOnly(){return this.demo&&!this.train&&this.panel!=='sale';}
@@ -365,11 +366,43 @@ class App {
  return (rows as Row[]).filter(r=>key==='lots'?this.panel==='inventoryCount'||Number(r['remaining_g'])>0:key==='shipments'?r['state']==='open':true).map(r=>({value:String(r['id']),
  label:key==='lots'?'بار '+this.asId(r['id'])+' · '+r['product']+' · '+r['owner']+' · '+this.format(r['remaining_g'],'weight')+' کیلو':key==='products'?r['code']+' · '+r['name']:key==='invoiceLines'?(r['product_label']??'کالا')+' · '+this.format(Number(r['grams'])-Number(r['returned_g']??0),'weight')+' کیلو باقیماندهٔ قابل برگشت':key==='cheques'?r['ref']+' · '+r['party']:key==='invoices'?'فاکتور '+this.asId(r['id'])+' · '+r['buyer']+' · مانده '+this.format(r['due'],'money')+' '+this.currencyLabel:key==='shipments'?'قلم '+this.asId(r['id'])+' · '+r['product']+' · '+r['partner']+' · مانده '+this.format(r['remaining_g'],'weight')+' کیلو':String(r['name']??r['label']??r['id'])}));}
  get showShipmentAppend(){return this.page.id==='shipments'&&this.can('send');}
- canAppendShipment(row:Row){return this.showShipmentAppend&&!!row['group_open']&&row['group_root_id']===null;}
+ canAppendShipment(row:Row){return this.showShipmentAppend&&!!row['group_open']&&row['group_root_id']===null&&!row['direct_purchase'];}
  async appendShipment(row:Row){
   if(!this.canAppendShipment(row))return;
   await this.open('send',{sendGroup:String(row['id']),sendOwner:String(row['owner_id']),ownerLabel:row['owner'],
    partnerLabel:row['partner'],kind:row['kind'],vehiclePlate:row['vehicle_plate']??''});
+ }
+ get canDirectPurchase(){return !this.scopedSend&&this.model['kind']==='consignment'&&['admin','accountant'].includes(this.role);}
+ get directPurchase(){return this.panel==='send'&&this.canDirectPurchase&&this.model['dispatchSource']==='purchase';}
+ private newPurchaseLine():PurchaseLine{return {seller:'',product:'',weight:'',price:'',mode:'credit'};}
+ get purchaseProducts(){return this.options({key:'product',label:'کالا',source:'products'});}
+ addPurchaseLine(){if(this.purchaseLines.length<30){this.purchaseLines.push(this.newPurchaseLine());this.dirty=true;}}
+ removePurchaseLine(i:number){if(this.purchaseLines.length>1){this.purchaseLines.splice(i,1);this.dirty=true;}}
+ private purchaseNumbers(line:PurchaseLine){
+  const g=grams(line.weight,'وزن خرید'),price=this.money(line.price,'نرخ خرید');
+  if(!g||!price||g>1e12||price>1e12)throw Error('وزن و نرخ خرید باید مثبت و در محدوده باشند.');
+  const amount=(BigInt(g)*BigInt(price)+500n)/1000n;
+  if(amount<=0n||amount>BigInt(Number.MAX_SAFE_INTEGER))throw Error('مبلغ خرید خارج از محدوده است.');
+  return {g,price,amount};
+ }
+ purchaseAmount(line:PurchaseLine){try{return this.purchaseNumbers(line).amount;}catch{return null;}}
+ get purchaseTotals(){
+  const out={cash:0n,credit:0n,weight:0};
+  for(const line of this.purchaseLines)try{const n=this.purchaseNumbers(line);out[line.mode]+=n.amount;out.weight+=n.g;}catch{}
+  return out;
+ }
+ get directShipmentMargin(){
+  const active=this.activeShipment,net=this.shipmentNet;
+  if(!active?.['direct_purchase']||active['direct_cost']==null||net===null||net<0)return null;
+  try{
+   const total=BigInt(active['grams']),cost=BigInt(active['direct_cost']);
+   const processed=total-BigInt(active['remaining_g']);
+   const sold=BigInt(grams(this.model['sold']||'0')),loss=BigInt(grams(this.model['loss']||'0')),returned=BigInt(grams(this.model['returned']||'0'));
+   if(processed+sold+loss+returned>total)return null;
+   const val=(g:bigint)=>(cost*g+total/2n)/total;
+   const consumed=val(processed+sold+loss)-val(processed);
+   return BigInt(net)-consumed;
+  }catch{return null;}
  }
  get scopedSend(){return this.panel==='send'&&!!this.model['sendGroup'];}
  sendLotOptions(line:SendLine){
@@ -531,9 +564,9 @@ class App {
   if(!this.can(op)||!ops[op])return;if(this.panel&&!await this.close(false))return;
   if(op==='party'&&this.page.id==='parties'&&this.partyRoles.some(x=>x.key===this.partyGroup))pre={businessRoles:this.partyGroup,...pre};
   this.begin(op);if(op==='consignmentBatch')this.batchLines=[this.newBatchLine(),this.newBatchLine()];if(op==='partnershipTermsCreate')this.termsShares=[{party:'',percent:''},{party:'',percent:''}];if(op==='settle')this.clearSettle();this.model={...ops[op].initial,...pre};for(const f of ops[op].fields)if(['money','num','weight'].includes(f.kind??'')&&this.model[f.key])this.model[f.key]=this.tidy(this.model[f.key]);this.lines=[{lot:op==='sale'?(pre['consignmentLot']??''):'',weight:'',price:'',discount:''}];this.intakeLines=[this.newIntakeLine()];this.entries=[{account:'',side:'debit',party:'',amount:''},{account:'',side:'credit',party:'',amount:''}];
-  if(op==='send')this.sendLines=[{lot:'',weight:''}];
+  if(op==='send'){this.sendLines=[{lot:'',weight:''}];this.purchaseLines=[this.newPurchaseLine()];}
   if(op==='settle'&&this.model['owner'])void this.loadSettlementRows();
-  try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(['sale','send'].includes(op)?['lots']:['manual','consignmentBatch'].includes(op)?['parties','bankChoices']:op==='partnershipTermsCreate'?['parties']:['intakeManifest','consignmentManifest'].includes(op)?['products']:[])]);}catch(e){this.error=this.msg(e);}
+  try{await this.lookup([...ops[op].fields.map(f=>f.source??'').filter(Boolean),...(op==='send'?['lots','products']:op==='sale'?['lots']:['manual','consignmentBatch'].includes(op)?['parties','bankChoices']:op==='partnershipTermsCreate'?['parties']:['intakeManifest','consignmentManifest'].includes(op)?['products']:[])]);}catch(e){this.error=this.msg(e);}
   this.cd.detectChanges();if(!window.matchMedia('(pointer: coarse)').matches)setTimeout(()=>this.focusForm(),0);
  }
  focusForm(){(document.querySelector('.drawer .fields input:not([disabled]),.drawer .data-grid input:not([disabled])') as HTMLElement|null)?.focus();}
@@ -672,7 +705,16 @@ class App {
        ...(line.weightMode==='net'?{grams:grams(line.net,'وزن خالص')}:{grossGrams:grams(line.gross,'وزن ناخالص'),tareGrams:grams(line.tare,'وزن ظرف')}),
        ...(line.kind==='owned'?{cost:this.money(line.cost,'بهای خرید قلم')}:{} )};
     });}
-    if(this.panel==='send'){
+    if(this.panel==='send')delete out['dispatchSource'];
+   if(this.directPurchase){
+    out['purchaseLines']=this.purchaseLines.map((line,i)=>{
+     try{
+      if(!line.product||!line.seller)throw Error('کالا و فروشنده را انتخاب کنید.');
+      const x=this.purchaseNumbers(line);
+      return {product:line.product,seller:line.seller,grams:x.g,price:x.price,mode:line.mode};
+     }catch(e){throw Error('قلم '+this.asId(i+1)+': '+this.msg(e));}
+    });
+   }else if(this.panel==='send'){
     out['lines']=this.sendLines.map((line,i)=>{
      if(!line.lot||!this.sendLotOptions(line).some(o=>o.value===line.lot))
       throw Error('بار مبدأ قلم '+this.asId(i+1)+' را از اقلام مجاز انتخاب کنید.');

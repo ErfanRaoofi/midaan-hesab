@@ -152,6 +152,29 @@
     }
     @if(panel==='send'){
      @if(scopedSend){<p class="demo-info">ارسال {{asId(model['sendGroup'])}} به {{model['partnerLabel']}} · صاحب‌بار: {{model['ownerLabel']}} @if(model['vehiclePlate']){· پلاک: {{model['vehiclePlate']}}}</p>}
+     @if(directPurchase){
+      <h3>خرید مستقیم</h3>
+      <p class="muted">نقدی از صندوق همین شیفت پرداخت می‌شود؛ نسیه بدهی فروشنده است. خرید و ارسال با هم ثبت می‌شوند.</p>
+      @for(line of purchaseLines;track line;let i=$index){
+       <section class="fiscal-review-block" [attr.aria-label]="'قلم خرید '+asId(i+1)">
+        <div class="fields">
+         <div class="form-field"><span>کالا</span><m-combo [label]="'کالای قلم خرید '+asId(i+1)" [options]="purchaseProducts" [value]="line.product" (valueChange)="line.product=$event;dirty=true" /></div>
+         <div class="form-field"><span>فروشنده</span><m-combo [label]="'فروشندهٔ قلم خرید '+asId(i+1)" [options]="parties" [value]="line.seller" (valueChange)="line.seller=$event;dirty=true" /></div>
+         <label class="form-field"><span>وزن (کیلوگرم)</span><input faNumber inputmode="decimal" aria-label="وزن خرید (کیلوگرم)" [ngModel]="line.weight" (ngModelChange)="line.weight=$event;dirty=true"></label>
+         <label class="form-field"><span>نرخ هر کیلو ({{currencyLabel}})</span><input faNumber [attr.inputmode]="unit==='toman'?'decimal':'numeric'" [attr.aria-label]="'نرخ خرید ('+currencyLabel+')'" [ngModel]="line.price" (ngModelChange)="line.price=$event;dirty=true"></label>
+         <label class="form-field"><span>روش خرید</span><select aria-label="روش خرید" [ngModel]="line.mode" (ngModelChange)="line.mode=$event;dirty=true"><option value="credit">نسیه</option><option value="cash">نقدی</option></select></label>
+        </div>
+        <p>مبلغ این قلم: <b>{{format(purchaseAmount(line),'money')}} {{currencyLabel}}</b></p>
+        @if(purchaseLines.length>1){<button class="ghost" type="button" (click)="removePurchaseLine(i)">حذف قلم</button>}
+       </section>
+      }
+      <button class="ghost" type="button" [disabled]="purchaseLines.length>=30" (click)="addPurchaseLine()">＋ افزودن قلم خرید</button>
+      <div class="receipt-totals" aria-label="جمع خرید مستقیم">
+       <div><span>نقدی</span><b>{{format(purchaseTotals.cash,'money')}} {{currencyLabel}}</b></div>
+       <div><span>نسیه</span><b>{{format(purchaseTotals.credit,'money')}} {{currencyLabel}}</b></div>
+       <div><span>جمع خرید</span><b>{{format(purchaseTotals.cash+purchaseTotals.credit,'money')}} {{currencyLabel}}</b></div>
+      </div>
+     }@else{
      <div class="section-title"><h3>اقلام ارسالی</h3></div>
      @for(line of sendLines;track line;let i=$index){
       <section class="fiscal-review-block" [attr.aria-label]="'قلم ارسال '+asId(i+1)">
@@ -164,6 +187,7 @@
      }
      <button class="ghost" type="button" [disabled]="sendLines.length>=30||!sendLines[0]?.lot" (click)="addSendLine()">＋ افزودن قلم</button>
      <p class="muted">اقلام یک ارسال باید هم‌نوع و از یک صاحب‌بار باشند. این فرم فقط خروج انبار را ثبت می‌کند.</p>
+     }
     }
     @if(panel==='sentResult'){
      <div class="info-bar"><div><b>ثبت نتیجهٔ همین نوبت</b>
@@ -174,6 +198,7 @@
        @else{<p role="status">ماندهٔ بعد از ثبت: {{format(result.left,'weight')}} کیلوگرم. ارسال باز می‌ماند.</p>}
       }@else{<p>قلم باز را انتخاب کنید. فقط وزن و مبلغ همین نوبت را وارد کنید.</p>}
       @if(shipmentNet!==null){<p>خالص اعلامی این نوبت: <b>{{format(shipmentNet,'money')}} {{currencyLabel}}</b></p>}
+      @if(directShipmentMargin!==null){<p>سود یا زیان این نوبت از خرید مستقیم: <b>{{format(directShipmentMargin,'money')}} {{currencyLabel}}</b></p>}
       @if(shipmentNet!==null&&shipmentNet<0){<p role="status">کسورات از مبلغ فروش بیشتر است.</p>}
      </div></div>
     }
@@ -537,7 +562,7 @@
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!uncertain&&(!settlementDraft||!!settlementDraft.error))" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <bdi class="paper-button-size">{{invoicePaper==='A5'?'A5':invoicePaper+' mm'}}</bdi> <kbd>Ctrl+Shift+Enter</kbd></button>}}
-   @if(panel==='send'){<div class="live-total">جمع وزن ارسال <b>{{format(sendWeight,'weight')}} کیلوگرم</b></div>}
+   @if(panel==='send'){<div class="live-total">جمع وزن ارسال <b>{{format(directPurchase?purchaseTotals.weight:sendWeight,'weight')}} کیلوگرم</b></div>}
    @if(manifestEntry){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'){
     <label class="paper-picker">کاغذ فاکتور <select aria-label="کاغذ فاکتور" [value]="invoicePaper" (change)="setInvoicePaper($any($event.target).value)"><option value="A5">A5</option><option value="80">حرارتی ۸۰ میلی‌متر</option><option value="58">حرارتی ۵۸ میلی‌متر</option></select></label>

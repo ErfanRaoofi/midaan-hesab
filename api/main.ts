@@ -60,7 +60,7 @@ class Api {
    const node=datasets[name];
    if(mode==='archive'&&name!=='fiscalStatus')fail('آرشیو فقط پروندهٔ سال انتخاب‌شده را نمایش می‌دهد.');
    if(a.role!=='admin'&&node.roles&&!node.roles.includes(a.role))fail('دسترسی ندارید.');
-   const args:(number|string|null)[]=name==='dashboard'?[a.id,a.role]:name==='shifts'?[a.id]:['invoices','payments'].includes(name)?[a.role==='seller'?a.id:null]:[];
+   const args:(number|string|null)[]=name==='dashboard'?[a.id,a.role]:name==='shifts'?[a.id]:name==='shipments'?[a.role]:['invoices','payments'].includes(name)?[a.role==='seller'?a.id:null]:[];
    return (await c.query(node.sql,args)).rows;
   });
  }

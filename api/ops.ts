@@ -348,6 +348,48 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     await c.query('UPDATE cheque SET state=$2 WHERE id=$1',[q.id,next]);await post(c,who,'cheque_event',Number(ev.id),e,m);return ev;
   }
   case 'send':{
+    if(d.purchaseLines!==undefined){
+     if(!['admin','accountant'].includes(a.role))fail('خرید مستقیم باربارکن فقط برای حسابدار یا مدیر مجاز است.');
+     if(d.kind!=='consignment'||d.group!==undefined||d.lines!==undefined||d.lot!==undefined||d.grams!==undefined)
+      fail('خرید مستقیم فقط برای ارسال تازهٔ حق‌العملی و جدا از بار موجود است.');
+     const raw=d.purchaseLines;
+     if(!Array.isArray(raw)||!raw.length||raw.length>30)fail('بین یک تا ۳۰ قلم خرید وارد کنید.');
+     const partner=id(d.partner),warehouse=n(d.warehouse,'انبار'),plate=string(d.vehiclePlate,'پلاک',false,40);
+     const lines=raw.map(x=>{
+      if(!x||typeof x!=='object'||Array.isArray(x))fail('قلم خرید نامعتبر است.');
+      const grams=n(x.grams,'وزن خرید',1,1e12),price=n(x.price,'نرخ خرید هر کیلو',1,1e12);
+      return {grams,cost:n(prorate(grams,price,1000),'مبلغ خرید',1),seller:id(x.seller),product:id(x.product),mode:choice(x.mode,['cash','credit'])};
+     });
+     total(lines.map(x=>x.cost));
+     const cash=total(lines.filter(x=>x.mode==='cash').map(x=>x.cost));
+     const till=cash?await shift(c,a):null;
+     if(till&&await cashExpected(c,till)<cash)fail('موجودی صندوق برای خریدهای نقدی کافی نیست.');
+     for(const who of [...new Set([partner,...lines.map(x=>x.seller)])].sort((a,b)=>a-b))
+      await get(c,'SELECT id FROM party WHERE id=$1 AND active AND NOT is_cash_customer FOR SHARE',[who],'فروشنده یا بارکن فعال پیدا نشد.');
+     for(const product of [...new Set(lines.map(x=>x.product))].sort((a,b)=>a-b))
+      await get(c,'SELECT id FROM product WHERE id=$1 AND active FOR SHARE',[product],'کالای فعال پیدا نشد.');
+     await one(c,'warehouse',warehouse);
+     let group:number|null=null;
+     const shipment_ids=[];
+     for(const line of lines){
+      const lot=await get(c,`INSERT INTO lot(product_id,owner_id,warehouse_id,kind,initial_g,remaining_g,cost,note)
+       VALUES($1,$2,$3,'owned',$4,0,$5,$6) RETURNING *`,[line.product,line.seller,warehouse,line.grams,line.cost,m]);
+      await stock(c,who,lot,line.grams,'intake',id(lot.id));
+      await post(c,who,'purchase',id(lot.id),[row('inventory',line.cost),row('payable',-line.cost,line.seller)],m);
+      if(till&&line.mode==='cash'){
+       const paid=await get(c,`INSERT INTO payment(actor,party_id,shift_id,kind,method,amount,note)
+        VALUES($1,$2,$3,'pay','cash',$4,$5) RETURNING id`,[who,line.seller,till.id,line.cost,m]);
+       await post(c,who,'payment',id(paid.id),[row('payable',line.cost,line.seller),row('cash',-line.cost)],m);
+      }
+      const sent=await get(c,`INSERT INTO shipment(lot_id,partner_id,grams,kind,group_root_id,vehicle_plate,send_note,direct_purchase)
+       VALUES($1,$2,$3,'consignment',$4,$5,$6,true) RETURNING id`,[lot.id,partner,line.grams,group,plate,m]);
+      // Local stock becomes zero, while its cost stays in inventory until the agent reports a sale/loss.
+      await stock(c,who,{...lot,remaining_g:line.grams},-line.grams,'consignment_out',id(sent.id));
+      shipment_ids.push(sent.id);group??=id(sent.id);
+     }
+     return {id:group,shipment_ids};
+    }
+
     const legacy=d.lines===undefined&&d.group===undefined;
     const raw=legacy?[{lot:d.lot,grams:d.grams}]:d.lines;
     if(!Array.isArray(raw)||!raw.length||raw.length>30)fail('بین یک تا ۳۰ قلم برای ارسال وارد کنید.');
@@ -362,6 +404,7 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     let partner:number,kind:'consignment'|'partnership',owner:number|null=null,plate:string;
     if(group!==null){
      const root=await one(c,'shipment',group,true);
+     if(root.direct_purchase)fail('به ارسال خرید مستقیم، قلم بار موجود اضافه نمی‌شود.');
      if(root.group_root_id!==null)fail('شمارهٔ اصلی ارسال را انتخاب کنید.');
      if(d.partner!==undefined||d.kind!==undefined||d.vehiclePlate!==undefined)
       fail('گیرنده، نوع و پلاک ارسال قبلی قابل تغییر نیست.');
@@ -411,16 +454,31 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     // Guard exact cumulative amounts before writing the immutable report and its effects.
     total([n(s.proceeds),gross]);total([n(s.fee),fee]);
     const lot=await one(c,'lot',id(s.lot_id),true);
+    let soldCost:number|null=null,lossCost:number|null=null,returnedCost:number|null=null,backLot:any=null;
+    if(s.direct_purchase){
+     const cost=n(lot.cost,'بهای خرید',1),all=n(s.grams,'وزن ارسال',1);
+     if(lot.kind!=='owned'||Number(lot.initial_g)!==all)fail('بهای بار خرید مستقیم قابل تطبیق نیست.');
+     // Allocate cumulatively in the recorded order: sale, loss, return within each report.
+     const value=(g:number)=>prorate(cost,g,all);
+     const x=all-before,y=x+sold,z=y+lost;
+     soldCost=value(y)-value(x);lossCost=value(z)-value(y);returnedCost=value(z+returned)-value(z);
+     if(returned)backLot=await get(c,`INSERT INTO lot(product_id,owner_id,warehouse_id,kind,initial_g,remaining_g,cost,lot_ref,note,parent_lot_id)
+      VALUES($1,$2,$3,'owned',$4,0,$5,$6,$7,$8) RETURNING *`,
+      [lot.product_id,lot.owner_id,lot.warehouse_id,returned,returnedCost,lot.lot_ref,m,lot.id]);
+    }
     const event=await get(c,`INSERT INTO shipment_result
-      (shipment_id,actor,sold_g,returned_g,loss_g,proceeds,fee,before_g,remaining_g,note,work_day)
-      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
-      [s.id,who,sold,returned,lost,gross,fee,before,left,m,day.day]);
-    await stock(c,who,lot,returned,'consignment_report_back',id(event.id));
+      (shipment_id,actor,sold_g,returned_g,loss_g,proceeds,fee,before_g,remaining_g,note,work_day,sold_cost,loss_cost,returned_cost,returned_lot_id)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+      [s.id,who,sold,returned,lost,gross,fee,before,left,m,day.day,soldCost,lossCost,returnedCost,backLot?.id??null]);
+    await stock(c,who,backLot??lot,returned,'consignment_report_back',id(event.id));
     await c.query(`UPDATE shipment SET sold_g=sold_g+$2,returned_g=returned_g+$3,
        loss_g=loss_g+$4,proceeds=proceeds+$5,fee=fee+$6,state=$7 WHERE id=$1`,
        [s.id,sold,returned,lost,gross,fee,state]);
     const net=gross-fee;
-    await post(c,who,'shipment_result',id(event.id),[row('receivable',net,id(s.partner_id)),row('payable',-net,id(lot.owner_id))],m);
+    const entries=s.direct_purchase?
+     [row('receivable',net,id(s.partner_id)),row('sales',-gross),row('expense',fee),row('cogs',soldCost!),row('loss',lossCost!),row('inventory',-(soldCost!+lossCost!))]:
+     [row('receivable',net,id(s.partner_id)),row('payable',-net,id(lot.owner_id))];
+    await post(c,who,'shipment_result',id(event.id),entries,m);
     return {id:s.id,report_id:event.id,remaining_g:String(left),state};
   }
   case 'manual':{

@@ -164,6 +164,42 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await pg.query("SELECT count(*) n FROM stock_move WHERE lot_id=$1",[lossLot])).rows[0].n,'2');
  assert.deepEqual(await countDocuments(),directBefore);
 
+ // Direct cash and credit purchases ship together, but retain each seller and basis.
+ const buy={kind:'consignment',partner:holder,warehouse:0,vehiclePlate:'بار مستقیم',
+  purchaseLines:[{seller:owner,product,grams:3000,price:1001,mode:'cash'},{seller:buyer,product,grams:2000,price:4000,mode:'credit'}]};
+ const stockBeforeBuy=(await pg.query('SELECT count(*) n FROM lot')).rows[0].n;
+ const paymentBefore=(await pg.query("SELECT count(*) n FROM payment WHERE method='cash' AND kind='pay'")).rows[0].n;
+ const invoiceBefore=(await pg.query('SELECT count(*) n FROM invoice')).rows[0].n;
+ assert.equal((await c('op/send',{...buy,purchaseLines:[buy.purchaseLines[0],{...buy.purchaseLines[1],product:999999999}]},id())).status,400);
+ assert.equal((await c('op/send',{...buy,purchaseLines:[{...buy.purchaseLines[0],price:1e12}]},id())).status,400);
+ assert.equal((await pg.query('SELECT count(*) n FROM lot')).rows[0].n,stockBeforeBuy);
+ const dock=client(),dockName='dock-'+suffix;
+ await op('user',{username:dockName,password:secret+'-dock',role:'warehouse'});
+ assert.equal((await dock('login',{username:dockName,password:secret+'-dock'})).status,201);
+ assert.equal((await dock('context/organization',{id:'local'})).status,201);
+ assert.equal((await dock('context/year',{id:null})).status,201);
+ assert.equal((await dock('op/send',buy,id())).status,400);
+ const buyKey=id(),direct=await op('send',buy,buyKey);
+ assert.deepEqual(await op('send',buy,buyKey),direct);
+ const sent=(await c('data/shipments')).data.filter(row=>String(row.group_no)===String(direct.id));
+ assert.deepEqual(sent.map(row=>[row.purchase_type,row.direct_cost,row.remaining_g]),[['خرید مستقیم','3003','3000'],['خرید مستقیم','8000','2000']]);
+ assert.equal((await pg.query("SELECT count(*) n FROM payment WHERE method='cash' AND kind='pay'")).rows[0].n,String(+paymentBefore+1));
+ assert.equal((await pg.query('SELECT amount FROM payment WHERE method=$1 AND kind=$2 ORDER BY id DESC LIMIT 1',['cash','pay'])).rows[0].amount,'3003');
+ assert.equal((await c('op/send',{group:direct.id,lines:[{lot:groupLotC,grams:1000}]},id())).status,400);
+ assert.equal((await pg.query('SELECT remaining_g FROM lot WHERE id=$1',[sent[0].lot_id])).rows[0].remaining_g,'0');
+ const reportKey=id(),directInput={shipment:sent[0].id,expectedRemainingGrams:3000,sold:1000,returned:1000,loss:1000,proceeds:9000,fee:500,note:'افت حمل آزمایشی'};
+ const directReport=await op('sentResult',directInput,reportKey);
+ assert.deepEqual(await op('sentResult',directInput,reportKey),directReport);
+ const reportRow=(await c('data/shipmentResults')).data.find(r=>String(r.id)===String(directReport.report_id));
+ assert.deepEqual([reportRow.sold_cost,reportRow.loss_cost,reportRow.returned_cost,reportRow.purchase_result],['1001','1001','1001','6498']);
+ assert.deepEqual((await pg.query('SELECT cost,remaining_g,kind FROM lot WHERE parent_lot_id=$1',[sent[0].lot_id])).rows,[{cost:'1001',remaining_g:'1000',kind:'owned'}]);
+ const directJournal=(await pg.query("SELECT l.account,l.debit,l.credit FROM journal_line l JOIN journal j ON j.id=l.journal_id WHERE j.source='shipment_result' AND j.ref=$1 ORDER BY l.id",[directReport.report_id])).rows;
+ assert.deepEqual(directJournal.map(r=>[r.account,r.debit,r.credit]),[['receivable','8500','0'],['sales','0','9000'],['expense','500','0'],['cogs','1001','0'],['loss','1001','0'],['inventory','0','2002']]);
+ const dockShipment=(await dock('data/shipments')).data.find(r=>String(r.id)===String(sent[0].id));
+ assert.equal(dockShipment.direct_cost,null);assert.equal(dockShipment.proceeds,null);
+ assert.notEqual((await dock('data/shipmentResults')).status,200);
+ assert.equal((await pg.query('SELECT count(*) n FROM invoice')).rows[0].n,invoiceBefore);
+
  const balance=await pg.query('SELECT journal_id FROM journal_line GROUP BY journal_id HAVING sum(debit)<>sum(credit)');assert.equal(balance.rowCount,0);
  const moved=await pg.query('SELECT l.id FROM lot l LEFT JOIN stock_move m ON m.lot_id=l.id GROUP BY l.id HAVING coalesce(sum(m.delta_g),0)<>l.remaining_g');assert.equal(moved.rowCount,0);
  const line=receipt.data.lines[1].id;
@@ -181,7 +217,7 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  const movedPart=await op('move',{lot:extra,warehouse:w,grams:50000});
  const afterMove=(await c('data/lots')).data;assert.equal(afterMove.find(x=>x.id===extra).remaining_g,'300000');assert.equal(afterMove.find(x=>x.id===movedPart.id).parent_lot_id,extra);
  await op('cashTransfer',{from:0,to:otherBox,amount:2000000,note:'انتقال آزمایشی'});
- const closing=await op('close',{counted:118000000});assert.equal(closing.expected,'118000000');
+ const closing=await op('close',{counted:117996997});assert.equal(closing.expected,'117996997');
  const finishOther=await other('op/close',{counted:2000000},id());assert.equal(finishOther.status,201);assert.equal(finishOther.data.expected,'2000000');
  const receiptBody={waybill:'TRUCK-'+suffix,owner,warehouse:w,vehicle:'آزمایشی',lines:[
   {product,kind:'consignment',weightMode:'gross_tare',grossGrams:3250,tareGrams:750},
