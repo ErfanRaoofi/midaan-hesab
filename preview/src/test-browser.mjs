@@ -1371,7 +1371,7 @@ try{
  await wide.getByRole('heading',{name:/ورود به حجره‌بان|ایجاد حساب کاربری/}).waitFor();
  await signIn('demo-admin','Demo-Midaan-1405');
  await wide.getByRole('button',{name:'تنظیمات سازنده',exact:true}).click();
- await wide.getByLabel('حجرهٔ مورد مدیریت',{exact:true}).selectOption({label:'حجرهٔ مستقل تهران'});
+ await wide.getByRole('combobox',{name:'حجرهٔ مورد مدیریت',exact:true}).selectOption({label:'حجرهٔ مستقل تهران'});
  await wideOwnerMenu.getByRole('button',{name:'اعضا و دسترسی‌ها',exact:true}).click();
  await wide.getByLabel('نام کاربری عضو').waitFor();
  assert.equal(await wide.getByRole('textbox',{name:'عنوان سال مالی'}).count(),0);
