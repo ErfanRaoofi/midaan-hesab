@@ -104,6 +104,58 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  const effects=await pg.query('SELECT reason,delta_g,ref FROM stock_move WHERE lot_id=$1 ORDER BY id',[progressiveLot]);
  assert.deepEqual(effects.rows.map(x=>[x.reason,x.delta_g]),[['intake','10000'],['consignment_out','-10000'],['consignment_report_back','2000']]);
  assert.equal(String(effects.rows[2].ref),String(partTwo.report_id));
+ // One dispatch covers multiple origins atomically; extending an existing open
+ // group does not replace posted rows, change owner, or create a journal.
+ const newGroupLot=async(who=owner)=>(await op('lot',{product,owner:who,kind:'consignment',grams:5000})).id;
+ const groupLotA=await newGroupLot(),groupLotB=await newGroupLot(),groupLotC=await newGroupLot(),wrongOwner=await newGroupLot(holder);
+ const groupInput={kind:'consignment',partner:holder,vehiclePlate:'پلاک آزمایشی',lines:[
+  {lot:groupLotA,grams:2000},{lot:groupLotB,grams:3000}]};
+ const stockNow=async()=>Object.fromEntries((await pg.query('SELECT id,remaining_g FROM lot WHERE id=ANY($1::bigint[])',[[groupLotA,groupLotB,groupLotC]])).rows.map(r=>[r.id,r.remaining_g]));
+ const beforeGroupJournals=(await pg.query('SELECT count(*) n FROM journal')).rows[0].n;
+ const beforeGroupStock=await stockNow();
+ assert.equal((await c('op/send',{...groupInput,lines:[groupInput.lines[0],{lot:groupLotB,grams:9000}]},id())).status,400);
+ assert.deepEqual(await stockNow(),beforeGroupStock);
+ assert.equal((await other('op/send',groupInput,id())).status,400);
+ const groupKey=id();
+ const group=await op('send',groupInput,groupKey);
+ assert.deepEqual(await op('send',groupInput,groupKey),group);
+ assert.equal(group.shipment_ids.length,2);
+ assert.equal((await c('op/send',{group:group.id,lines:[{lot:wrongOwner,grams:1000}]},id())).status,400);
+ assert.equal((await c('op/send',{group:group.shipment_ids[1],lines:[{lot:groupLotC,grams:1000}]},id())).status,400);
+ assert.equal((await c('op/send',{group:group.id,partner:buyer,lines:[{lot:groupLotC,grams:1000}]},id())).status,400);
+ const composed=await op('send',{group:group.id,lines:[{lot:groupLotC,grams:1000}]});
+ assert.equal(String(composed.id),String(group.id));
+ assert.deepEqual(await stockNow(),{[groupLotA]:'3000',[groupLotB]:'2000',[groupLotC]:'4000'});
+ assert.equal((await pg.query('SELECT count(*) n FROM journal')).rows[0].n,beforeGroupJournals);
+ const readGroup=async()=>(await c('data/shipments')).data.filter(row=>String(row.group_no)===String(group.id));
+ assert.deepEqual((await readGroup()).map(row=>[row.remaining_g,row.group_open,row.vehicle_plate]),[
+  ['2000',true,'پلاک آزمایشی'],['3000',true,'پلاک آزمایشی'],['1000',true,'پلاک آزمایشی']]);
+ for(const [shipment,grams] of [...group.shipment_ids,...composed.shipment_ids].map((x,i)=>[x,[2000,3000,1000][i]]))
+  await op('sentResult',{shipment,expectedRemainingGrams:grams,sold:0,returned:grams,proceeds:0});
+ assert.deepEqual(await stockNow(),beforeGroupStock);
+ assert((await readGroup()).every(row=>row.group_open===false));
+ assert.equal((await c('op/send',{group:group.id,lines:[{lot:groupLotC,grams:1000}]},id())).status,400);
+
+ // If the last existing row closes at the same time as an append, the root
+ // lock must make the outcome equivalent to appending before or after closure.
+ const raceRoot=await op('send',{lot:groupLotA,partner:holder,kind:'consignment',grams:1000});
+ const [lastResult,extension]=await Promise.all([
+  c('op/sentResult',{shipment:raceRoot.id,expectedRemainingGrams:1000,sold:0,returned:1000,proceeds:0},id()),
+  c('op/send',{group:raceRoot.id,lines:[{lot:groupLotB,grams:1000}]},id())]);
+ assert.equal(lastResult.status,201);
+ assert([201,400].includes(extension.status));
+ const raced=(await c('data/shipments')).data.filter(row=>String(row.group_no)===String(raceRoot.id));
+ if(extension.status===201){
+  assert.equal(raced.length,2);
+  assert(raced.every(row=>row.group_open===true));
+  assert.equal((await stockNow())[groupLotB],'4000');
+  await op('sentResult',{shipment:extension.data.shipment_ids[0],expectedRemainingGrams:1000,sold:0,returned:1000,proceeds:0});
+ }else{
+  assert.equal(raced.length,1);
+  assert.equal(raced[0].group_open,false);
+ }
+ assert.deepEqual(await stockNow(),beforeGroupStock);
+
  const lossLot=(await op('lot',{product,owner,kind:'consignment',grams:1000})).id;
  const lossShipment=await op('send',{lot:lossLot,partner:holder,kind:'consignment',grams:1000});
  const lost=await op('sentResult',{shipment:lossShipment.id,expectedRemainingGrams:1000,sold:0,returned:0,loss:1000,proceeds:0,note:'آسیب در راه'});

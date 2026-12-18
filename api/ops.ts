@@ -348,12 +348,53 @@ export async function execute(c:PoolClient,a:Actor,k:string,d:any):Promise<any> 
     await c.query('UPDATE cheque SET state=$2 WHERE id=$1',[q.id,next]);await post(c,who,'cheque_event',Number(ev.id),e,m);return ev;
   }
   case 'send':{
-    const lot=await one(c,'lot',id(d.lot),true),g=n(d.grams,'وزن ارسال',1,Number(lot.remaining_g)),p=id(d.partner),kind=choice(d.kind,['consignment','partnership']);
-    if(lot.kind==='owned')fail('ارسال برای بار ملکی در این نسخه فعال نیست.');
-    const s=await get(c,'INSERT INTO shipment(lot_id,partner_id,grams,kind)VALUES($1,$2,$3,$4)RETURNING id',[lot.id,p,g,kind]);await stock(c,who,lot,-g,'consignment_out',Number(s.id));return s;
+    const legacy=d.lines===undefined&&d.group===undefined;
+    const raw=legacy?[{lot:d.lot,grams:d.grams}]:d.lines;
+    if(!Array.isArray(raw)||!raw.length||raw.length>30)fail('بین یک تا ۳۰ قلم برای ارسال وارد کنید.');
+    const lines=raw.map(x=>{
+     if(!x||typeof x!=='object'||Array.isArray(x))fail('قلم ارسال نامعتبر است.');
+     return {lot:id(x.lot),grams:n(x.grams,'وزن ارسال',1,1e12)};
+    });
+    if(new Set(lines.map(x=>x.lot)).size!==lines.length)fail('هر بار مبدأ را فقط یک بار در این فرم انتخاب کنید.');
+    total(lines.map(x=>x.grams));
+    const append=d.group!==undefined;
+    let group=append?id(d.group):null;
+    let partner:number,kind:'consignment'|'partnership',owner:number|null=null,plate:string;
+    if(group!==null){
+     const root=await one(c,'shipment',group,true);
+     if(root.group_root_id!==null)fail('شمارهٔ اصلی ارسال را انتخاب کنید.');
+     if(d.partner!==undefined||d.kind!==undefined||d.vehiclePlate!==undefined)
+      fail('گیرنده، نوع و پلاک ارسال قبلی قابل تغییر نیست.');
+     await get(c,"SELECT id FROM shipment WHERE (id=$1 OR group_root_id=$1) AND state='open' LIMIT 1",[group],'این ارسال بسته است.');
+     partner=id(root.partner_id);kind=choice(root.kind,['consignment','partnership']);plate=root.vehicle_plate;
+     owner=id((await one(c,'lot',id(root.lot_id))).owner_id);
+    }else{
+     partner=id(d.partner);kind=choice(d.kind,['consignment','partnership']);plate=string(d.vehiclePlate,'پلاک',false,40);
+    }
+    await get(c,'SELECT id FROM party WHERE id=$1 AND active FOR SHARE',[partner],'گیرندهٔ فعال پیدا نشد.');
+    const lots=new Map<number,any>();
+    for(const lotId of lines.map(x=>x.lot).sort((a,b)=>a-b))lots.set(lotId,await one(c,'lot',lotId,true));
+    for(const [i,line] of lines.entries()){
+     const lot=lots.get(line.lot);owner??=id(lot.owner_id);
+     if(lot.kind==='owned'||(!legacy&&(lot.kind!==kind||id(lot.owner_id)!==owner)))
+      fail('قلم '+(i+1)+': همهٔ اقلام باید غیرملکی، هم‌نوع و از یک صاحب‌بار باشند.');
+     if(line.grams>Number(lot.remaining_g))fail('قلم '+(i+1)+': وزن بیشتر از موجودی بار است.');
+    }
+    const ids=[];
+    for(const line of lines){
+     const sent=await get(c,`INSERT INTO shipment(lot_id,partner_id,grams,kind,group_root_id,vehicle_plate,send_note)
+      VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,[line.lot,partner,line.grams,kind,group,plate,m]);
+     await stock(c,who,lots.get(line.lot),-line.grams,'consignment_out',id(sent.id));
+     ids.push(sent.id);group??=id(sent.id);
+    }
+    return legacy?{id:ids[0]}:{id:group,shipment_ids:ids};
   }
   case 'sentResult':{
-    const s=await one(c,'shipment',id(d.shipment),true);
+    const shipmentId=id(d.shipment);
+    // Appending to an open group and closing its last row take the same root lock.
+    const group=await get(c,'SELECT COALESCE(group_root_id,id) root FROM shipment WHERE id=$1',[shipmentId]);
+    const root=await one(c,'shipment',id(group.root),true);
+    const s=id(root.id)===shipmentId?root:await one(c,'shipment',shipmentId,true);
     if(s.state!=='open')fail('نتیجهٔ این ارسال قبلاً کامل شده است.');
     const before=n(s.grams,'وزن ارسال',1)-total([n(s.sold_g),n(s.returned_g),n(s.loss_g)]);
     const progressive=d.expectedRemainingGrams!==undefined;

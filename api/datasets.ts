@@ -89,8 +89,13 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  shifts:{sql:'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200',roles:['seller','accountant']},
  payments:{sql:'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500',roles:['accountant','seller']},
  cheques:{sql:'SELECT c.*,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500',roles:['accountant']},
- shipments:{sql:`SELECT s.*,p.name partner,s.grams-s.sold_g-s.returned_g-s.loss_g AS remaining_g
-  FROM shipment s JOIN party p ON p.id=s.partner_id ORDER BY (s.state='open') DESC,s.id DESC LIMIT 500`,roles:['accountant','warehouse']},
+ shipments:{sql:`SELECT s.*,p.name partner,g.name product,l.owner_id,owner.name owner,
+  COALESCE(s.group_root_id,s.id) AS group_no,
+  EXISTS(SELECT 1 FROM shipment peer WHERE peer.state='open' AND (peer.id=COALESCE(s.group_root_id,s.id) OR peer.group_root_id=COALESCE(s.group_root_id,s.id))) AS group_open,
+  s.grams-s.sold_g-s.returned_g-s.loss_g AS remaining_g
+  FROM shipment s JOIN party p ON p.id=s.partner_id JOIN lot l ON l.id=s.lot_id
+   JOIN product g ON g.id=l.product_id JOIN party owner ON owner.id=l.owner_id
+  ORDER BY group_open DESC,group_no DESC,s.id ASC LIMIT 500`,roles:['accountant','warehouse']},
  shipmentResults:{sql:`SELECT r.id,r.shipment_id,r.work_day,p.name partner,r.sold_g,r.returned_g,r.loss_g,
    r.proceeds,r.fee,r.proceeds-r.fee AS net,r.before_g,r.remaining_g,r.note
    FROM shipment_result r JOIN shipment s ON s.id=r.shipment_id JOIN party p ON p.id=s.partner_id

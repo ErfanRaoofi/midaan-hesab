@@ -90,14 +90,15 @@
     @if(pageError){<p class="alert" role="alert">{{pageError}}</p>}
     @if(hasMoney){<p class="table-currency muted">واحد مبالغ: {{currencyLabel}}</p>}
     <div class="table-area">
-     <table><thead><tr>@if(canSelectSettlementOutput){<th scope="col">چاپ</th>}@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{labelUnit(col[1])}}</th>}@if(showDetail()){<th scope="col">جزئیات</th>}</tr></thead>
+     <table><thead><tr>@if(canSelectSettlementOutput){<th scope="col">چاپ</th>}@for(col of page.columns;track col[0]){<th scope="col" [class.numeric]="col[2]==='money'||col[2]==='weight'">{{labelUnit(col[1])}}</th>}@if(showDetail()||showShipmentAppend){<th scope="col">جزئیات</th>}</tr></thead>
      <tbody>
      @for(rec of filtered;track $index;let i=$index){<tr [class.selected]="i===cursor" [id]="'row-'+i" [attr.tabindex]="i===cursor?0:-1" (click)="cursor=i" (keydown.enter)="detail(rec)">
       @if(canSelectSettlementOutput){<td><input class="settlement-output-pick" type="checkbox" [attr.aria-label]="'انتخاب صافی '+asId(rec['id'])" [checked]="outputSelection.has(''+rec['id'])" [disabled]="busy||(!outputSelection.has(''+rec['id'])&&outputSelection.size>=maxSettlementOutputs)" (keydown.enter)="$event.stopPropagation()" (change)="pickSettlementOutput(rec,$any($event.target).checked)"></td>}
       @for(col of page.columns;track col[0]){<td [class.numeric]="col[2]==='money'||col[2]==='weight'"><span [attr.title]="showWords&&col[2]==='money'?words(rec[col[0]]):null">{{format(rec[col[0]],col[2])}}</span>@if(col[0]==='output_at'&&rec['output_channel']){<small class="muted settlement-output-label">{{format(rec['output_channel'],'label')}}</small>}</td>}
       @if(showDetail()){<td><button class="link-btn" type="button" (click)="detail(rec)">{{canEditDefinition?'ویرایش':'مشاهده'}} ←</button></td>}
+      @if(showShipmentAppend){<td>@if(canAppendShipment(rec)){<button class="link-btn" type="button" (keydown.enter)="$event.stopPropagation()" (click)="appendShipment(rec)">افزودن قلم به ارسال</button>}</td>}
      </tr>}
-     @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+(showDetail()?1:0)+(canSelectSettlementOutput?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
+     @empty{<tr><td class="empty" [attr.colspan]="page.columns.length+((showDetail()||showShipmentAppend)?1:0)+(canSelectSettlementOutput?1:0)"><div class="empty-icon">⊟</div><strong>{{loading?'در حال دریافت فهرست…':'رکوردی برای نمایش نیست'}}</strong><div>{{query?'جست‌وجو را تغییر دهید.':actions.length?'برای شروع، ثبت جدید را بزنید.':''}}</div></td></tr>}
      </tbody></table>
     </div>
     <div class="list-foot"><span>{{asId(filtered.length)}} ردیف</span><span>↑ ↓ انتخاب ردیف · Enter جزئیات</span></div>
@@ -149,6 +150,21 @@
       @for(role of partyRoles;track role.key){<label><input type="checkbox" [checked]="hasPartyRole(role.key)" (change)="togglePartyRole(role.key,$any($event.target).checked)">{{role.label}}</label>}
      </fieldset>
     }
+    @if(panel==='send'){
+     @if(scopedSend){<p class="demo-info">ارسال {{asId(model['sendGroup'])}} به {{model['partnerLabel']}} · صاحب‌بار: {{model['ownerLabel']}} @if(model['vehiclePlate']){· پلاک: {{model['vehiclePlate']}}}</p>}
+     <div class="section-title"><h3>اقلام ارسالی</h3></div>
+     @for(line of sendLines;track line;let i=$index){
+      <section class="fiscal-review-block" [attr.aria-label]="'قلم ارسال '+asId(i+1)">
+       <div class="fields">
+        <div class="form-field"><span>بار مبدأ</span><m-combo [label]="'بار مبدأ قلم '+asId(i+1)" [options]="sendLotOptions(line)" [value]="line.lot" (valueChange)="line.lot=$event;dirty=true" /></div>
+        <div class="form-field"><span>وزن ارسال (کیلوگرم)</span><input faNumber inputmode="decimal" [attr.aria-label]="'وزن ارسال قلم '+asId(i+1)" [ngModel]="line.weight" (ngModelChange)="line.weight=$event;dirty=true" autocomplete="off"></div>
+       </div>
+       @if(sendLines.length>1){<button class="ghost" type="button" [attr.aria-label]="'حذف قلم '+asId(i+1)" (click)="removeSendLine(i)">حذف قلم</button>}
+      </section>
+     }
+     <button class="ghost" type="button" [disabled]="sendLines.length>=30||!sendLines[0]?.lot" (click)="addSendLine()">＋ افزودن قلم</button>
+     <p class="muted">اقلام یک ارسال باید هم‌نوع و از یک صاحب‌بار باشند. این فرم فقط خروج انبار را ثبت می‌کند.</p>
+    }
     @if(panel==='sentResult'){
      <div class="info-bar"><div><b>ثبت نتیجهٔ همین نوبت</b>
       @if(shipmentProjection;as result){
@@ -156,7 +172,9 @@
        @if(result.left<0){<p role="status">جمع وزن‌های واردشده از مانده بیشتر است.</p>}
        @else if(result.left===0){<p role="status">با این ثبت، مانده صفر و ارسال بسته می‌شود.</p>}
        @else{<p role="status">ماندهٔ بعد از ثبت: {{format(result.left,'weight')}} کیلوگرم. ارسال باز می‌ماند.</p>}
-      }@else{<p>ارسال باز را انتخاب کنید. فقط وزن و مبلغ همین نوبت را وارد کنید.</p>}
+      }@else{<p>قلم باز را انتخاب کنید. فقط وزن و مبلغ همین نوبت را وارد کنید.</p>}
+      @if(shipmentNet!==null){<p>خالص اعلامی این نوبت: <b>{{format(shipmentNet,'money')}} {{currencyLabel}}</b></p>}
+      @if(shipmentNet!==null&&shipmentNet<0){<p role="status">کسورات از مبلغ فروش بیشتر است.</p>}
      </div></div>
     }
     @if(panel==='storageService'&&storageEstimate;as estimate){
@@ -519,6 +537,7 @@
    <div class="foot-actions">
    @if(cfg){<button class="primary" type="button" [disabled]="busy||demoReadOnly||(panel==='settle'&&!uncertain&&(!settlementDraft||!!settlementDraft.error))" (click)="save(false)">{{(panel==='partyReport'||panel==='bankReview'||panel==='bankStatementBrowse')?(busy?'در حال دریافت…':panel==='bankReview'?'مقایسهٔ جمع‌ها':'نمایش گزارش'):busy?'در حال ثبت…':uncertain?'بررسی دوباره':panel==='consignmentBatch'?'ثبت قطعی همهٔ فروش‌ها':'ثبت قطعی'}} <kbd>Ctrl+Enter</kbd></button>
    @if(panel==='sale'){<button class="ghost" type="button" [disabled]="busy||uncertain" (click)="save(true)">ثبت و چاپ <bdi class="paper-button-size">{{invoicePaper==='A5'?'A5':invoicePaper+' mm'}}</bdi> <kbd>Ctrl+Shift+Enter</kbd></button>}}
+   @if(panel==='send'){<div class="live-total">جمع وزن ارسال <b>{{format(sendWeight,'weight')}} کیلوگرم</b></div>}
    @if(manifestEntry){<div class="live-total">جمع وزن خالص <b>{{format(intakeNet,'weight')}} کیلوگرم</b></div>}
    @if(panel==='receipt'){
     <label class="paper-picker">کاغذ فاکتور <select aria-label="کاغذ فاکتور" [value]="invoicePaper" (change)="setInvoicePaper($any($event.target).value)"><option value="A5">A5</option><option value="80">حرارتی ۸۰ میلی‌متر</option><option value="58">حرارتی ۵۸ میلی‌متر</option></select></label>

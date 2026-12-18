@@ -585,10 +585,12 @@ try{
  const shipForm=page.getByRole('dialog',{name:'ثبت نتیجهٔ ارسال',exact:true});
  const report=async (returned,projected)=>{
   await shipForm.getByRole('button',{name:'فهرست ارسال باز'}).tap();
-  await page.getByRole('option',{name:new RegExp('ارسال '+Number(browserShipment).toLocaleString('fa-IR')+' ·')}).tap();
+  await page.getByRole('option',{name:new RegExp('قلم '+Number(browserShipment).toLocaleString('fa-IR')+' ·')}).tap();
   await shipForm.getByRole('textbox',{name:'وزن فروش اعلامی (کیلوگرم)'}).fill('۴');
   if(returned)await shipForm.getByRole('textbox',{name:'وزن برگشتی (کیلوگرم)'}).fill('۲');
   await shipForm.getByRole('textbox',{name:/مبلغ فروش/}).fill('۴۰۰٬۰۰۰');
+  await shipForm.getByRole('textbox',{name:/کسورات/}).fill('۲۰٬۰۰۰');
+  await shipForm.getByText('۳۸۰٬۰۰۰ تومان',{exact:true}).waitFor();
   await shipForm.locator('p[role=status]').filter({hasText:projected}).waitFor();
   await shipForm.getByRole('button',{name:/ثبت قطعی/}).tap();
   await shipForm.waitFor({state:'hidden'});
@@ -598,6 +600,57 @@ try{
  await report(true,/مانده صفر و ارسال بسته می‌شود/);
  await go('سوابق نتیجهٔ ارسال','باربارکن');
  await page.getByRole('cell',{name:'۶',exact:true}).waitFor();
+ const shipmentOrigins=await page.evaluate(async ()=>{
+  const parties=await (await window.__demoScoped('/api/data/parties')).json();
+  const products=await (await window.__demoScoped('/api/data/products')).json();
+  const owner=parties.find(x=>x.name==='صاحب‌بار نمونهٔ سرو');
+  const results=[];
+  for(const [i,name] of ['سیب قرمز','پرتقال','سیب قرمز'].entries()){
+   const product=products.find(x=>x.name===name);
+   const res=await window.__demoScoped('/api/op/lot',{method:'POST',
+    headers:{'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},
+    body:JSON.stringify({kind:'consignment',warehouse:0,product:product.id,owner:owner.id,grams:6000,lotRef:'SHIP-UI-'+i})});
+   if(!res.ok)throw Error(await res.text());results.push((await res.json()).id);
+  }
+  return results;
+ });
+ if(await menuToggle.getAttribute('aria-expanded')!=='true')await menuToggle.tap();
+ await (await expand('باربارکن')).getByRole('button',{name:'فهرست بارهای ارسالی',exact:true}).tap();
+ await page.getByRole('heading',{name:'باربارکن',exact:true}).waitFor();
+ await page.locator('.new-action').filter({hasText:'ارسال بار'}).tap();
+ const sendForm=page.getByRole('dialog',{name:'ارسال بار به بارکن'});
+ await sendForm.getByRole('button',{name:'فهرست بارکن / شریک'}).tap();
+ await page.getByRole('option',{name:'خریدار نمونهٔ بهار',exact:true}).tap();
+ await sendForm.getByRole('textbox',{name:'پلاک خودرو'}).fill('آزمایش ۱۹');
+ const fillShipLine=async(i,origin,weight)=>{
+  const local=(Number(i)+1).toLocaleString('fa-IR');
+  await sendForm.getByRole('button',{name:'فهرست بار مبدأ قلم '+local,exact:true}).tap();
+  await page.getByRole('option',{name:new RegExp('بار '+Number(origin).toLocaleString('fa-IR')+' ·')}).tap();
+  await sendForm.getByRole('textbox',{name:'وزن ارسال قلم '+local,exact:true}).fill(weight);
+ };
+ await fillShipLine(0,shipmentOrigins[0],'۲');
+ await sendForm.getByRole('button',{name:/افزودن قلم/}).tap();
+ await fillShipLine(1,shipmentOrigins[1],'۳');
+ await sendForm.locator('.live-total').getByText('۵ کیلوگرم',{exact:true}).waitFor();
+ await sendForm.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await page.getByRole('status').filter({hasText:/۲ قلم برای ارسال/}).waitFor();
+ const shipmentRows=async()=>page.evaluate(async ids=>{
+  const all=await (await window.__demoScoped('/api/data/shipments')).json();
+  return all.filter(r=>ids.includes(String(r.lot_id)));
+ },shipmentOrigins.map(String));
+ const initialGroup=await shipmentRows();
+ assert.equal(initialGroup.length,2);
+ assert.equal(new Set(initialGroup.map(r=>r.group_no)).size,1);
+ const groupEntry=page.getByRole('row').filter({has:page.getByRole('cell',{name:Number(initialGroup[0].group_no).toLocaleString('fa-IR'),exact:true})})
+  .getByRole('button',{name:'افزودن قلم به ارسال',exact:true});
+ await groupEntry.tap();
+ assert.equal(await sendForm.getByRole('button',{name:'فهرست بارکن / شریک'}).count(),0);
+ await fillShipLine(0,shipmentOrigins[2],'۱');
+ await sendForm.getByRole('button',{name:/ثبت قطعی/}).tap();
+ await page.getByRole('status').filter({hasText:/۱ قلم برای ارسال/}).waitFor();
+ const extendedGroup=await shipmentRows();
+ assert.equal(extendedGroup.length,3);
+ assert(extendedGroup.every(r=>r.group_no===initialGroup[0].group_no&&r.vehicle_plate==='آزمایش ۱۹'));
  const conLot=await page.evaluate(async ()=>{
   const parties=await (await window.__demoScoped('/api/data/parties')).json();
   const products=await (await window.__demoScoped('/api/data/products')).json();
