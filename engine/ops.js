@@ -1,15 +1,15 @@
-import { executeOpeningImport } from './opening-import.js?v=7c50714bb904';
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=7c50714bb904';
-import { BadRequestException } from './compat.js?v=7c50714bb904';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=7c50714bb904';
-import { executeIntakeManifest } from './intake-manifest.js?v=7c50714bb904';
-import { executeInventoryCount } from './inventory-count.js?v=7c50714bb904';
-import { executeStorageService } from './storage-service.js?v=7c50714bb904';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=7c50714bb904';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=7c50714bb904';
-import { executePartnershipTerms } from './partnership-terms.js?v=7c50714bb904';
-import { prepareSettlement } from './settlement-preview.js?v=7c50714bb904';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=7c50714bb904';
+import { executeOpeningImport } from './opening-import.js?v=48a93a43fb6a';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=48a93a43fb6a';
+import { BadRequestException } from './compat.js?v=48a93a43fb6a';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=48a93a43fb6a';
+import { executeIntakeManifest } from './intake-manifest.js?v=48a93a43fb6a';
+import { executeInventoryCount } from './inventory-count.js?v=48a93a43fb6a';
+import { executeStorageService } from './storage-service.js?v=48a93a43fb6a';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=48a93a43fb6a';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=48a93a43fb6a';
+import { executePartnershipTerms } from './partnership-terms.js?v=48a93a43fb6a';
+import { prepareSettlement } from './settlement-preview.js?v=48a93a43fb6a';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=48a93a43fb6a';
 const writes = { openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
@@ -269,10 +269,34 @@ export async function execute(c, a, k, d) {
         case 'warehouse': return get(c, 'INSERT INTO warehouse(name)VALUES($1)RETURNING id', [string(d.name, 'نام انبار', true)]);
         case 'lot': {
             const p = id(d.product), o = id(d.owner), w = n(d.warehouse ?? 0), kind = choice(d.kind, ['owned', 'consignment', 'partnership']), g = n(d.grams, 'وزن خالص (گرم)', 1, 1e12), cost = kind === 'owned' ? n(d.cost, 'بهای خرید (ریال)', 1) : 0;
+            if (kind !== 'owned' && (d.purchaseMode !== undefined || d.pricePerKg !== undefined))
+                fail('روش خرید و نرخ فقط برای خرید قطعی مجاز است.');
+            const cash = kind === 'owned' && choice(d.purchaseMode ?? 'credit', ['cash', 'credit'], 'روش خرید') === 'cash';
+            if (cash && !['admin', 'accountant'].includes(a.role))
+                fail('پرداخت نقدی خرید فقط برای حسابدار یا مدیر مجاز است.');
+            const rate = d.pricePerKg === undefined ? null : n(d.pricePerKg, 'نرخ خرید هر کیلو', 1, 1e12);
+            if (rate !== null && prorate(g, rate, 1000) !== cost)
+                fail('مبلغ خرید با وزن و نرخ واردشده برابر نیست.');
+            const till = cash ? await shift(c, a) : null;
+            if (till && await cashExpected(c, till) < cost)
+                fail('موجودی صندوق برای خرید نقدی کافی نیست.');
+            if (kind === 'owned') {
+                await get(c, 'SELECT id FROM party WHERE id=$1 AND active AND NOT is_cash_customer FOR SHARE', [o], 'فروشندهٔ فعال را انتخاب کنید.');
+                await get(c, 'SELECT id FROM product WHERE id=$1 AND active FOR SHARE', [p], 'کالای فعال را انتخاب کنید.');
+            }
             const l = await get(c, 'INSERT INTO lot(product_id,owner_id,warehouse_id,kind,initial_g,remaining_g,cost,lot_ref,note)VALUES($1,$2,$3,$4,$5,0,$6,$7,$8)RETURNING *', [p, o, w, kind, g, cost, string(d.lotRef), m]);
+            if (rate !== null)
+                await c.query('UPDATE lot SET purchase_unit_rate=$2 WHERE id=$1', [l.id, rate]);
             await stock(c, who, l, g, 'intake', Number(l.id));
             if (cost)
                 await post(c, who, 'purchase', Number(l.id), [row('inventory', cost), row('payable', -cost, o)], m);
+            if (till) {
+                const paymentNote = 'پرداخت نقدی خرید بار ' + l.id;
+                const paid = await get(c, `INSERT INTO payment(actor,party_id,shift_id,kind,method,amount,note,purchase_lot_id)
+      VALUES($1,$2,$3,'pay','cash',$4,$5,$6) RETURNING id`, [who, o, till.id, cost, paymentNote, l.id]);
+                await post(c, who, 'payment', id(paid.id), [row('payable', cost, o), row('cash', -cost)], paymentNote);
+                return { id: l.id, payment_id: paid.id };
+            }
             return { id: l.id };
         }
         case 'loss':
