@@ -1,3 +1,4 @@
+import {invoiceDueSql} from './party-transfer.js';
 import {accounts} from './core.js';
 import {partnershipLotsDataset} from './partnership-lot.js';
 import {partnershipTermsDataset} from './partnership-terms.js';
@@ -36,9 +37,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
    AND ($2::text<>'seller' OR i.actor=$1::bigint)
  ), sales AS (
    SELECT count(*) AS invoices,COALESCE(sum(i.total),0) AS gross,
-    COALESCE(sum(GREATEST(0,i.total-i.received-i.bank_received
-     -COALESCE((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)
-     -COALESCE((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0))),0) AS due
+    COALESCE(sum(GREATEST(0,${invoiceDueSql})),0) AS due
    FROM scoped i,today WHERE i.work_day=today.d
  ), dates AS (SELECT today.d-n AS d FROM today CROSS JOIN generate_series(0,6) n),
  daily AS (SELECT work_day, sum(total) AS amount FROM scoped GROUP BY work_day),
@@ -76,7 +75,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
  warehouses:{sql:'SELECT id,name FROM warehouse ORDER BY id'},
  lots:{sql:lotList()},
  consignmentLots:{sql:lotList(true)},
- invoices:{sql:'SELECT i.id,i.total,i.received,i.bank_received,i.total-i.received-i.bank_received-coalesce((SELECT sum(t.amount) FROM payment t WHERE t.invoice_id=i.id),0)-coalesce((SELECT sum(l.returned_amount) FROM invoice_line l WHERE l.invoice_id=i.id),0)+coalesce((SELECT sum(a.gross) FROM adjustment a JOIN invoice_line il ON il.id=a.return_line_id WHERE il.invoice_id=i.id AND a.refund_shift_id IS NOT NULL),0) AS due,i.created_at,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE ($1::bigint IS NULL OR i.actor=$1) ORDER BY i.id DESC LIMIT 500',roles:['seller','accountant']},
+ invoices:{sql:`SELECT i.id,i.total,i.received,i.bank_received,${invoiceDueSql} AS due,i.created_at,coalesce(nullif(i.buyer_label,left(p.name,0)),p.name) buyer FROM invoice i JOIN party p ON p.id=i.buyer_id WHERE ($1::bigint IS NULL OR i.actor=$1) ORDER BY i.id DESC LIMIT 500`,roles:['seller','accountant']},
  movements:{sql:'SELECT sm.*, p.name product,w.name warehouse FROM stock_move sm JOIN lot l ON l.id=sm.lot_id JOIN product p ON p.id=l.product_id JOIN warehouse w ON w.id=sm.warehouse_id ORDER BY sm.id DESC LIMIT 500',roles:['warehouse','accountant']},
  settlements:{sql:'SELECT s.*,p.name owner FROM settlement s JOIN party p ON p.id=s.owner_id ORDER BY s.id DESC LIMIT 500',roles:['accountant']},
  consignmentSettlements:{roles:['accountant'],sql:`SELECT s.*,p.name AS owner,history.output_at,history.output_channel,history.output_by,history.output_count
@@ -108,7 +107,7 @@ export const datasets:Record<string,{sql:string;roles?:string[]}>={
    (r.proceeds-r.fee-r.sold_cost-r.loss_cost) AS purchase_result,r.before_g,r.remaining_g,r.note
    FROM shipment_result r JOIN shipment s ON s.id=r.shipment_id JOIN party p ON p.id=s.partner_id
    ORDER BY r.id DESC LIMIT 500`,roles:['accountant']},
- journal:{sql:'SELECT j.id,j.source,j.ref,j.note,j.created_at,sum(l.debit) debit,sum(l.credit) credit FROM journal j JOIN journal_line l ON l.journal_id=j.id GROUP BY j.id ORDER BY j.id DESC LIMIT 500',roles:['accountant']},
+ journal:{sql:'SELECT j.id,j.source,j.ref,j.note,j.created_at,sum(l.debit) debit,sum(l.credit) credit, (SELECT c.inverse_journal_id FROM journal_correction c WHERE c.original_journal_id=j.id) AS correction_id FROM journal j JOIN journal_line l ON l.journal_id=j.id GROUP BY j.id ORDER BY j.id DESC LIMIT 500',roles:['accountant']},
  balances:{sql:"SELECT account,p.id party_id,p.name party,sum(j.debit) debit,sum(j.credit) credit,sum(j.debit-j.credit) balance FROM journal_line j LEFT JOIN party p ON p.id=j.party_id GROUP BY account,p.id,p.name ORDER BY account,p.name",roles:['accountant']},
  adjustments:{sql:"SELECT a.*, il.invoice_id,p.name buyer FROM adjustment a JOIN invoice_line il ON il.id=a.return_line_id JOIN invoice i ON i.id=il.invoice_id JOIN party p ON p.id=i.buyer_id ORDER BY a.id DESC LIMIT 500",roles:['accountant']},
  cashboxes:{sql:'SELECT c.id,c.name,s.id shift_id,s.opened_at FROM cashbox c LEFT JOIN shift_state s ON s.cashbox_id=c.id AND s.closed_at IS NULL ORDER BY c.name',roles:['accountant','seller']},

@@ -55,6 +55,7 @@ export const bankReconciliationQuery=`WITH bounds AS (
  SELECT j.id,j.source,j.created_at,l.debit::numeric,l.credit::numeric
  FROM journal_line l JOIN journal j ON j.id=l.journal_id CROSS JOIN bounds b
  WHERE l.account='bank' AND j.created_at<b.ends_before AND ($3::bigint IS NULL OR l.bank_account_id=$3)
+ AND NOT EXISTS(SELECT 1 FROM journal_correction c WHERE c.deposit_id IS NOT NULL AND j.id IN(c.original_journal_id,c.inverse_journal_id))
 ), opening AS (
  SELECT COALESCE(sum(debit-credit),0) AS balance FROM book CROSS JOIN bounds b WHERE book.created_at<b.starts_at OR book.source='opening_import'
 ), daily AS (

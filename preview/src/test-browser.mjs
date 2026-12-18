@@ -1255,8 +1255,52 @@ try{
  const demoAccounts=await demoData('bankAccounts');
  assert.equal(String(demoAccounts.find(a=>a.code==='T-DEPOSIT').balance),'2000');
  await checkPdf(wide,'A4');
+ await openingResult.getByRole('button',{name:'ثبت سند اصلاحی',exact:true}).click();
+ const correctionSheet=wide.getByRole('dialog',{name:'ثبت سند اصلاحی',exact:true});
+ await correctionSheet.getByRole('textbox',{name:'دلیل اصلاح',exact:true}).fill('اصلاح رسید بانکی تمرین');
+ await correctionSheet.getByRole('button',{name:/ثبت قطعی/}).click();
+ await openingResult.waitFor().catch(async error=>{console.error(await correctionSheet.innerText().catch(()=>''));throw error;});
+ assert.equal((await demoData('journal')).find(j=>j.source==='cash_bank_deposit').correction_id!=null,true);
+ assert.equal(String((await demoData('bankAccounts')).find(a=>a.code==='T-DEPOSIT').balance),'0');
  await openingResult.getByRole('button',{name:'بستن فرم'}).click();
-
+ const fixture=await wide.evaluate(async ()=>{
+  const id=await (await fetch('/api/me')).json(),headers={'X-Midaan-Context':id.contextToken};
+  const get=async k=>await (await fetch('/api/data/'+k,{headers})).json();
+  const op=async(action,body)=>{
+   const response=await fetch('/api/op/'+action,{method:'POST',headers:{...headers,'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID()},body:JSON.stringify(body)});
+   const result=await response.json();if(!response.ok)throw Error(result.message);return result;
+  };
+  const existingBuyer=(await get('parties')).find(x=>x.name==='خریدار نمونهٔ افتتاحیه');
+  const existingLot=(await get('lots')).find(x=>x.product==='پیاز خرید تمرین');
+  const prod=(await get('products')).find(x=>x.code==='T-PIAZ');
+  const owed=await op('party',{name:'طلبکار تمرین حواله'});
+  await op('lot',{kind:'owned',product:prod.id,owner:owed.id,grams:1000,cost:1200});
+  return op('sale',{buyer:existingBuyer.id,lines:[{lot:existingLot.id,grams:1000,price:2000}]});
+ });
+ await wide.getByRole('button',{name:'حوالهٔ شخص‌به‌شخص',exact:true}).click();
+ const transferSheet=wide.getByRole('dialog',{name:'حوالهٔ شخص‌به‌شخص'});
+ const pickTransfer=async(label,option)=>{
+  await transferSheet.getByRole('combobox',{name:label,exact:true}).click();
+  await wide.getByRole('option',{name:option}).click();
+ };
+ await pickTransfer('فاکتور بدهکار',/خریدار نمونهٔ افتتاحیه/);
+ await pickTransfer('گیرندهٔ حواله','طلبکار تمرین حواله');
+ await transferSheet.getByRole('textbox',{name:'شمارهٔ مرجع حواله',exact:true}).fill('۱۲۳');
+ await transferSheet.getByRole('textbox',{name:/مبلغ حواله/}).fill('۱۰۰۰');
+ await transferSheet.getByRole('textbox',{name:'شرح حواله',exact:true}).fill('پرداخت تأییدشده برای تمرین');
+ const fixtureDue=async()=>String((await demoData('invoices')).find(x=>String(x.id)===String(fixture.id)).due);
+ assert.equal(await fixtureDue(),'2000');
+ await transferSheet.getByRole('button',{name:/ثبت قطعی/}).click();
+ await openingResult.waitFor().catch(async error=>{console.error(await transferSheet.innerText().catch(()=>''));throw error;});
+ assert.equal(await fixtureDue(),'1000');
+ assert.equal((await demoData('payments')).length,1,'party transfer does not create a payment');
+ await openingResult.getByRole('button',{name:'ثبت سند اصلاحی',exact:true}).click();
+ await correctionSheet.getByRole('textbox',{name:'دلیل اصلاح',exact:true}).fill('برگشت حوالهٔ اشتباه');
+ await correctionSheet.getByRole('button',{name:/ثبت قطعی/}).click();
+ await openingResult.waitFor().catch(async error=>{console.error(await correctionSheet.innerText().catch(()=>''));throw error;});
+ assert.equal(await fixtureDue(),'2000');
+ assert.equal((await demoData('journal')).find(j=>j.source==='party_transfer').correction_id!=null,true);
+ await openingResult.getByRole('button',{name:'بستن فرم'}).click();
  await wide.setViewportSize({width:1440,height:940});
  await wide.getByRole('button',{name:'خروج',exact:true}).click();
  await wide.getByRole('button',{name:'ثبت‌نام',exact:true}).click();

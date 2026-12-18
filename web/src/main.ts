@@ -108,7 +108,7 @@ class App {
  ops=ops;names=names;accounts=['cash','bank','receivable','payable','inventory','sales','commission','cogs','loss','cost_recovery','cheque','cheque_collection','opening','expense','issued_cheque'].map(value=>({value,label:names[value]}));
  identity:WorkspaceIdentity|null=null;organizations:OrganizationChoice[]=[];yearCatalog:YearCatalog|null=null;members:WorkspaceMember[]=[];
  me:Row|null=null;booting=true;onboardingBusy=false;onboardingError='';connected:boolean|null=null;navOpen=!this.onMobile;help=false;
- archiveRecord:Row|null=null;journalReference='';journalNote='';
+ archiveRecord:Row|null=null;journalReference='';journalNote='';journalRecord:Row|null=null;
  get paperSize():'A5'|'A4'|'80'|'58'|null{
   if(this.panel==='receipt')return this.invoicePaper;
   if(['settlementItem','settlementBatchOutput','intakeItem','storageItem'].includes(this.panel))return 'A5';
@@ -285,7 +285,7 @@ class App {
   if(!this.ratedOwnedIntake)return null;
   try{return (BigInt(grams(this.model['grams'],'وزن خالص'))*BigInt(this.money(this.model['pricePerKg'],'نرخ خرید'))+500n)/1000n;}catch{return null;}
  }
- get formFields(){return this.cfg?.fields.filter(f=>(f.key!=='purchaseBasis'||this.ownedIntake)&&(f.key!=='purchaseMode'||(this.ownedIntake&&this.canPayOwnedIntake))&&(f.key!=='pricePerKg'||this.ratedOwnedIntake)&&!(this.ratedOwnedIntake&&f.key==='cost')&&(this.panel!=='manual'||f.key!=='opening')&&(this.panel!=='cheque'||(f.key!=='book'||this.model['direction']==='out')&&(f.key!=='leaf'||!!this.model['book'])&&(f.key!=='bankName'||!this.model['book']))&&(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&!(this.panel==='send'&&f.key==='dispatchSource'&&!this.canDirectPurchase)&&!(this.panel==='send'&&f.key==='warehouse'&&!this.directPurchase)&&!(this.scopedSend&&['partner','kind','vehiclePlate'].includes(f.key))&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.model['kind']==='receive')).map(f=>f.key==='bankAccount'?{...f,required:true}:f)??[];}
+ get formFields(){return this.cfg?.fields.filter(f=>(f.key!=='purchaseBasis'||this.ownedIntake)&&(f.key!=='purchaseMode'||(this.ownedIntake&&this.canPayOwnedIntake))&&(f.key!=='pricePerKg'||this.ratedOwnedIntake)&&!(this.ratedOwnedIntake&&f.key==='cost')&&(this.panel!=='manual'||f.key!=='opening')&&(this.panel!=='cheque'||(f.key!=='book'||this.model['direction']==='out')&&(f.key!=='leaf'||!!this.model['book'])&&(f.key!=='bankName'||!this.model['book']))&&(f.key!=='bankAccount'||this.bankFieldVisible)&&!(this.anonymousCash&&['buyer','received','bankReceived'].includes(f.key))&&!(this.scopedSettlement&&f.key==='owner')&&!(this.panel==='send'&&f.key==='dispatchSource'&&!this.canDirectPurchase)&&!(this.panel==='send'&&f.key==='warehouse'&&!this.directPurchase)&&!(this.scopedSend&&['partner','kind','vehiclePlate'].includes(f.key))&&(f.key!=='rateBp'||this.panel!=='settle'||!this.model['commissionRule'])&&(f.key!=='cost'||this.model['kind']==='owned')&&(f.key!=='recipient'||this.model['state']==='endorsed')&&(f.key!=='invoice'||this.panel!=='payment'||this.model['kind']==='receive')).map(f=>f.key==='bankAccount'?{...f,required:true}:f)??[];}
  get currentTitle(){return this.isOpening?'سند افتتاحیه':this.panel==='partnershipLotItem'?'قرارداد بار شراکتی':this.panel==='statementRows'?'ردیف‌های صورت‌حساب بانک':this.panel==='statementCandidates'?'سندهای پیشنهادی برای تطبیق':this.panel==='statementHistory'?'تاریخچهٔ تطبیق بانک':this.panel==='bankReviewItem'?'نتیجهٔ مقایسهٔ بانک':this.panel==='partnershipTermsItem'?'نسخهٔ قرارداد شراکت':this.panel==='consignmentItem'?(this.consignmentCase?.['lots']?'پروندهٔ چندکالایی حق‌العمل‌کاری':'پروندهٔ بار حق‌العمل‌کاری'):this.scopedSale?'فروش همین بار':this.scopedSettlement?(this.model['settleManifest']?'صافی همین پرونده':'صافی همین بار'):this.panel==='storageItem'?'رسید خدمت سردخانه':this.panel==='intakeItem'?'جزئیات بارنامهٔ ورودی':this.panel==='partyStatementItem'?'گردش طرف‌حساب':this.panel==='fiscalItem'?'پروندهٔ سال مالی':this.panel==='receipt'?'فاکتور فروش':this.panel==='journalItem'?'جزئیات سند مالی':this.panel==='settlementItem'?'برگهٔ صافی':this.panel==='settlementBatchOutput'?'پیش‌نمایش چاپ صافی‌ها':this.cfg?.title??'';}
  get draftTotal(){return this.lines.reduce((a,l)=>{try{const n=(BigInt(grams(l.weight))*BigInt(this.money(l.price,'نرخ'))+500n)/1000n-BigInt(this.money(l.discount||'0','تخفیف'));return a+(n>0n?n:0n);}catch{return a;}},0n);}
  get demoReadOnly(){return this.demo&&!this.train&&this.panel!=='sale';}
@@ -380,6 +380,7 @@ class App {
     r['shares']?.some((share:Row)=>String(share['party_id'])===String(lot['owner_id']))).map(r=>({value:String(r['id']),
     label:r['agreement_code']+' · '+r['agreement_title']+' · '+this.format(r['effective_on'],'date')}));
  }
+ if(key==='invoices'&&this.panel==='partyTransfer')rows=rows.filter((r:Row)=>Number(r['due'])>0);
  if(key==='commissionRules')rows=rows.filter((r:Row)=>String(r['owner_id'])===this.model['owner']&&r['status']==='active');
  if(key==='fiscalYears')rows=rows.filter((r:Row)=>this.panel==='fiscalActivate'?r['state']==='fiscal_planned':this.panel==='fiscalClose'?r['state']==='fiscal_active':this.panel==='fiscalReopen'?r['state']==='fiscal_closed':true);
  return (rows as Row[]).filter(r=>key==='lots'?this.panel==='inventoryCount'||Number(r['remaining_g'])>0:key==='shipments'?r['state']==='open':true).map(r=>({value:String(r['id']),
@@ -462,6 +463,15 @@ class App {
   return this.intakeLines.reduce((sum,line)=>{
    try{return sum+Math.max(0,line.weightMode==='net'?grams(line.net):grams(line.gross)-grams(line.tare));}catch{return sum;}
   },0);
+ }
+ get canCorrectJournal(){
+  return !!this.journalRecord&&!this.journalRecord['correction_id']&&
+   ['cash_bank_deposit','party_transfer'].includes(this.journalRecord['source'])&&this.can('journalCorrection');
+ }
+ async correctJournal(){
+  const target=this.journalRecord;
+  if(!target||!this.canCorrectJournal)return;
+  await this.open('journalCorrection',{journal:String(target['id'])});
  }
  get isOpening(){return this.panel==='manual'&&this.model['opening']==='yes';}
  get journalAccounts(){return this.isOpening?this.accounts.filter(a=>['receivable','payable','bank','opening'].includes(a.value)):this.accounts;}
@@ -756,6 +766,7 @@ class App {
      out['cost']=Number(cost);
     }
    }
+   if(this.panel==='journalCorrection')out['journal']=this.model['journal'];
    if(this.editingParty)out['businessRoles']=(this.model['businessRoles']??'').split(',').filter(Boolean);
    if(this.editingDefinition)out['recordId']=this.model['recordId'];
    if(this.panel==='sale'){
@@ -879,7 +890,8 @@ class App {
      setTimeout(()=>savedOrigin?.focus(),0);
     }
     else if(route==='openingImport')await this.detail({id:r.id,note:body.note},'journal');
-    else if(op==='cashBankDeposit')await this.detail({id:r.journal_id,note:r.note},'journal');
+    else if(['cashBankDeposit','partyTransfer','journalCorrection'].includes(op))await this.detail({id:r.journal_id,note:r.note,
+     source:op==='cashBankDeposit'?'cash_bank_deposit':op==='partyTransfer'?'party_transfer':'journal_correction'},'journal');
     else if(op==='settle')await this.detail({id:r.id},'settlements');
     else if(op==='storageService')await this.detail({id:r.id},'storageServices');
     else setTimeout(()=>this.origin?.focus(),0);
@@ -897,7 +909,7 @@ class App {
   if(source==='partyStatementParties'){await this.open('partyReport',{party:String(r['id'])});return;}
   if(this.panel&&!await this.close(false))return;try{
    if(source==='invoices'){this.invoice=await api('invoice/'+r['id']);this.receiptConsignment=consignment;this.receiptManifest=manifest;this.begin('receipt');}
-   else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.journalReference=this.asId(r['id']);this.journalNote=faDigits(r['note']??'');this.begin('journalItem');}
+   else if(source==='journal'){this.journal=await api('journal/'+r['id']);this.journalReference=this.asId(r['id']);this.journalNote=faDigits(r['note']??'');this.journalRecord=r;this.begin('journalItem');}
    else if(source==='settlements'||source==='consignmentSettlements'){this.settlement=await api('settlement/'+r['id']);this.begin('settlementItem');}
    else if(source==='partnershipLots'){this.partnershipLotResult=await api('partnership-lot/'+r['id']);this.begin('partnershipLotItem');}
    else if(source==='partnershipTerms'){this.termsResult=r;this.begin('partnershipTermsItem');}

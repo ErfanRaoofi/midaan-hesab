@@ -121,6 +121,8 @@
     <p class="demo-info">سند {{asId(picked['journal_id'])}}، {{format(picked['posted_day'],'date')}}، {{format(picked['amount'],'money')}} {{currencyLabel}}. این تأیید فقط ارتباط دو ثبت را نگه می‌دارد.</p>
    }
    @if(panel==='bankStatementReverse'){<p class="demo-info">با برگشت تطبیق، دلیل و زمان در تاریخچه می‌ماند. سند و ردیف صورت‌حساب حذف نمی‌شوند.</p>}
+   @if(panel==='partyTransfer'){<p class="demo-info">فقط وقتی ثبت کنید که خریدار به تأیید شما بابت فاکتور به طلبکار حجره پرداخت کرده باشد. ماندهٔ فاکتور و بدهی به گیرنده کم می‌شوند؛ بانک و صندوق تغییر نمی‌کنند.</p>}
+   @if(panel==='journalCorrection'){<p class="demo-info">سند {{asId(model['journal'])}} حذف یا ویرایش نمی‌شود. برای اصلاح ثبت اشتباه، یک سند معکوس با دلیل ثبت می‌شود. هیچ انتقال وجهی انجام نمی‌شود.</p>}
    @if(panel==='cashBankDeposit'){<p class="demo-info">فقط واریزی را ثبت کنید که در بانک انجام شده و رسید دارد. مبلغ از صندوق شیفت بازِ خودتان کم و به حساب بانکی انتخاب‌شده اضافه می‌شود. این فرم پولی جابه‌جا نمی‌کند و دریافتی مشتری نیست.</p>}
    @if(panel==='bankReview'){<p class="demo-info">بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار جمع‌ها را مقایسه می‌کند و تراکنش‌ها را تک‌تک تطبیق نمی‌دهد.</p>}
    @if(panel==='partnershipLotAssign'){<p class="demo-info">نسخه باید در تاریخ ورود بار اصلی معتبر بوده و صاحب‌بار جزو شرکا باشد. انتخاب فرزندِ انتقالی هم قرارداد را برای کل خانوادهٔ بار ثبت می‌کند. پس از ثبت، نسخه عوض نمی‌شود و مبلغی بین شرکا تقسیم نمی‌شود.</p>}
@@ -597,6 +599,8 @@
    </article>
   }
   @if(panel==='journalItem'){
+   @if(journalRecord?.['correction_id']){<p class="demo-info">این سند با سند شمارهٔ {{asId(journalRecord?.['correction_id'])}} اصلاح شده است.</p>}
+   @if(canCorrectJournal){<button class="ghost" type="button" (click)="correctJournal()">ثبت سند اصلاحی</button>}
    <article id="print-area" class="paper paper-a4"><m-paper-heading size="A4" title="سند حسابداری" [reference]="journalReference" [organization]="paperOrganization" [demo]="demo"/>
    @if(journalNote){<p class="paper-context">{{journalNote}}</p>}
    <table><thead><tr><th>حساب</th><th>طرف حساب</th><th>بدهکار ({{currencyLabel}})</th><th>بستانکار ({{currencyLabel}})</th></tr></thead><tbody>

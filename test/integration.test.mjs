@@ -583,6 +583,53 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal((await pg.query("SELECT debit FROM journal_line l JOIN journal j ON l.journal_id=j.id WHERE j.source='sale' AND j.ref=$1 AND l.account='cogs'",[firstSale.id])).rows[0].debit,'1001');
  assert.equal((await op('close',{counted:3496})).expected,'3496');
 
+ // Confirmed third-party payment offsets an explicit invoice and the recipient's payable,
+ // with no fictitious bank or cash payment. The inverse restores both from the same amount.
+ const partyBody={invoice:firstSale.id,creditor:vendor,amount:1500,reference:'TR-۱۲۳',note:'رسید توافق آزمایشی'};
+ const currentInvoice=async()=> (await c('data/invoices')).data.find(x=>x.id===firstSale.id);
+ const vendorDue=async()=> (await c('data/balances')).data.find(x=>x.party_id===vendor&&x.account==='payable').balance;
+ const partyPayCount=async()=> (await pg.query('SELECT count(*) FROM payment')).rows[0].count;
+ const payCountBefore=await partyPayCount();
+ const salesDashBefore=(await c('data/dashboard')).data[0];
+ assert.equal((await other('op/partyTransfer',partyBody,id())).status,400);
+ for(const bad of [{...partyBody,creditor:buyer},{...partyBody,amount:2001},{...partyBody,invoice:walkInSale.id},{...partyBody,creditor:holder},{...partyBody,note:''}]){
+  assert.equal((await c('op/partyTransfer',bad,id())).status,400);
+ }
+ const partyKeys=[id(),id()],attemptParty=await Promise.all(partyKeys.map(k=>c('op/partyTransfer',partyBody,k)));
+ assert.deepEqual(attemptParty.map(r=>r.status).sort(),[201,400]);
+ const winParty=attemptParty.findIndex(r=>r.status===201),activeParty=attemptParty[winParty].data;
+ assert.deepEqual(await op('partyTransfer',partyBody,partyKeys[winParty]),activeParty);
+ const duplicateParty=await c('op/partyTransfer',{...partyBody,amount:200,reference:'tr-123'},id());
+ assert.match(duplicateParty.data.message,/قبلاً/);
+ assert.equal((await currentInvoice()).due,'500');assert.equal(await vendorDue(),'-500');
+ assert.equal(BigInt(salesDashBefore.due)-BigInt((await c('data/dashboard')).data[0].due),1500n);
+ assert.equal(await partyPayCount(),payCountBefore);
+ const partyLines=(await c('journal/'+activeParty.journal_id)).data;
+ assert.deepEqual(partyLines.map(x=>[x.account,x.debit,x.credit,x.party_id,x.bank_account_id]),
+  [['payable','1500','0',vendor,null],['receivable','0','1500',buyer,null]]);
+ assert.equal((await c('op/payment',{party:buyer,invoice:firstSale.id,amount:501,kind:'receive',method:'bank',bankAccount:bA},id())).status,400);
+ const boughtReceipt=await c('invoice/'+firstSale.id);
+ assert.match((await c('op/return',{line:boughtReceipt.data.lines[0].id,grams:1000},id())).data.message,/حواله/);
+ assert.equal((await c('op/journalCorrection',{journal:activeParty.journal_id,note:''},id())).status,400);
+ const partyCorrection={journal:activeParty.journal_id,note:'توافق اشتباه ثبت شده'};
+ assert.equal((await other('op/journalCorrection',partyCorrection,id())).status,400);
+ const corrections=[id(),id()],attemptCorrection=await Promise.all(corrections.map(k=>c('op/journalCorrection',partyCorrection,k)));
+ assert.deepEqual(attemptCorrection.map(r=>r.status).sort(),[201,400]);
+ const winCorrection=attemptCorrection.findIndex(r=>r.status===201),fixed=attemptCorrection[winCorrection].data;
+ assert.deepEqual(await op('journalCorrection',partyCorrection,corrections[winCorrection]),fixed);
+ assert.equal((await currentInvoice()).due,'2000');assert.equal(await vendorDue(),'-2000');
+ assert.equal((await c('data/dashboard')).data[0].due,salesDashBefore.due);
+ assert.equal(await partyPayCount(),payCountBefore);
+ assert.deepEqual((await c('journal/'+activeParty.journal_id)).data,partyLines);
+ assert.equal((await c('data/journal')).data.find(r=>r.id===activeParty.journal_id).correction_id,fixed.journal_id);
+ assert.equal((await c('op/journalCorrection',{journal:fixed.journal_id,note:'معکوس کردن اصلاحیه'},id())).status,400);
+ const reenteredParty=await op('partyTransfer',{...partyBody,amount:900,note:'ثبت صحیح همان رسید'});
+ assert.equal((await currentInvoice()).due,'1100');
+ await op('journalCorrection',{journal:reenteredParty.journal_id,note:'بازگشت اثر آزمون'});
+ assert.equal((await currentInvoice()).due,'2000');
+
+
+
 
  // The bank deposit shifts only physical cash already put in the bank. It is not a payment or a sale.
  const nCashDeposit={accountId:bA,reference:'رسید نامعتبر',amount:700};
@@ -616,7 +663,24 @@ test('real PostgreSQL, authentication, sale, stock, accounting, idempotency, set
  assert.equal(candidateDeposit.status,200);
  assert(candidateDeposit.data.candidates.some(x=>x.journal_line_id===depositLines[0].id&&x.source==='cash_bank_deposit'));
  assert.deepEqual((await pg.query('SELECT (SELECT count(*) FROM payment) payments,(SELECT count(*) FROM invoice) invoices')).rows[0],beforeDeposit);
- assert.equal((await op('close',{counted:300})).expected,'300');
+ const depositCorrection={journal:recorded.journal_id,note:'اصلاح واریز ثبت‌شدهٔ اشتباه'};
+ const depositMatch=await op('bankStatementLink',{statementId:statementDeposit.id,journalLineId:depositLines[0].id});
+ assert.match((await c('op/journalCorrection',depositCorrection,id())).data.message,/تطبیق فعال/);
+ await op('bankStatementReverse',{matchId:depositMatch.id,reason:'بازبینی سند آزمایشی'});
+ const reversKey=id(),reversedDeposit=await op('journalCorrection',depositCorrection,reversKey);
+ assert.deepEqual(await op('journalCorrection',depositCorrection,reversKey),reversedDeposit);
+ assert.equal((await c('op/journalCorrection',depositCorrection,id())).status,400);
+ assert.deepEqual((await c('journal/'+recorded.journal_id)).data,depositLines);
+ assert.deepEqual((await c('bank-reconciliation',by(bA))).data.book,preDepositBank);
+ const reversedCandidates=await c('bank-statement/candidates',{statementId:statementDeposit.id,from:dayForRule,through:dayForRule});
+ assert(!reversedCandidates.data.candidates.some(x=>x.journal_line_id===depositLines[0].id));
+ assert.equal((await c('op/bankStatementLink',{statementId:statementDeposit.id,journalLineId:depositLines[0].id},id())).status,400);
+ const reenteredDeposit=await op('cashBankDeposit',{accountId:bA,reference:existingRef,amount:600,note:'ثبت صحیح همان رسید'});
+ assert.notEqual(reenteredDeposit.journal_id,recorded.journal_id);
+ await op('journalCorrection',{journal:reenteredDeposit.journal_id,note:'بازگشت اثر آزمون'});
+ assert.deepEqual((await c('bank-reconciliation',by(bA))).data.book,preDepositBank);
+
+ assert.equal((await op('close',{counted:1000})).expected,'1000');
 
  if(process.env.MIDAAN_RUN_CLOSE_DAY==='1'){
    const status=(await c('data/fiscalStatus')).data[0];
