@@ -1,12 +1,12 @@
-import { accounts } from './core.js?v=3c97eff47c01';
-import { partnershipLotsDataset } from './partnership-lot.js?v=3c97eff47c01';
-import { partnershipTermsDataset } from './partnership-terms.js?v=3c97eff47c01';
-import { storageServiceDataset } from './storage-service.js?v=3c97eff47c01';
-import { commissionRulesDataset } from './commission-rules.js?v=3c97eff47c01';
-import { intakeManifestDataset } from './intake-manifest.js?v=3c97eff47c01';
-import { inventoryCountsSql } from './inventory-count.js?v=3c97eff47c01';
-import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=3c97eff47c01';
-import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=3c97eff47c01';
+import { accounts } from './core.js?v=7c50714bb904';
+import { partnershipLotsDataset } from './partnership-lot.js?v=7c50714bb904';
+import { partnershipTermsDataset } from './partnership-terms.js?v=7c50714bb904';
+import { storageServiceDataset } from './storage-service.js?v=7c50714bb904';
+import { commissionRulesDataset } from './commission-rules.js?v=7c50714bb904';
+import { intakeManifestDataset } from './intake-manifest.js?v=7c50714bb904';
+import { inventoryCountsSql } from './inventory-count.js?v=7c50714bb904';
+import { nearDueCheques, nearDueChequeTotals } from './cheque-report.js?v=7c50714bb904';
+import { fiscalStatusSql, fiscalYearsSql } from './fiscal.js?v=7c50714bb904';
 const lotProjection = `SELECT l.id,l.product_id,l.owner_id,l.warehouse_id,l.kind,l.initial_g,l.remaining_g,l.parent_lot_id,l.lot_ref,l.created_at,p.name product,o.name owner,w.name warehouse FROM lot l JOIN product p ON p.id=l.product_id JOIN party o ON o.id=l.owner_id JOIN warehouse w ON w.id=l.warehouse_id`;
 const lotList = (onlyConsignment = false) => lotProjection + `${onlyConsignment ? " WHERE l.kind='consignment'" : ''} ORDER BY (l.remaining_g>0) DESC,l.id DESC LIMIT 1000`;
 const consignmentCaseProjection = `SELECT h.id,h.waybill_ref AS waybill,h.owner_id,h.owner_label AS owner,h.work_day,h.vehicle,(h.truck_gross_g-h.truck_tare_g) AS truck_net_g,
@@ -87,7 +87,7 @@ export const datasets = {
   ) history ON true ORDER BY s.id DESC LIMIT 500` },
     shifts: { sql: 'SELECT s.*,b.name cashbox FROM shift_state s JOIN cashbox b ON s.cashbox_id=b.id WHERE s.actor=$1 ORDER BY s.id DESC LIMIT 200', roles: ['seller', 'accountant'] },
     payments: { sql: 'SELECT t.*,p.name party FROM payment t JOIN party p ON p.id=t.party_id WHERE ($1::bigint IS NULL OR t.actor=$1) ORDER BY t.id DESC LIMIT 500', roles: ['accountant', 'seller'] },
-    cheques: { sql: 'SELECT c.*,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500', roles: ['accountant'] },
+    cheques: { sql: 'SELECT c.*,c.due::text AS due,p.name party,b.bank_account_id book_account_id,b.title AS book_title FROM cheque c JOIN party p ON p.id=c.party_id LEFT JOIN chequebook b ON b.id=c.chequebook_id ORDER BY c.id DESC LIMIT 500', roles: ['accountant'] },
     shipments: { sql: `SELECT s.id,s.lot_id,s.partner_id,s.grams,s.kind,s.returned_g,s.sold_g,s.loss_g,s.state,s.created_at,
   s.group_root_id,s.vehicle_plate,s.send_note,s.direct_purchase,
   CASE WHEN NOT s.direct_purchase OR $1::text<>'warehouse' THEN s.proceeds END proceeds,

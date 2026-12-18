@@ -1,4 +1,4 @@
-import { BadRequestException } from './compat.js?v=3c97eff47c01';
+import { BadRequestException } from './compat.js?v=7c50714bb904';
 export const accounts = ['cash', 'bank', 'receivable', 'payable', 'inventory', 'sales', 'commission', 'cogs', 'loss', 'cost_recovery', 'cheque', 'cheque_collection', 'opening', 'expense', 'issued_cheque', 'storage_revenue'];
 export function fail(m) { throw new BadRequestException(m); }
 export function n(v, label = 'عدد', min = 0, max = Number.MAX_SAFE_INTEGER) {
@@ -37,6 +37,7 @@ export async function post(c, actor, source, ref, entries, note = '') {
     const j = (await c.query('INSERT INTO journal(actor,source,ref,note) VALUES($1,$2,$3,$4) RETURNING id', [actor, source, ref, note])).rows[0].id;
     for (const e of entries)
         await c.query('INSERT INTO journal_line(journal_id,account,party_id,debit,credit,bank_account_id)VALUES($1,$2,$3,$4,$5,$6)', [j, e.account, e.party ?? null, Math.max(e.amount, 0), Math.max(-e.amount, 0), e.bankAccount ?? null]);
+    return j;
 }
 export async function get(c, q, p, msg = 'رکورد پیدا نشد.') {
     const r = await c.query(q, p);

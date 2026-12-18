@@ -1,15 +1,16 @@
-import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=3c97eff47c01';
-import { BadRequestException } from './compat.js?v=3c97eff47c01';
-import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=3c97eff47c01';
-import { executeIntakeManifest } from './intake-manifest.js?v=3c97eff47c01';
-import { executeInventoryCount } from './inventory-count.js?v=3c97eff47c01';
-import { executeStorageService } from './storage-service.js?v=3c97eff47c01';
-import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=3c97eff47c01';
-import { executePartnershipLotAssignment } from './partnership-lot.js?v=3c97eff47c01';
-import { executePartnershipTerms } from './partnership-terms.js?v=3c97eff47c01';
-import { prepareSettlement } from './settlement-preview.js?v=3c97eff47c01';
-import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=3c97eff47c01';
-const writes = { confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
+import { executeOpeningImport } from './opening-import.js?v=7c50714bb904';
+import { recordBankStatementRow, linkBankStatementRow, reverseBankStatementLink } from './bank-statement-matching.js?v=7c50714bb904';
+import { BadRequestException } from './compat.js?v=7c50714bb904';
+import { executeFiscal, fiscalActions, fiscalGate } from './fiscal.js?v=7c50714bb904';
+import { executeIntakeManifest } from './intake-manifest.js?v=7c50714bb904';
+import { executeInventoryCount } from './inventory-count.js?v=7c50714bb904';
+import { executeStorageService } from './storage-service.js?v=7c50714bb904';
+import { executeCommissionRule, resolveCommissionRule } from './commission-rules.js?v=7c50714bb904';
+import { executePartnershipLotAssignment } from './partnership-lot.js?v=7c50714bb904';
+import { executePartnershipTerms } from './partnership-terms.js?v=7c50714bb904';
+import { prepareSettlement } from './settlement-preview.js?v=7c50714bb904';
+import { accounts, choice, fail, get, id, n, post, prorate, row, string, total } from './core.js?v=7c50714bb904';
+const writes = { openingImport: ['accountant'], confirmSettlementOutput: ['accountant'], userDisplayName: [], measurementUnit: ['warehouse', 'accountant'], productEdit: ['warehouse', 'accountant'], partyEdit: ['accountant'], chequebook: ['accountant'], bankStatementRecord: ['accountant'], bankStatementLink: ['accountant'], bankStatementReverse: ['accountant'], bankAccountCreate: ['accountant'], partnershipTermsCreate: ['accountant'], partnershipLotAssign: ['accountant'], storageService: ['accountant'], commissionRuleCreate: ['accountant'], intakeManifest: ['warehouse'], consignmentManifest: ['warehouse'], inventoryCount: ['warehouse', 'accountant'], party: ['seller', 'accountant', 'warehouse'], product: ['warehouse', 'accountant'], warehouse: ['warehouse'], lot: ['warehouse'], loss: ['warehouse', 'accountant'], move: ['warehouse'], open: ['seller', 'accountant'], close: ['seller', 'accountant'], sale: ['seller', 'accountant'], consignmentBatch: ['seller', 'accountant'], return: ['accountant'], settle: ['accountant'], payment: ['accountant', 'seller'], cheque: ['accountant'], chequeEvent: ['accountant'], send: ['warehouse', 'accountant'], sentResult: ['accountant'], manual: ['accountant'], closeDay: ['accountant'], cashbox: ['accountant'], cashTransfer: ['accountant'] };
 export function allow(action, a) { if (fiscalActions.has(action)) {
     if (a.role !== 'admin')
         fail('مدیریت سال مالی فقط برای مدیر مجاز است.');
@@ -181,7 +182,7 @@ export async function execute(c, a, k, d) {
     // Serialize closing against financial operations; parallel operations acquire a shared lock.
     const day = await get(c, "SELECT (now() AT TIME ZONE 'Asia/Tehran')::date::text AS day", []);
     if (!['party', 'partyEdit', 'product', 'productEdit', 'measurementUnit', 'chequebook', 'userDisplayName', 'warehouse', 'cashbox', 'confirmSettlementOutput'].includes(k)) {
-        await c.query(k === 'closeDay' ? 'SELECT pg_advisory_xact_lock(790131)' : 'SELECT pg_advisory_xact_lock_shared(790131)');
+        await c.query((k === 'closeDay' || k === 'openingImport') ? 'SELECT pg_advisory_xact_lock(790131)' : 'SELECT pg_advisory_xact_lock_shared(790131)');
         await fiscalGate(c, day.day);
         if (k !== 'closeDay' && (await c.query('SELECT 1 FROM market_day WHERE day=$1 AND reopened_at IS NULL', [day.day])).rowCount)
             fail('روز کاری بسته است. ثبت مالی یا انبار مجاز نیست.');
@@ -191,6 +192,7 @@ export async function execute(c, a, k, d) {
     if (['sale', 'consignmentBatch', 'return', 'payment', 'cheque', 'chequeEvent', 'manual', 'sentResult', 'storageService'].includes(k))
         await c.query("SELECT pg_advisory_xact_lock(790132,hashtext(current_setting('search_path')))");
     switch (k) {
+        case 'openingImport': return executeOpeningImport(c, who, d);
         case 'bankStatementRecord': return recordBankStatementRow(c, a, d);
         case 'bankStatementLink': return linkBankStatementRow(c, a, d);
         case 'bankStatementReverse': return reverseBankStatementLink(c, a, d);
@@ -450,6 +452,11 @@ export async function execute(c, a, k, d) {
             else
                 fail('این تغییر وضعیت برای این چک مجاز نیست.');
             let picked = d.bankAccount;
+            if (next === 'paid' && q.opening_bank_account_id != null) {
+                if (picked != null && picked !== '' && id(picked) !== id(q.opening_bank_account_id))
+                    fail('چک اول دوره باید از حساب بانکی ثبت‌شدهٔ خودش پاس شود.');
+                picked = q.opening_bank_account_id;
+            }
             if (next === 'paid' && q.chequebook_id !== null) {
                 const book = await get(c, 'SELECT bank_account_id FROM chequebook WHERE id=$1', [q.chequebook_id]);
                 if (picked != null && picked !== '' && id(picked) !== id(book.bank_account_id))
@@ -624,6 +631,8 @@ export async function execute(c, a, k, d) {
             return { id: s.id, report_id: event.id, remaining_g: String(left), state };
         }
         case 'manual': {
+            if (d.opening === true)
+                fail('افتتاحیهٔ اولیه را از فرم سند افتتاحیه ثبت کنید.');
             if (!m)
                 fail('شرح سند لازم است.');
             if (!Array.isArray(d.entries) || d.entries.length < 2 || d.entries.length > 50)
@@ -636,7 +645,7 @@ export async function execute(c, a, k, d) {
                 e.push(row(account, choice(x.side, ['debit', 'credit']) === 'debit' ? amount : -amount, party, await bankDimension(c, x.bankAccount, account === 'bank')));
             }
             const seq = await get(c, "SELECT nextval(pg_get_serial_sequence('journal','id')) as id", []);
-            await post(c, who, d.opening === true ? 'opening' : 'manual', Number(seq.id), e, m);
+            await post(c, who, 'manual', Number(seq.id), e, m);
             return seq;
         }
         default: return fail('عملیات ناشناخته است.');
