@@ -1,8 +1,8 @@
 @if(booting){<div class="splash"><img class="brand-mark" src="brand/arch-compact.svg" width="56" height="56" alt="حجره‌بان"><p>در حال باز کردن میز کار…</p></div>}
 @else if(ownerPanel&&identity?.platformAdmin){
  <m-workspace-owner [organizations]="organizations" [selected]="ownerSelection" [details]="ownerDetails"
-  [busy]="onboardingBusy" [error]="onboardingError" [notice]="ownerNotice"
-  (choose)="selectOwner($event)" (createOrg)="createOwnerOrg($event)" (assign)="assignOwner($event)" (createYear)="createOwnerYear($event)"
+  [accounts]="ownerAccounts" [accountSaved]="ownerAccountSaved" [chamberSaved]="ownerChamberSaved" [busy]="onboardingBusy" [error]="onboardingError" [notice]="ownerNotice"
+  (choose)="selectOwner($event)" (saveChamber)="saveOwnerChamber($event)" (assign)="assignOwner($event)" (saveAccount)="saveOwnerAccount($event)" (createYear)="createOwnerYear($event)"
   (back)="backFromOwner()" (signOut)="logout()" />
 }
 @else if(archiveMode){
@@ -45,7 +45,7 @@
  <div class="workspace">
   <header class="topbar"><div class="top-left">
    <button id="nav-toggle" class="icon-btn" (click)="navOpen=!navOpen" aria-controls="workspace-nav" aria-label="باز یا بسته کردن منو" type="button" [attr.aria-expanded]="navOpen">☰</button>
-   <span>میز کار <span class="crumb">/</span> <b>{{page.name}}</b></span></div>
+   <span>@if(page.id!=='dashboard'){میز کار <span class="crumb">/</span>}<b>{{page.name}}</b></span></div>
    <div class="top-meta"><button class="ghost context-switch" type="button" (click)="changeWorkspace()" aria-label="تغییر سازمان یا سال مالی">{{identity?.organization?.name}} <span aria-hidden="true">⌄</span></button><span class="date">{{appDate}}</span>@if(fiscalStatus?.['configured']){<span class="fiscal-chip" [class.fiscal-chip-blocked]="fiscalStatus?.['enforced']&&!fiscalStatus?.['usable']">سال مالی: {{fiscalStatus?.['name']||'بدون سال فعال'}}</span>}<button class="status" [class.down]="connected===false" (click)="health()" type="button"><i></i>{{demo?'محیط نمونه':connected===true?'سرور محلی متصل':connected===false?'سرور محلی قطع':'بررسی اتصال'}}</button><button type="button" class="ghost" (click)="help=!help">⌨ <span>میانبرها</span></button></div>
   </header>
   <main class="content" id="workspace-main">
@@ -55,9 +55,9 @@
    </div>
    }
    @if(page.id==='dashboard'){
-    <m-workspace-dashboard [data]="dashboard" [pages]="quickPages" [unit]="unit" [showWords]="showWords" [role]="role"
+    <m-workspace-dashboard [data]="dashboard" [chamber]="dashboardChamber" [chamberName]="identity?.organization?.name||''" [pages]="quickPages" [unit]="unit" [showWords]="showWords" [role]="role"
      [loading]="loading" [error]="pageError" [planner]="planner" [plannerLoading]="plannerLoading" [plannerError]="plannerError" [plannerSavedVersion]="plannerSavedVersion"
-     (plannerAction)="plannerAction($event)" (plannerRefresh)="loadPlanner()" (chequePage)="loadPlanner($event)" (settings)="showSettings()" (refresh)="refreshDashboard()" (navigate)="goFromDashboard($event)"
+     (manageChamber)="openOwner(true)" (plannerAction)="plannerAction($event)" (plannerRefresh)="loadPlanner()" (chequePage)="loadPlanner($event)" (settings)="showSettings()" (refresh)="refreshDashboard()" (navigate)="goFromDashboard($event)"
      (sale)="newDashboardSale()" (invoice)="detail({id:$event},'invoices')" />
    }@else if(page.id==='bankStatementMatch'){
     <section class="info-bar"><div><b>تطبیق بدون ثبت سند مالی</b><p>ردیف صورت‌حساب را برای یک حساب ثبت کنید. از فهرست، سندهای هم‌مبلغ و هم‌جهت همان حساب را بررسی و یکی را صریحاً تأیید کنید.</p>
@@ -72,7 +72,7 @@
      <label class="check-label"><input type="checkbox" [checked]="showWords" (change)="showWords=$any($event.target).checked;persistPrefs()"> نمایش مبلغ به حروف</label>
      <div class="currency-example"><strong>{{format(12345678,'money')}} {{currencyLabel}}</strong>@if(showWords){<span class="amount-spelling">{{words(12345678)}}</span>}</div>
      <label>قالب پیش‌فرض چاپ فاکتور<select aria-label="قالب پیش‌فرض چاپ فاکتور" [value]="invoicePaper" (change)="setInvoicePaper($any($event.target).value)"><option value="A5">برگهٔ A5</option><option value="80">رول حرارتی ۸۰ میلی‌متر</option><option value="58">رول حرارتی ۵۸ میلی‌متر</option></select></label>
-     <label>صفحهٔ شروع<select aria-label="صفحهٔ شروع" [value]="startPage" (change)="setStart($any($event.target).value)"><option value="dashboard">داشبورد</option><option value="invoices">فروش روزانه (در صورت دسترسی)</option></select></label>
+     <label>صفحهٔ شروع<select aria-label="صفحهٔ شروع" [value]="startPage" (change)="setStart($any($event.target).value)"><option value="dashboard">میز کار</option><option value="invoices">فروش روزانه (در صورت دسترسی)</option></select></label>
      @if(prefsNotice){<p class="muted" role="status">{{prefsNotice}}</p>}
     </section>
    }@else{

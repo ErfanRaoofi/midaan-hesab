@@ -1,3 +1,4 @@
+import {chamberFields,chamberRevision,emptyChamberProfile} from './engine/chamber-profile.js';
 import {makeTraining,demoPassword} from './training.mjs';
 
 const roles=new Set(['admin','accountant','seller','warehouse']);
@@ -40,7 +41,7 @@ export async function makeOrganizationDemo(migrations){
 
  async function addPerson(username,password,platformAdmin=false){
   const salt=crypto.randomUUID();
-  const person={id:++sequence,username,salt,digest:await signature(password,salt),platformAdmin};
+  const person={id:++sequence,username,salt,digest:await signature(password,salt),platformAdmin,active:true,displayName:''};
   people.set(username,person);
   return person;
  }
@@ -64,7 +65,7 @@ export async function makeOrganizationDemo(migrations){
  async function createOrg(id,name,owner,empty){
   const training=await makeTraining(migrations,{empty});
   try{
-   const org={id,name,training,owner:owner.username,members:new Map()};
+   const org={id,name,training,owner:owner.username,members:new Map(),profile:emptyChamberProfile(),revision:0};
    await addMember(org,owner,'admin');
    organizations.set(id,org);
    return org;
@@ -72,6 +73,7 @@ export async function makeOrganizationDemo(migrations){
  }
  const demoAdmin=await addPerson('demo-admin',demoPassword,true);
  const sample=await createOrg(legacyId,'حجرهٔ نمونه',demoAdmin,false);
+ sample.profile={...sample.profile,hallNumber:'۰۱',boothNumber:'۰۷',address:'آدرس نمونه: میدان بار تمرینی، تالار یک'};
  try{
   for(const role of ['accountant','seller','warehouse']){
    const person=await addPerson('demo-'+role,demoPassword);
@@ -96,7 +98,7 @@ export async function makeOrganizationDemo(migrations){
    const username=nameOf(b?.username),password=b?.password;
    if(path==='login'){
     const existing=username&&people.get(username);
-    if(!existing||!hasPassword(password)||await signature(password,existing.salt)!==existing.digest)
+    if(!existing?.active||!hasPassword(password)||await signature(password,existing.salt)!==existing.digest)
      return err('نام کاربری یا رمز نمونه اشتباه است.',401);
     select(existing);return json(profile(),201);
    }
@@ -111,11 +113,32 @@ export async function makeOrganizationDemo(migrations){
    .filter(org=>org.members.has(user.username)).map(org=>describe(org,user)));
   if(path==='organizations'&&post){
    if(!user.platformAdmin)return err('فقط مدیر سامانه می‌تواند سازمان ایجاد کند.',403);
-   const name=typeof b?.name==='string'?b.name.trim():'';
-   if(!name||name.length>100)return err('نام سازمان الزامی است و باید حداکثر ۱۰۰ نویسه باشد.');
-   if([...organizations.values()].some(org=>org.name===name))return err('این نام سازمان قبلاً ثبت شده است.',409);
-   const org=await createOrg(crypto.randomUUID(),name,user,true);
+   let info;try{info=chamberFields(b);}catch(e){return err(e.message);}
+   if([...organizations.values()].some(org=>org.name.toLowerCase()===info.name.toLowerCase()))return err('این نام سازمان قبلاً ثبت شده است.',409);
+   const org=await createOrg(crypto.randomUUID(),info.name,user,true);org.profile=info.profile;
    return json(describe(org,user),201);
+  }
+  const accountRoute=/^owner\/accounts(?:\/([0-9]+))?$/.exec(path);
+  if(accountRoute){
+   if(!user.platformAdmin)return err('فقط سازندهٔ سامانه دسترسی دارد.',403);
+   const summary=p=>({id:String(p.id),username:p.username,displayName:p.displayName,active:p.active,
+    platformAdmin:p.platformAdmin,chamberCount:[...organizations.values()].filter(org=>org.members.has(p.username)).length});
+   const key=accountRoute[1];
+   if(get&&!key)return json([...people.values()].sort((a,b)=>Number(b.platformAdmin)-Number(a.platformAdmin)||a.username.localeCompare(b.username)).map(summary));
+   const displayName=typeof b?.displayName==='string'?b.displayName.trim():'';
+   if(!post||displayName.length>80)return err('نام نمایشی نامعتبر است.');
+   if(!key){
+    const username=nameOf(b?.username);
+    if(!username||!hasPassword(b?.password))return err('نام کاربری یا رمز اولیه نامعتبر است.');
+    if(people.has(username))return err('این نام کاربری قبلاً ثبت شده است.',409);
+    const person=await addPerson(username,b.password);person.displayName=displayName;
+    return json(summary(person),201);
+   }
+   const person=[...people.values()].find(x=>String(x.id)===key);
+   if(!person||typeof b?.active!=='boolean')return err('حساب یا وضعیت نامعتبر است.');
+   if(person.platformAdmin)return err('حساب سازنده از این فرم قابل تغییر نیست.',403);
+   person.displayName=displayName;person.active=b.active;
+   return json(summary(person),201);
   }
   const ownerMatch=/^owner\/organizations\/([^/]+)(?:\/(years|members))?$/.exec(path);
   if(ownerMatch){
@@ -124,8 +147,18 @@ export async function makeOrganizationDemo(migrations){
    if(!actor)return err(missingOrg,403);
    const section=ownerMatch[2];
    if(get&&!section){
-    const members=[...targetOrg.members].map(([username,m])=>({username,role:m.role})).sort((a,b)=>a.username.localeCompare(b.username));
-    return json({organization:{id:targetOrg.id,name:targetOrg.name},members,years:(await targetOrg.training.listYears()).years});
+    const connected=[...targetOrg.members].map(([username,m])=>{
+     const p=people.get(username);return {username,role:m.role,active:p.active,displayName:p.displayName};
+    }).sort((a,b)=>Number(b.active)-Number(a.active)||a.username.localeCompare(b.username));
+    const members=connected.filter(p=>p.active).map(({username,role})=>({username,role}));
+    return json({organization:{id:targetOrg.id,name:targetOrg.name,profile:targetOrg.profile,revision:targetOrg.revision},members,people:connected,years:(await targetOrg.training.listYears()).years});
+   }
+   if(post&&!section){
+    let info,revision;try{info=chamberFields(b);revision=chamberRevision(b?.revision);}catch(e){return err(e.message);}
+    if([...organizations.values()].some(org=>org.id!==targetOrg.id&&org.name.toLowerCase()===info.name.toLowerCase()))return err('این نام حجره قبلاً ثبت شده است.',409);
+    if(targetOrg.revision!==revision)return err('پرونده در جای دیگری تغییر کرده است. فرم را ببندید و پروندهٔ تازه را انتخاب کنید.',409);
+    targetOrg.name=info.name;targetOrg.profile=info.profile;targetOrg.revision++;
+    return json({id:targetOrg.id,name:targetOrg.name,revision:targetOrg.revision},201);
    }
    if(post&&section==='years'){
     targetOrg.training.setActor(actor.actor);
@@ -141,7 +174,7 @@ export async function makeOrganizationDemo(migrations){
      if(!hasPassword(b.password))return err(badPassword);
      person=await addPerson(username,b.password);created=true;
     }
-    if(!person)return err('حساب کاربر پیدا نشد.');
+    if(!person?.active)return err('حساب فعال کاربر پیدا نشد.');
     try{const local=await addMember(targetOrg,person,role);return json({id:String(local.id),username,role},201);}
     catch(e){if(created)people.delete(username);throw e;}
    }
@@ -165,7 +198,7 @@ export async function makeOrganizationDemo(migrations){
    const username=nameOf(b?.username),role=b?.role;
    if(!username||!roles.has(role))return err('نام کاربری یا نقش نامعتبر است.');
    const person=people.get(username);
-   if(!person)return err('این کاربر ابتدا باید ثبت‌نام کند.',404);
+   if(!person?.active)return err('این کاربر ابتدا باید ثبت‌نام کند و فعال باشد.',404);
    if((username===organization.owner||username===user.username)&&role!=='admin')
     return err('نقش مدیر مؤسس یا مدیر جاری قابل کاهش نیست.',403);
    await addMember(organization,person,role);
@@ -198,6 +231,16 @@ export async function makeOrganizationDemo(migrations){
    const setupFiscal=member.role==='admin'&&fiscalOperations.has(path);
    const needsActiveYear=organization.id!==legacyId||status.enforced;
    if(!setupFiscal&&needsActiveYear&&(!status.usable||status.id!==period.id))return err(stale,409);
+  }
+  if(get&&path==='dashboard/chamber'){
+   const {status}=await currentCatalog();
+   const valid=status.usable&&period.id!==null&&String(status.id)===String(period.id);
+   const legacy=organization.id===legacyId&&!status.enforced&&period.id===null;
+   const setup=!status.enforced&&period.id===null&&member.role==='admin';
+   if(!(valid||legacy||setup))return err('سال مالی عملیاتی معتبر انتخاب نشده است.',403);
+   const {hallNumber,boothNumber,image,address,phones}=organization.profile;
+   const overview={name:organization.name,hallNumber,boothNumber,image};
+   return json(user.platformAdmin?{...overview,privateDetails:{address,phones,peopleCount:organization.members.size}}:overview);
   }
   if(post&&path==='op/fiscalCreate'&&!user.platformAdmin)return err('تعریف سال مالی فقط برای سازنده مجاز است.',403);
   if(path==='op/user'&&post){

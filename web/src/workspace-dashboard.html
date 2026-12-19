@@ -1,25 +1,68 @@
-<section class="dash-hero">
- <div class="dash-hero-copy">
-  <p class="dash-eyebrow"><span aria-hidden="true"></span> میز کار حجره</p>
-  <h1 id="workspace-title" tabindex="-1">داشبورد</h1>
-  <p>نبض بازار امروز، از گردش فروش تا موجودی بار.</p>
-  <div class="dash-hero-actions">
+<header class="desk-overview" aria-labelledby="workspace-title">
+ <div class="desk-overview-grid">
+  <div class="desk-identity dash-chamber-sign" role="group" aria-label="حجرهٔ فعال">
+   <div class="desk-visual" [class.desk-photo]="!!chamber?.image">
+    @if(chamber?.image){<img [src]="chamber?.image" alt="تصویر حجرهٔ فعال" width="72" height="72">}
+    @else{<img src="brand/arch-compact.svg" alt="" width="45" height="45">}
+   </div>
+   <div class="desk-name">
+    <p class="desk-caption"><span aria-hidden="true"></span> میز کار امروز</p>
+    <h1 id="workspace-title" tabindex="-1">{{chamber?.name||chamberName||'حجرهٔ فعال'}}</h1>
+    @if(chamber?.hallNumber||chamber?.boothNumber){
+     <div class="desk-codes">
+      @if(chamber?.hallNumber){<span>تالار <bdi>{{digits(chamber!.hallNumber)}}</bdi></span>}
+      @if(chamber?.boothNumber){<span>غرفه <bdi>{{digits(chamber!.boothNumber)}}</bdi></span>}
+     </div>
+    }
+   </div>
+  </div>
+  <div class="desk-day">
+   <div class="desk-date-row">
+    <div class="dash-live" aria-label="تاریخ و ساعت تهران">
+     <small>به وقت تهران</small>
+     <time class="dash-clock" aria-live="off"><span dir="ltr">{{liveClock}}</span></time>
+     <div class="dash-live-date">{{liveDate}}</div>
+    </div>
+    <svg class="desk-clock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 2"/></svg>
+   </div>
+   @if(data;as d){
+    <div class="desk-status-list" aria-label="وضعیت روز کاری و شیفت">
+     <span class="desk-status" [class.status-closed]="d.day_closed"><i aria-hidden="true"></i>{{d.day_closed?'روز کاری بسته است':'روز کاری باز است'}}</span>
+     @if(role!=='warehouse'){<span class="desk-status" [class.status-closed]="!d.shift_open"><i aria-hidden="true"></i>{{d.shift_open?'شیفت شما باز است':'شیفت شما بسته است'}}</span>}
+    </div>
+   }
+  </div>
+ </div>
+ <div class="desk-action-bar">
+  <h2>امروز در یک نگاه</h2>
+  <div class="desk-actions">
    @if(canEnterSale){<button class="dash-primary" type="button" (click)="sale.emit()"><span aria-hidden="true">＋</span> ثبت فاکتور جدید</button>}
-   <button class="dash-secondary" type="button" (click)="settings.emit()">تنظیمات نمایش</button>
-   <button class="dash-secondary dash-refresh" type="button" (click)="refresh.emit()" [disabled]="loading" aria-label="به‌روزرسانی داشبورد">↻</button>
+   <button class="desk-secondary" type="button" (click)="settings.emit()">تنظیمات نمایش</button>
+   <button class="desk-secondary desk-refresh" type="button" (click)="refresh.emit()" [disabled]="loading" aria-label="به‌روزرسانی خلاصهٔ امروز">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M19.5 10A7.7 7.7 0 1 0 20 15M20 5v5h-5"/></svg>
+   </button>
   </div>
  </div>
- <div class="dash-hero-meta">
-  <div class="dash-live" aria-label="تاریخ و ساعت تهران">
-   <time class="dash-clock" aria-live="off"><span dir="ltr">{{liveClock}}</span><small>به وقت تهران</small></time>
-   <div class="dash-live-date">{{liveDate}}</div>
+</header>
+<ng-template #chamberDetails>
+@if(chamber?.privateDetails;as current){
+ <details class="dash-chamber-private">
+  <summary id="dash-chamber-summary"><span>مشخصات و تماس حجره</span><small>{{id(current.peopleCount.toString())}} نفر متصل</small>
+   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m8 5 7 7-7 7"/></svg>
+  </summary>
+  <div class="dash-chamber-details">
+   @if(current.address){<div><h2>آدرس</h2><p>{{current.address}}</p></div>}
+   @if(current.phones.length){
+    <div><h2>شماره‌های تماس</h2><ul aria-label="تماس‌های حجرهٔ فعال">
+     @for(contact of current.phones;track contact.number){<li><span>{{contact.label}}</span><a [href]="'tel:'+contact.number" dir="ltr">{{digits(contact.number)}}</a></li>}
+    </ul></div>
+   }
+   @if(!current.address&&!current.phones.length){<p>هنوز آدرس یا شمارهٔ تماس ثبت نشده است.</p>}
+   <button id="dash-chamber-manage" class="ghost" type="button" (click)="manageChamber.emit()">مدیریت پروندهٔ حجره</button>
   </div>
-  @if(data;as d){
-   <div class="dash-status-list"><span class="dash-status" [class.status-closed]="d.day_closed"><i></i>{{d.day_closed?'روز کاری بسته است':'روز کاری باز است'}}</span>
-   @if(role!=='warehouse'){<span class="dash-status" [class.status-closed]="!d.shift_open"><i></i>{{d.shift_open?'شیفت شما باز است':'شیفت شما بسته است'}}</span>}</div>
-  }
- </div>
-</section>
+ </details>
+}
+</ng-template>
 @if(error){<div class="alert" role="alert">{{error}}</div>}
 @else if(data;as d){
  <section class="summary-grid grid dash-kpis" aria-label="خلاصهٔ امروز">
@@ -44,6 +87,7 @@
    <strong>{{weight(d.stock_g)}} <small>کیلوگرم</small></strong><span>{{id(d.open_lots)}} بار دارای موجودی</span>
   </article>
  </section>
+ <ng-container [ngTemplateOutlet]="chamberDetails" />
  <div class="dash-panels" [class.dash-stock-only]="!hasSales">
   @if(hasSales){
    <section class="dash-panel dash-trend" aria-labelledby="dash-trend-title">
@@ -96,6 +140,7 @@
   </section>
  }
 }@else{<p class="dash-empty" role="status">در حال دریافت خلاصهٔ روز…</p>}
+@if(!data||error){<ng-container [ngTemplateOutlet]="chamberDetails" />}
 <div class="dash-planner" [class.dash-planner-admin]="canSeeCheques">
  <section class="dash-panel planner-panel planner-notes" aria-labelledby="planner-notes-title">
   <div class="dash-section-head"><div><p>دفتر شخصی</p><h2 id="planner-notes-title">یادداشت‌های روزانه</h2></div>

@@ -77,7 +77,7 @@ export const ops:Record<string,Operation>={
 type Col=[string,string,('money'|'weight'|'date'|'label'|'number')?];
 export type Page={id:string;name:string;icon:string;blurb:string;columns:Col[];buttons:[string,string][];roles?:string[]};
 export const pages:Page[]=[
- {id:'dashboard',name:'داشبورد',icon:'◈',blurb:'خلاصهٔ فروش، ماندهٔ فاکتورها، موجودی و وضعیت روز کاری.',columns:[],buttons:[]},
+ {id:'dashboard',name:'میز کار',icon:'◈',blurb:'خلاصهٔ فروش، ماندهٔ فاکتورها، موجودی و وضعیت روز کاری.',columns:[],buttons:[]},
 
  {id:'invoices',name:'فروش روزانه',icon:'◫',blurb:'ثبت فروش چندردیفه، دریافت نقدی یا نسیه و چاپ فاکتور.',roles:['seller','accountant'],columns:[['id','شماره','number'],['buyer','خریدار'],['total','جمع (ریال)','money'],['received','نقدی','money'],['bank_received','بانکی','money'],['due','ماندهٔ فاکتور','money'],['created_at','زمان','date']],buttons:[['sale','فاکتور جدید'],['open','باز کردن شیفت']]},
  {id:'lots',name:'بار و موجودی',icon:'▤',blurb:'ماندهٔ وزنی هر بار به تفکیک صاحب‌بار و محل نگهداری.',columns:[['id','بار','number'],['product','کالا'],['owner','صاحب‌بار'],['kind','مالکیت','label'],['warehouse','محل'],['remaining_g','مانده (کیلوگرم)','weight']],buttons:[['lot','ورود بار'],['loss','افت بار'],['move','انتقال بار']]},

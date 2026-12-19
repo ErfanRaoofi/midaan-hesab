@@ -1,4 +1,4 @@
-import {Component,EventEmitter,Input,Output} from '@angular/core';
+import {Component,ElementRef,EventEmitter,Input,OnChanges,Output,SimpleChanges,ViewChild} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 
 export type WorkspaceIdentity={
@@ -21,7 +21,7 @@ type YearMode='work'|'archive'|'unavailable';
 @Component({
  selector:'m-workspace-entry',imports:[FormsModule],templateUrl:'./workspace-entry.html',styleUrl:'./workspace-entry.css'
 })
-export class WorkspaceEntry{
+export class WorkspaceEntry implements OnChanges{
  @Input() user:WorkspaceIdentity|null=null;
  @Input() organizations:OrganizationChoice[]=[];
  @Input() catalog:YearCatalog|null=null;
@@ -37,6 +37,32 @@ export class WorkspaceEntry{
  mode:Credentials['mode']='login';
  username='';
  password='';
+ orgSearch='';
+ @ViewChild('selectionTitle') selectionTitle?:ElementRef<HTMLHeadingElement>;
+ private readonly numbers=new Intl.NumberFormat('fa-IR');
+ private lastStep=1;
+
+ ngOnChanges(changes:SimpleChanges){
+  if(changes['user']&&this.step!==this.lastStep){
+   this.lastStep=this.step;
+   this.orgSearch='';
+   if(this.step>1)requestAnimationFrame(()=>{
+    if(this.lastStep===this.step&&this.step>1)this.selectionTitle?.nativeElement.focus();
+   });
+  }
+ }
+ number(value:number){return this.numbers.format(value);}
+ persianDigits(value:string){return value.replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)]);}
+ initial(value:string){return Array.from(value)[0]?.toUpperCase()||'؟';}
+ private normalized(value:string){return value.trim().toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک');}
+ get visibleOrganizations(){
+  const q=this.normalized(this.orgSearch);
+  return q&&this.organizations.length>4?this.organizations.filter(o=>this.normalized(o.name).includes(q)):this.organizations;
+ }
+ get orderedYears(){
+  const priority={work:0,archive:1,unavailable:2};
+  return [...(this.catalog?.years??[])].sort((a,b)=>priority[this.yearMode(a)]-priority[this.yearMode(b)]);
+ }
 
  readonly roles=[
   {id:'admin',label:'مدیر'},

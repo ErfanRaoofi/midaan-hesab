@@ -1,11 +1,13 @@
 import {Component,EventEmitter,Input,Output,OnChanges,OnDestroy,signal} from '@angular/core';
 import type {SimpleChanges} from '@angular/core';
 import {FormsModule} from '@angular/forms';
+import {NgTemplateOutlet} from '@angular/common';
 import {PersianDatePicker} from './persian-date-picker';
 import {asIsoDate,parsePersianDate} from './persian-date';
-import {amountWords,displayAmount,displayInteger,unitName} from './locale';
+import {amountWords,displayAmount,displayInteger,faDigits,unitName} from './locale';
 import type {CurrencyUnit} from './locale';
 import type {Page} from './config';
+import type {ChamberPhone} from './chamber-editor';
 
 type Daily={day:string;amount:string};
 type Stock={id:string;name:string;grams:string};
@@ -14,6 +16,8 @@ export type DashboardData={
  day:string;day_closed:boolean;shift_open:boolean;invoices:string|null;gross:string|null;due:string|null;
  stock_g:string;open_lots:string;trend:Daily[]|null;recent:Invoice[]|null;products:Stock[];
 };
+export type DashboardChamber={name:string;hallNumber:string;boothNumber:string;image:string|null;
+ privateDetails?:{address:string;phones:ChamberPhone[];peopleCount:number}};
 type PersonalNote={id:string;text:string;noteDay:string;reminderOn:string|null};
 type DueCheque={id:string;ref:string;party:string;direction:'in'|'out';state:string;due:string;amount:string};
 export type DashboardPlannerData={today:string;notes:PersonalNote[];reminders:PersonalNote[];cheques:DueCheque[]|null;chequePages:{total:number;page:number;pages:number}|null};
@@ -31,9 +35,12 @@ const isoDay=(date:Date)=>{
 const weightFormat=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:3});
 const dateAtNoon=(day:string)=>new Date(day+'T12:00:00Z');
 
-@Component({selector:'m-workspace-dashboard',imports:[FormsModule,PersianDatePicker],templateUrl:'./workspace-dashboard.html',styleUrl:'./workspace-dashboard.css'})
+@Component({selector:'m-workspace-dashboard',imports:[FormsModule,PersianDatePicker,NgTemplateOutlet],templateUrl:'./workspace-dashboard.html',styleUrl:'./workspace-dashboard.css'})
 export class WorkspaceDashboard implements OnChanges,OnDestroy{
  @Input() data:DashboardData|null=null;
+ @Input() chamber:DashboardChamber|null=null;
+ @Input() chamberName='';
+ @Output() manageChamber=new EventEmitter<void>();
  @Input() pages:Page[]=[];
  @Input() unit:CurrencyUnit='rial';
  @Input() showWords=true;
@@ -94,6 +101,7 @@ export class WorkspaceDashboard implements OnChanges,OnDestroy{
   const peak=Math.max(1,...data.map(day=>Number(day.amount)));
   return data.map(day=>({...day,percent:Number(day.amount)/peak*100}));
  }
+ digits(value:string){return faDigits(value);}
  id(value:string|null|undefined){return displayInteger(value??'0');}
  shortDate(value:string){return shortDay.format(dateAtNoon(value));}
  fullDate(value:string){return dayFormat.format(dateAtNoon(value));}

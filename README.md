@@ -73,7 +73,7 @@ npm start
 
 ## پایلوت خصوصی یک غرفه
 
-برای ورود دادهٔ واقعی از [راهنمای پایلوت](docs/ONE-STALL-PILOT.fa.md) و `compose.pilot.yaml` استفاده کنید، نه پیش‌نمایش عمومی. پیش از شروع واقعی، HTTPS و بازیابی بکاپ را روی مقصد بررسی کنید.
+برای نصب و انتشار از [راهنمای Portainer، HTTPS و شیفت اول](docs/PORTAINER-RUNBOOK.fa.md) و `compose.pilot.yaml` استفاده کنید، نه پیش‌نمایش عمومی. [چک‌لیست پایلوت یک غرفه](docs/ONE-STALL-PILOT.fa.md) را قبل از دادهٔ واقعی مرور کنید.
 
 ## عملیات و وضعیت پوشش
 
@@ -123,3 +123,5 @@ node preview/src/test-browser.mjs . preview/dist
 ```
 
 خروجی استاتیک در `preview/dist` ساخته می‌شود (`landing.html` برای معرفی و `index.html` برای دموی تعاملی)؛ برای اجرا آن را از یک وب‌سرور HTTPS یا localhost سرو کنید. آزمون مرورگر، دمو را زیر یک مسیر فرعی (مثل GitHub Pages) بالا می‌آورد. برای آزمون نسخهٔ اصلی با PostgreSQL و NestJS همچنان `node test-db/run.mjs` را از ریشهٔ پروژه اجرا کنید.
+
+[برنامهٔ پیش‌نمایش و انتشار نسخهٔ تازه](docs/LIVE-RELEASE-PLAN.fa.md)

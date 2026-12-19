@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 
 const base=process.env.MIDAAN_TEST_URL;
 const secret=process.env.MIDAAN_TEST_PASSWORD;
@@ -267,7 +268,10 @@ test('PostgreSQL: initial balance with old cheques and new parties posts atomica
 test('PostgreSQL: creator-only chamber setup and private planner with Tehran week boundaries',{skip:!base||!secret},async()=>{
  const suffix=randomUUID().slice(0,8), owner=browserSession(), manager=browserSession(), seller=browserSession();
  await owner.post('login',{username:platformUser,password:secret});
- const first=await owner.post('organizations',{name:'دفتر الف '+suffix}),second=await owner.post('organizations',{name:'دفتر ب '+suffix});
+ const image='data:image/jpeg;base64,'+(await readFile(new URL('./fixtures/chamber-photo.jpg',import.meta.url))).toString('base64');
+ const profile={name:'دفتر الف '+suffix,hallNumber:'۰۲',boothNumber:'۰۱۱',address:'آدرس نمونهٔ الف',phones:[{label:'دفتر',number:'۰۲۱-۲۲۲۲۲۲۲۲'},{label:'حسابدار',number:'+۹۸ ۹۱۲ ۰۰۰ ۰۰۰۰'}],image};
+ const first=await owner.post('organizations',profile),second=await owner.post('organizations',{name:'دفتر ب '+suffix});
+
  const user='manager-'+suffix,sellerName='sellerscope-'+suffix,pwd='Fixture-Only-'+suffix+'!';
  const route=(org,path='')=>'owner/organizations/'+org.id+path;
  assert.equal((await owner.post(route(first,'/members'),{username:user,password:pwd,role:'admin'})).role,'admin');
@@ -281,11 +285,31 @@ test('PostgreSQL: creator-only chamber setup and private planner with Tehran wee
  assert.equal((await owner.get('me')).organization.id,second.id,'owner console must not change active tenant');
  assert.deepEqual((await owner.get(route(first))).years.map(y=>y.name),['سال اول']);
  assert.deepEqual((await owner.get(route(second))).years.map(y=>y.name),['سال دوم']);
+ const loaded=(await owner.get(route(first))).organization;
+ assert.equal(loaded.revision,0);
+ assert.equal(loaded.profile.image,image);
+ assert.deepEqual(loaded.profile.phones.map(p=>p.number),['02122222222','+989120000000']);
+ assert.equal((await owner.get(route(second))).organization.profile.image,null);
+ assert(!('profile' in (await owner.get('organizations')).find(o=>o.id===first.id)));
+ assert.equal((await owner.call(route(first),{body:{...profile,revision:0,phones:[{label:'دفتر',number:'۰۰۹۸۹۱۲۰۰۰۰۰۰۰'},{label:'تکراری',number:'+989120000000'}]}})).status,400);
+ assert.equal((await owner.call(route(first),{body:{...profile,revision:0,image:'data:image/svg+xml;base64,AAAA'}})).status,400);
+ assert.equal((await owner.call(route(first),{body:{...profile,revision:0,name:second.name}})).status,409);
+ const edit={...profile,revision:0,name:'دفتر بازنام‌گذاری‌شده '+suffix,boothNumber:'۰۱۲',image:null};
+ const savedChamber=await owner.post(route(first),edit);
+ assert.equal(savedChamber.revision,1);
+ assert.equal((await owner.call(route(first),{body:{...profile,revision:0}})).status,409);
+ const updated=await owner.get(route(first));
+ assert.equal(updated.organization.name,edit.name);
+ assert.equal(updated.organization.profile.image,null);
+ assert.equal(updated.organization.profile.boothNumber,'۰۱۲');
+ assert.equal((await owner.get('me')).organization.id,second.id);
+ assert(updated.people.some(p=>p.username===sellerName&&p.active));
+ assert(!(await owner.get(route(second))).people.some(p=>p.username===sellerName));
  assertDenied(await owner.call(route(first,'/years'),{body:{name:'هم‌پوشان',starts:today,ends:today}}),'overlapping year');
  await manager.post('login',{username:user,password:pwd});
  await manager.selectOrg(first.id);await manager.selectYear(null);
  for(const [path,opts] of [
-  [route(first),{}],[route(first,'/years'),{body:{name:'غیرمجاز',starts:offset(today,21),ends:offset(today,29)}}],
+  [route(first),{}],[route(first),{body:{...profile,revision:1}}],[route(first,'/years'),{body:{name:'غیرمجاز',starts:offset(today,21),ends:offset(today,29)}}],
   [route(first,'/members'),{body:{username:sellerName,role:'admin'}}],['organizations/members',{}],
   ['organizations/members',{body:{username:sellerName,role:'admin'}}],
   ['op/fiscalCreate',{body:{name:'قدیمی',starts:offset(today,21),ends:offset(today,28)},idempotencyKey:randomUUID()}]
@@ -297,6 +321,47 @@ test('PostgreSQL: creator-only chamber setup and private planner with Tehran wee
  await owner.selectOrg(second.id);await owner.selectYear(String(secondYear.id));
  await owner.selectOrg(first.id);await owner.selectYear(String(firstYear.id));
  await seller.post('login',{username:sellerName,password:pwd});await seller.selectOrg(first.id);await seller.selectYear(String(firstYear.id));
+
+ const ownerCard=await owner.get('dashboard/chamber');
+ assert.equal(ownerCard.name,edit.name);
+ assert.equal(ownerCard.boothNumber,'۰۱۲');
+ assert.equal(ownerCard.privateDetails.address,profile.address);
+ assert.equal(ownerCard.privateDetails.phones[0].number,'02122222222');
+ const managerCard=await manager.get('dashboard/chamber');
+ assert.deepEqual(managerCard,{name:edit.name,hallNumber:'۰۲',boothNumber:'۰۱۲',image:null});
+ assert.deepEqual(await seller.get('dashboard/chamber'),managerCard);
+ assertDenied(await seller.call('dashboard/chamber',{context:'stale-fixture-context'}),'a stale context must not read the chamber dashboard');
+ await owner.selectOrg(second.id);await owner.selectYear(String(secondYear.id));
+ const secondCard=await owner.get('dashboard/chamber');
+ assert.equal(secondCard.name,second.name);
+ assert.deepEqual(secondCard.privateDetails.phones,[]);
+ assert.equal(secondCard.image,null);
+ await owner.selectOrg(first.id);await owner.selectYear(String(firstYear.id));
+ const otherName='separate-'+suffix,other=browserSession(),tempName='نام آزمایشی';
+ assert.equal((await manager.call('owner/accounts')).status,403);
+ assert.equal((await manager.call('owner/accounts',{body:{username:otherName,password:pwd}})).status,403);
+ const created=await owner.post('owner/accounts',{username:otherName,password:pwd,displayName:tempName});
+ assert.equal('digest' in created||'password' in created,false);
+ assert.equal((await owner.get('owner/accounts')).find(x=>x.username===otherName).chamberCount,0);
+ assert.equal((await owner.call('owner/accounts',{body:{username:otherName.toUpperCase(),password:pwd}})).status,409);
+ await other.post('login',{username:otherName,password:pwd});
+ assert.deepEqual(await other.get('organizations'),[]);
+ await owner.post('owner/organizations/'+first.id+'/members',{username:otherName,role:'seller'});
+ assert.deepEqual((await other.get('organizations')).map(o=>o.id),[first.id]);
+ assert.equal((await manager.call('owner/accounts/'+created.id,{body:{active:false,displayName:tempName}})).status,403);
+ const founder=(await owner.get('owner/accounts')).find(a=>a.platformAdmin);
+ assert.equal((await owner.call('owner/accounts/'+founder.id,{body:{active:false}})).status,403);
+ await owner.post('owner/accounts/'+created.id,{displayName:'نام ویرایش‌شده',active:false});
+ assert.equal((await other.call('organizations')).status,401);
+ assert.equal((await other.call('login',{body:{username:otherName,password:pwd}})).status,401);
+ assert(!((await owner.get(route(first))).members.some(x=>x.username===otherName)));
+ assert((await owner.get(route(first))).people.some(x=>x.username===otherName&&x.active===false));
+ assert(!(await owner.get(route(second))).people.some(x=>x.username===otherName));
+ await owner.post('owner/accounts/'+created.id,{displayName:'نام ویرایش‌شده',active:true});
+ assert.equal((await other.call('organizations')).status,401,'enabling does not revive the old session');
+ await other.post('login',{username:otherName,password:pwd});
+ assert.deepEqual((await other.get('organizations')).map(o=>o.id),[first.id],'restoring access preserves membership');
+ assert.equal((await owner.get('owner/accounts')).find(a=>a.id===created.id).displayName,'نام ویرایش‌شده');
 
  const postNote=(session,body,key=randomUUID())=>session.post('dashboard-planner/notes',body,{idempotencyKey:key});
  const note={action:'create',text:'فقط سازنده '+suffix,reminderOn:today},key=randomUUID();

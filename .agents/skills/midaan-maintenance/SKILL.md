@@ -25,6 +25,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Pick tests that match the change
 
+- For Portainer, follow [the deployment runbook](../../../docs/PORTAINER-RUNBOOK.fa.md). Record the tested ref, reconcile 504 against the actual stack, and verify local health, the separate HTTPS route, and on-site WAN-off behavior independently.
 - For the [one-stall pilot](../../../docs/ONE-STALL-PILOT.fa.md), verify fresh isolated storage, secure cookie flags, rejection of public signup and yearless posting, restoration from a PostgreSQL archive with active sessions excluded, and printer/network acceptance separately on the actual premises.
 
 - For daily sales, verify a general anonymous invoice across owned and consignment lots, no separate payment input, correct till/refund without a receivable, and unchanged scoped checks. Freeze credit receipts at issue across concurrent sales, later payments/refunds and reprints; hide customer history for the seller role. Test A5 and thermal printing.
@@ -53,3 +54,11 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 - After an authorized GitHub Pages publish, check that the live HTML points to the exact new asset hashes and serve a versioned link. Update docs in the same source change; record what was not tested when relevant.
 
 - For the seven-day dashboard cheque alert, test a 101-row fixture (including outgoing day six), excluded day seven and cleared controls, truthful total, all pages without duplicates, and no data or count for nonfinancial roles. Keep the pager inside the existing card.
+
+- Keep creator account registration and editing separate from booth membership. Verify an unassigned account has no organization, role grants are explicitly scoped, deactivation invalidates sessions without deleting membership, and ordinary managers and the creator-account edit path are denied.
+
+- For the creator account directory, exercise search and status filtering, desktop and narrow-phone sheet geometry, keyboard focus restoration, dirty discard and save, and the separate prefilled booth assignment. Use synthetic accounts only.
+- For chamber and fiscal-year selection, run `node preview/src/test-workspace-entry.mjs . preview/dist`. Check the 360px touch path, wide keyboard selection, back and focus, search, archive role checks and unavailable periods. See the [release plan](../../../docs/LIVE-RELEASE-PLAN.fa.md) for private preview and production separation.
+- For creator booth profiles, verify create/edit, legacy empty defaults, Persian phones with leading zeros, duplicate rejection, JPEG validation and removal, stale edits, and creator-only access to details and inactive memberships. Run `node preview/src/test-chamber-editor.mjs . preview/dist` for the touch form and the separate access path.
+- Dashboard booth details: verify matching name/photo/hall/stall, creator-only contacts and count, refresh on return from profile edit, and no response for stale context or data from another booth.
+- For the work desk layout, run `node preview/src/test-desk-layout.mjs . preview/dist`. Check the active booth heading, compact fold at desktop and phone widths, touch invoice and creator contact controls. Keep the route ID `dashboard` despite the label change.

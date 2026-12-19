@@ -60,24 +60,7 @@
 
 /* Midaan overview: keep the dashboard distinct from the dense operational forms. */
 m-workspace-dashboard{display:block;color:#193529}
-.dash-hero{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;align-items:flex-end;gap:22px;padding:27px clamp(19px,4vw,36px);border:1px solid #265039;border-radius:22px;background:#173c2b;color:#f4f8e9;box-shadow:0 12px 26px #173a2720}
-.dash-hero::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse at 9% 12%,#48784295,transparent 58%),linear-gradient(112deg,#244837,#123523 67%);pointer-events:none}
-.dash-hero::after{content:"";position:absolute;z-index:-1;inset:-170px auto auto -100px;width:460px;height:460px;border-radius:50%;background:repeating-radial-gradient(circle,#d2e8a819 0px,#d2e8a819 1px,transparent 1px,transparent 21px);pointer-events:none}
-.dash-hero h1{font-size:clamp(34px,4vw,50px);line-height:1.24;letter-spacing:-.04em;margin-block:5px 7px}
-.dash-hero p{color:#d8e6d4}
-.dash-hero .dash-eyebrow{display:flex;gap:7px;align-items:center;font-size:12px;font-weight:bold;color:#d9edae}
-.dash-eyebrow span,.dash-status i{width:7px;height:7px;border-radius:50%;background:#c9e28b;flex:none}
-.dash-hero-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:18px}
-.dash-primary,.dash-secondary{min-height:42px;border-radius:9px;padding:6px 12px;border:1px solid #cfe7b879;white-space:normal}
-.dash-primary{background:#d9ec9e;color:#1b3527;border-color:#d9ec9e;font-weight:bold}
-.dash-primary:hover{background:#f0f7c2}.dash-secondary{color:#f3f8e9;background:#ffffff13}
-.dash-secondary:hover:not(:disabled){background:#ffffff28}.dash-refresh{font-size:20px;min-width:42px;padding:0}
-.dash-hero-meta{display:grid;gap:10px;justify-items:end;flex:none}
-.dash-clock{color:#f2f7e6;font-weight:bold;white-space:nowrap}
-.dash-status-list{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-.dash-status{display:inline-flex;gap:6px;align-items:center;border:1px solid #cee6bd44;border-radius:20px;padding:4px 8px;color:#e3f0db;background:#113a2a82;font-size:12px}
-.dash-status.status-closed i{background:#ffd287}
-m-workspace-dashboard .dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin:17px 0}
+m-workspace-dashboard .dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:9px 0 15px}
 m-workspace-dashboard .dash-kpis:has(.dash-kpi:only-child){grid-template-columns:minmax(0,1fr)}
 m-workspace-dashboard .dash-kpi{padding:14px;min-width:0;box-shadow:0 4px 12px #203b2710;border-radius:15px;display:grid;align-content:start;gap:6px}
 .dash-kpi-label{display:flex;align-items:center;gap:8px;line-height:1.45;font-weight:bold;font-size:13px}
@@ -121,9 +104,9 @@ m-workspace-dashboard .dash-kpi .amount-spelling{font-size:11px}
 .dash-invoice-name small,.dash-invoices strong small{color:#516a58;font-weight:normal}.dash-invoices strong{overflow-wrap:anywhere}
 .dash-invoice-arrow{color:#50755c;font-size:16px}.dash-quick{border-radius:16px}
 .dash-quick .ghost span{color:#3a7651}
-@media(max-width:1120px){m-workspace-dashboard .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:700px){.dash-panels{grid-template-columns:minmax(0,1fr)}.dash-hero{flex-direction:column;align-items:stretch;gap:16px}.dash-hero-meta{justify-items:start}.dash-status-list{justify-content:flex-start}}
-@media(max-width:420px){m-workspace-dashboard .dash-hero{padding:19px 15px;border-radius:15px}m-workspace-dashboard .dash-kpis{gap:7px;margin:11px 0}.dash-panel,m-workspace-dashboard .dash-kpi{padding:11px}.dash-kpi-label{gap:5px;font-size:12px}.dash-kpi-label .dash-symbol{width:25px;height:25px}.dash-panels{gap:10px}.dash-chart{gap:3px}.dash-chart-date{font-size:10px}.dash-invoices button{gap:6px}.dash-invoices strong{font-size:12px}}
+@media(max-width:760px){m-workspace-dashboard .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.dash-panels{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:420px){m-workspace-dashboard .dash-kpis{gap:7px;margin:11px 0}.dash-panel,m-workspace-dashboard .dash-kpi{padding:11px}.dash-kpi-label{gap:5px;font-size:12px}.dash-kpi-label .dash-symbol{width:25px;height:25px}.dash-panels{gap:10px}.dash-chart{gap:3px}.dash-chart-date{font-size:10px}.dash-invoices button{gap:6px}.dash-invoices strong{font-size:12px}}
 
 /* Edge-to-edge workspace and modal sheets: only the panel body scrolls. */
 @media screen {
@@ -354,3 +337,6 @@ m-paper-heading{display:block}
 .nav-owner-link{display:flex;align-items:center;justify-content:flex-start;gap:7px;min-height:42px;width:100%;padding:5px 8px;text-align:start;border:1px solid #98774c;border-radius:9px;background:#f9ebd516;color:#f9ebd5;font-weight:bold}
 .nav-owner-link:hover{background:#f9ebd530}
 .nav-owner-link:focus-visible{outline:2px solid #f9ebd5;outline-offset:2px}
+
+/* The creator's modal editor owns scrolling, including on narrow screens. */
+html:has(.account-drawer[open]){overflow:hidden;scrollbar-gutter:auto}

@@ -10,7 +10,8 @@ import type {MenuItem} from './navigation';
 import {WorkspaceMenu} from './workspace-menu';
 import {WorkspaceEntry} from './workspace-entry';
 import {WorkspaceOwner} from './workspace-owner';
-import type {OwnerDetails,OwnerMembership,OwnerYear} from './workspace-owner';
+import type {OwnerAccount,OwnerAccountChange,OwnerDetails,OwnerMembership,OwnerYear} from './workspace-owner';
+import type {ChamberEdit} from './chamber-editor';
 import type {OrganizationChoice,WorkspaceIdentity,YearCatalog} from './workspace-entry';
 import {WorkspaceDashboard} from './workspace-dashboard';
 import {FiscalReview} from './fiscal-review';
@@ -19,7 +20,7 @@ import {DiscardDialog} from './discard-dialog';
 import {PaperHeading} from './paper-heading';
 import {PersianDatePicker} from './persian-date-picker';
 import {asIsoDate,parsePersianDate} from './persian-date';
-import type {DashboardData,DashboardPlannerData,DashboardPlannerAction} from './workspace-dashboard';
+import type {DashboardChamber,DashboardData,DashboardPlannerData,DashboardPlannerAction} from './workspace-dashboard';
 import type {Field,Option,Page} from './config';
 import {amountInRials,amountWords,asciiDigits,displayAmount,displayInteger,entryText,faDigits,unitName,ungroup} from './locale';
 import type {CurrencyUnit} from './locale';
@@ -317,6 +318,17 @@ class App {
    else this.notice='پیش‌نویس این صندوق بازیابی شد.';
   }catch{this.forgetDraft();}
  }
+ dashboardChamber:DashboardChamber|null=null;
+ private chamberLoadSequence=0;
+ private async loadDashboardChamber(){
+  const context=requestContext;if(!context||this.page.id!=='dashboard')return;
+  const seq=++this.chamberLoadSequence;
+  try{
+   const detail:DashboardChamber=await api('dashboard/chamber');
+   if(seq===this.chamberLoadSequence&&context===requestContext)this.dashboardChamber=detail;
+  }catch{if(seq===this.chamberLoadSequence&&context===requestContext)this.dashboardChamber=null;}
+  finally{if(seq===this.chamberLoadSequence&&context===requestContext)this.cd.markForCheck();}
+ }
  planner:DashboardPlannerData|null=null;plannerLoading=false;plannerError='';plannerSavedVersion=0;
  private plannerRetry:{json:string;key:string}|null=null;
  async loadPlanner(page=1){
@@ -341,41 +353,58 @@ class App {
   }catch(e){if(context===requestContext)this.plannerError=this.msg(e);}
   finally{if(context===requestContext){this.plannerLoading=false;this.cd.markForCheck();}}
  }
- refreshDashboard(){void this.loadPlanner();return this.load();}
- ownerPanel=false;ownerSelection='';ownerDetails:OwnerDetails|null=null;ownerNotice='';
+ refreshDashboard(){void this.loadPlanner();void this.loadDashboardChamber();return this.load();}
+ private ownerFromDashboard=false;
+ ownerPanel=false;ownerSelection='';ownerDetails:OwnerDetails|null=null;ownerNotice='';ownerAccounts:OwnerAccount[]=[];ownerAccountSaved=0;ownerChamberSaved=0;
  private async fetchOwner(key:string){
   this.ownerSelection=key;this.ownerDetails=null;
   if(key)this.ownerDetails=await api('owner/organizations/'+encodeURIComponent(key));
  }
- async openOwner(){
+ async openOwner(fromDashboard=false){
   if(!this.identity?.platformAdmin||(this.panel&&!await this.close(false)))return;
   if(this.me&&this.onMobile)this.navOpen=false;
-  this.ownerPanel=true;this.ownerNotice='';
+  this.ownerFromDashboard=fromDashboard;this.ownerPanel=true;this.ownerNotice='';
   requestAnimationFrame(()=>document.getElementById('owner-title')?.focus());
   return this.onboarding(async()=>{
    this.organizations=await api('organizations');
    const target=this.identity?.organization?.id??this.organizations[0]?.id??'';
-   await this.fetchOwner(target);
+   await Promise.all([this.fetchOwner(target),this.loadOwnerAccounts()]);
   });
  }
- closeOwner(){this.ownerPanel=false;this.ownerDetails=null;this.ownerNotice='';this.onboardingError='';}
+ closeOwner(){this.ownerFromDashboard=false;this.ownerPanel=false;this.ownerDetails=null;this.ownerNotice='';this.ownerAccounts=[];this.ownerAccountSaved=0;this.ownerChamberSaved=0;this.onboardingError='';}
  backFromOwner(){
-  this.closeOwner();
+  const fromDashboard=this.ownerFromDashboard;this.closeOwner();
+  if(this.me&&this.page.id==='dashboard')void this.loadDashboardChamber();
   requestAnimationFrame(()=>{
-   const opener=this.me?(this.navOpen?'workspace-owner-entry':'nav-toggle'):'onboarding-owner-entry';
+   const opener=fromDashboard?'dash-chamber-summary':this.me?(this.navOpen?'workspace-owner-entry':'nav-toggle'):'onboarding-owner-entry';
    document.getElementById(opener)?.focus();
   });
   if(this.identity?.organization&&!this.identity?.period)return this.onboarding(async()=>{this.yearCatalog=await api('context/years');});
  }
  selectOwner(key:string){return this.onboarding(async()=>{this.ownerNotice='';await this.fetchOwner(key);});}
- createOwnerOrg(name:string){return this.onboarding(async()=>{
-  this.ownerNotice='';const fresh=await api('organizations',{name});
-  this.organizations=await api('organizations');await this.fetchOwner(fresh.id);this.ownerNotice='حجره ساخته شد.';
+ saveOwnerChamber(change:ChamberEdit){return this.onboarding(async()=>{
+  this.ownerNotice='';
+  const route=change.id?'owner/organizations/'+encodeURIComponent(change.id):'organizations';
+  const saved=await api(route,{...change.draft,...(change.id?{revision:change.revision}:{})});
+  this.ownerChamberSaved++;
+  const current=this.identity;if(current?.organization&&current.organization.id===saved.id)this.identity={...current,organization:{...current.organization,name:saved.name}};
+  this.organizations=await api('organizations');await this.fetchOwner(saved.id);
+  this.ownerNotice=change.id?'پروندهٔ حجره به‌روز شد.':'حجره ساخته شد.';
  });}
  assignOwner(member:OwnerMembership){return this.onboarding(async()=>{
   this.ownerNotice='';const key=this.ownerSelection;
   await api('owner/organizations/'+encodeURIComponent(key)+'/members',member);
   await this.fetchOwner(key);this.ownerNotice='دسترسی ثبت شد.';
+ });}
+ private async loadOwnerAccounts(){this.ownerAccounts=await api('owner/accounts');}
+ saveOwnerAccount(change:OwnerAccountChange){return this.onboarding(async()=>{
+  this.ownerNotice='';
+  const route=change.mode==='create'?'owner/accounts':'owner/accounts/'+encodeURIComponent(change.id);
+  const payload=change.mode==='create'?{username:change.username,displayName:change.displayName,password:change.password}:{displayName:change.displayName,active:change.active};
+  await api(route,payload);
+  this.ownerAccountSaved++;
+  await Promise.all([this.loadOwnerAccounts(),this.fetchOwner(this.ownerSelection)]);
+  this.ownerNotice=change.mode==='create'?'حساب ثبت شد؛ هنوز دسترسی حجره ندارد.':'حساب به‌روز شد.';
  });}
  createOwnerYear(year:OwnerYear){return this.onboarding(async()=>{
   this.ownerNotice='';const key=this.ownerSelection;
@@ -391,7 +420,7 @@ class App {
  private async setIdentity(value:WorkspaceIdentity|null){
   this.identity=value;requestContext=value?.contextToken??null;requestOrganization=value?.organization?.id??null;
   this.me=null;this.outputSelection.clear();this.outputDocuments=[];this.outputReady=false;this.outputRecorded=false;this.outputAttempt=null;this.statementRows=null;this.statementCandidates=null;this.statementHistory=null;this.statementFilter=null;this.statementForm={};this.chosenStatementJournal=null;this.bankResult=null;this.termsResult=null;this.partnershipLotResult=null;this.consignmentCase=null;this.receiptConsignment=null;this.batchReceipt=null;this.refs={};this.rows=[];this.filters={};this.query='';this.panel='';this.notice='';this.invoice=null;this.journal=[];this.settlement=null;this.fiscal=null;this.fiscalStatus=null;this.partyStatement=null;this.manifest=null;this.storageReceipt=null;this.clearSettle();this.archiveRecord=null;this.help=false;
-  this.organizations=[];this.yearCatalog=null;this.closeOwner();this.planner=null;this.plannerError='';this.plannerLoading=false;this.plannerSavedVersion=0;this.plannerRetry=null;
+  this.organizations=[];this.yearCatalog=null;this.closeOwner();this.dashboardChamber=null;this.chamberLoadSequence++;this.planner=null;this.plannerError='';this.plannerLoading=false;this.plannerSavedVersion=0;this.plannerRetry=null;
   if(!value)return;
   if(!value.organization){this.organizations=await api('organizations');return;}
   if(!value.period){
@@ -429,7 +458,7 @@ class App {
   this.filters[this.page.id]=this.query;this.page=p;this.activeMenu=group;this.expandedMenu=group;
   this.rows=[];this.query=this.filters[p.id]??'';this.cursor=0;this.partyGroup='';this.outputSelection.clear();
   if(this.onMobile)this.navOpen=false;
-  if(p.id==='dashboard')void this.loadPlanner();
+  if(p.id==='dashboard'){void this.loadPlanner();void this.loadDashboardChamber();}
   await this.load();return true;
  }
  async loadFiscal(){if(!this.me)return;const context=requestContext;try{const fiscal=await api('data/fiscalStatus');if(this.me&&context===requestContext)this.fiscalStatus=fiscal[0]??null;}catch{}finally{this.cd.markForCheck();}}

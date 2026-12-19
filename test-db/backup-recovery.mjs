@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID,randomBytes,createHash} from 'node:crypto';
 import {execFile,spawn} from 'node:child_process';
 import {createReadStream} from 'node:fs';
-import {mkdtemp,writeFile,rm,stat} from 'node:fs/promises';
+import {mkdtemp,writeFile,rm,stat,readFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -64,7 +64,7 @@ async function checkPilotBrowser(api){
  try{
   const page=await browser.newPage({viewport:{width:1080,height:840}});
   await page.goto(new URL('/',api).href);
-  await page.getByText('حساب کاربری را مدیر غرفه ایجاد می‌کند.',{exact:true}).waitFor();
+  await page.getByText('حساب کاربری را سازندهٔ سامانه ایجاد می‌کند.',{exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'ثبت‌نام',exact:true}).count(),0);
   await page.getByRole('textbox',{name:'نام کاربری',exact:true}).fill('admin');
   await page.getByLabel('رمز عبور',{exact:true}).fill(appPass);
@@ -97,7 +97,9 @@ function session(url,originalCookie='',originalContext=''){
 }
 const minus=(iso,delta)=>new Date(Date.parse(iso+'T12:00:00Z')+delta*86400000).toISOString().slice(0,10);
 async function fixture(s,tag,price){
- const org=(await s.post('organizations',{name:'حجرهٔ تمرینی '+tag})).id;
+ const image='data:image/jpeg;base64,'+(await readFile(new URL('../test/fixtures/chamber-photo.jpg',import.meta.url))).toString('base64');
+ const org=(await s.post('organizations',{name:'حجرهٔ تمرینی '+tag,hallNumber:'۰۲',boothNumber:tag,address:'آدرس نمونه '+tag,
+  phones:[{label:'دفتر '+tag,number:'۰۲۱۰۰۰۰۰۰۰۰'}],image})).id;
  await s.choose(org,null);
  const now=(await s.get('data/fiscalStatus'))[0].today;
  const y=(await s.op('fiscalCreate',{name:'سال آزمایشی '+tag,starts:minus(now,-10),ends:minus(now,45)})).id;
@@ -117,6 +119,7 @@ async function fixture(s,tag,price){
 async function profile(s,fixture){
  await s.choose(fixture.org,fixture.y);
  return {
+  chamber:(await s.get('owner/organizations/'+fixture.org)).organization.profile,
   lots:await s.get('data/lots'),
   balances:await s.get('data/balances'),
   banks:await s.get('data/bankAccounts'),
@@ -128,7 +131,7 @@ async function profile(s,fixture){
 async function snapshot(uri){
  const client=new pg.Client({connectionString:uri});await client.connect();
  try{
-  const organizations=(await client.query('SELECT id,name,schema_name FROM midaan_identity.organization ORDER BY id')).rows;
+  const organizations=(await client.query('SELECT id,name,schema_name,profile,profile_revision FROM midaan_identity.organization ORDER BY id')).rows;
   const membership=(await client.query('SELECT org_id,account_id,role,local_actor FROM midaan_identity.member ORDER BY org_id,account_id')).rows;
   const identities=(await client.query('SELECT id,username,active,platform_admin FROM midaan_identity.account ORDER BY id')).rows;
   const all={organizations,membership,identities,schemas:[]};

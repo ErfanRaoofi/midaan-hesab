@@ -1,4 +1,5 @@
-<div class="entry" dir="rtl">
+<div class="entry" [class.entry-selection]="!!user" dir="rtl">
+ @if(!user){
   <aside class="entry-intro" aria-label="معرفی حجره‌بان">
     <strong class="entry-brand"><img class="entry-mark" src="brand/arch-compact.svg" width="44" height="44" alt=""> حجره‌بان</strong>
     <div class="entry-intro-copy">
@@ -18,10 +19,9 @@
       </ol>
       @if(error){<p class="entry-error" role="alert">{{error}}</p>}
 
-      @if(!user){
-        <header class="entry-heading">
+      <header class="entry-heading">
           <h1>{{mode==='login'?'ورود به حجره‌بان':'ایجاد حساب کاربری'}}</h1>
-          <p>{{mode==='login'?'با حساب کاربری خود وارد شوید تا حجره‌های در دسترس را ببینید.':'حساب کاربری بسازید؛ عضویت در حجره را مدیر همان حجره تعیین می‌کند.'}}</p>
+          <p>{{mode==='login'?'با حساب کاربری خود وارد شوید تا حجره‌های در دسترس را ببینید.':'حساب کاربری بسازید؛ دسترسی به حجره را سازندهٔ سامانه تعیین می‌کند.'}}</p>
         </header>
         <form class="entry-form auth-form" (ngSubmit)="sendCredentials()" #loginForm="ngForm">
           <label for="entry-username">نام کاربری</label>
@@ -34,54 +34,125 @@
         @if(!pilot){<div class="entry-switch">
           <span>{{mode==='login'?'حساب کاربری ندارید؟':'از قبل حساب دارید؟'}}</span>
           <button type="button" class="entry-link" [disabled]="busy" (click)="toggleMode()">{{mode==='login'?'ثبت‌نام':'ورود'}}</button>
-        </div>}@else{<p class="muted">حساب کاربری را مدیر غرفه ایجاد می‌کند.</p>}
-      }@else if(!user.organization){
-        <div class="entry-context">
-          <span>حساب کاربری <bdi>{{user.username}}</bdi></span>
-          <button type="button" class="entry-link" [disabled]="busy" (click)="signOut.emit()">خروج</button>
-        </div>
-        <header class="entry-heading"><h1>انتخاب حجره</h1><p>برای ورود به میز کار، حجره را انتخاب کنید.</p></header>
-        <ul class="entry-choices" aria-label="حجره‌های قابل انتخاب">
-          @for(org of organizations;track org.id){
-            <li><button type="button" class="entry-choice" [attr.data-org]="org.id" [disabled]="busy" (click)="pickOrganization.emit(org.id)">
-              <span class="entry-symbol" aria-hidden="true">▦</span>
-              <span class="entry-choice-copy"><strong>{{org.name}}</strong><small>نقش شما: {{roleLabel(org.role)}}</small></span>
-              <span class="entry-choice-arrow" aria-hidden="true">←</span>
-            </button></li>
-          }@empty {
-            <li class="entry-empty">{{busy?'در حال دریافت فهرست حجره‌ها…':'هنوز به هیچ حجره‌ای دسترسی ندارید.'}} @if(!user.platformAdmin&&!busy){از سازندهٔ سامانه بخواهید دسترسی این حجره را به حسابتان بدهد.}</li>
-          }
-        </ul>
-        @if(user.platformAdmin){<button id="onboarding-owner-entry" class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
-      }@else{
-        <div class="entry-context">
-          <span><bdi>{{user.organization.name}}</bdi> · {{roleLabel(user.organization.role)}}</span>
-          <button type="button" class="entry-link" [disabled]="busy" (click)="signOut.emit()">خروج</button>
-        </div>
-        <header class="entry-heading"><h1>انتخاب سال مالی</h1><p>سال فعال را برای ثبت انتخاب کنید. بایگانی سال‌های بسته فقط خواندنی است.</p></header>
-        <button type="button" class="entry-link entry-back" [disabled]="busy" (click)="back.emit()">بازگشت به فهرست حجره‌ها</button>
-        <ul class="entry-choices" aria-label="سال‌های مالی قابل انتخاب">
-          @for(year of catalog?.years??[];track year.id){
-            <li>
-              <button type="button" class="entry-choice" [class.entry-choice-active]="yearMode(year)==='work'" [attr.data-year]="year.id" [disabled]="busy||yearMode(year)==='unavailable'" (click)="pickYear.emit(year.id)">
-                <span class="entry-symbol" aria-hidden="true">{{yearMode(year)==='archive'?'▤':'◷'}}</span>
-                <span class="entry-choice-copy"><strong>{{year.name}}</strong><small>{{date(year.starts_on)}} تا {{date(year.ends_on)}}</small></span>
-                <span class="entry-state">{{yearMode(year)==='archive'?'بایگانی فقط‌خواندنی':stateLabel(year)}}</span>
-              </button>
-            </li>
-          }@empty{
-            <li class="entry-empty">{{busy?'در حال دریافت سال‌های مالی…':catalog?'برای این حجره هنوز سال مالی تعریف نشده است.':'فهرست سال‌های مالی در دسترس نیست.'}}</li>
-          }
-        </ul>
-        @if(catalog?.canSetup){
-          <section class="entry-box entry-setup" aria-labelledby="year-setup-heading">
-            <h2 id="year-setup-heading">راه‌اندازی سال مالی</h2>
-            <p>پس از تعریف سال توسط سازندهٔ سامانه، سال را پیش از شروع ثبت فعال کنید.</p>
-            <button type="button" class="entry-button entry-primary" [disabled]="busy" (click)="pickYear.emit(null)">ورود برای تنظیم سال مالی</button>
-          </section>
-        }
-        @if(user.platformAdmin){<button id="onboarding-owner-entry" class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>}
-      }
+        </div>}@else{<p class="muted">حساب کاربری را سازندهٔ سامانه ایجاد می‌کند.</p>}
     </div>
   </main>
+ }@else if(user;as current){
+  <header class="selection-top">
+   <div class="selection-frame selection-top-inner">
+    <strong class="entry-brand"><img class="entry-mark" src="brand/arch-compact.svg" width="44" height="44" alt=""> <span>حجره‌بان<small>حسابداری میدان بار</small></span></strong>
+    <div class="selection-account">
+     <span class="selection-avatar" aria-hidden="true">{{initial(current.username)}}</span>
+     <span class="selection-user"><small>حساب کاربری</small><bdi>{{current.username}}</bdi></span>
+     <button type="button" class="entry-button entry-quiet" [disabled]="busy" (click)="signOut.emit()">خروج</button>
+    </div>
+   </div>
+  </header>
+  <main class="selection-frame selection-grid" aria-labelledby="selection-title" [attr.aria-busy]="busy">
+   <div class="selection-main">
+    <ol class="entry-steps selection-steps" aria-label="مراحل ورود">
+     <li class="done"><span aria-hidden="true">✓</span> حساب کاربری</li>
+     <li [attr.aria-current]="step===2?'step':null" [class.done]="step>2"><span aria-hidden="true">{{step>2?'✓':'۲'}}</span> حجره</li>
+     <li [attr.aria-current]="step===3?'step':null"><span aria-hidden="true">۳</span> سال مالی</li>
+    </ol>
+    @if(error){<p class="entry-error" role="alert">{{error}}</p>}
+    @if(!current.organization){
+     <header class="selection-heading">
+      <span class="selection-kicker">گام ۲ از ۳</span>
+      <h1 #selectionTitle id="selection-title" tabindex="-1">انتخاب حجره</h1>
+      <p>حجره‌ای را که می‌خواهید در آن کار کنید انتخاب کنید. در گام بعد سال مالی را مشخص می‌کنید.</p>
+     </header>
+     <section class="selection-card" aria-labelledby="organization-list-title">
+      <div class="selection-card-head">
+       <h2 id="organization-list-title">حجره‌های من</h2>
+       @if(!busy){<span class="selection-count">{{number(organizations.length)}} حجره</span>}
+      </div>
+      @if(organizations.length>4){
+       <label class="selection-search" for="entry-org-search"><span>جست‌وجوی حجره</span>
+        <input id="entry-org-search" [(ngModel)]="orgSearch" autocomplete="off" placeholder="نام حجره را بنویسید">
+       </label>
+      }
+      @if(busy&&!organizations.length){<p class="entry-empty" role="status">در حال دریافت فهرست حجره‌ها…</p>}
+      @else{
+       <ul class="entry-choices selection-choices" aria-label="حجره‌های قابل انتخاب">
+        @for(org of visibleOrganizations;track org.id){
+         <li><button type="button" class="entry-choice selection-choice" [attr.data-org]="org.id" [disabled]="busy" (click)="pickOrganization.emit(org.id)">
+          <span class="entry-symbol" aria-hidden="true">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9 5 4h14l2 5v2a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 3 11zM5 14v6h14v-6m-9 6v-6m4 6v-6M3 9h18"/></svg>
+          </span>
+          <span class="entry-choice-copy"><strong>{{org.name}}</strong><small>نقش شما: {{roleLabel(org.role)}}</small></span>
+          <span class="selection-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m14 5-7 7 7 7"/></svg></span>
+         </button></li>
+        }@empty{
+         <li class="entry-empty">
+          @if(organizations.length){<strong>حجره‌ای با این نام پیدا نشد.</strong><button type="button" class="entry-link" (click)="orgSearch=''">پاک‌کردن جست‌وجو</button>}
+          @else{<strong>هنوز به هیچ حجره‌ای دسترسی ندارید.</strong><small>{{current.platformAdmin?'برای ساخت حجره، تنظیمات سازنده را باز کنید.':'از سازندهٔ سامانه بخواهید دسترسی حجره را به حسابتان بدهد.'}}</small>}
+         </li>
+        }
+       </ul>
+      }
+     </section>
+    }@else{
+     <header class="selection-heading">
+      <button type="button" class="entry-link selection-back" [disabled]="busy" (click)="back.emit()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m10 5 7 7-7 7"/></svg>بازگشت به فهرست حجره‌ها</button>
+      <span class="selection-kicker">گام ۳ از ۳</span>
+      <h1 #selectionTitle id="selection-title" tabindex="-1">انتخاب سال مالی</h1>
+      <p>برای ثبت، سال فعال را باز کنید. سال‌های بایگانی قابل تغییر نیستند.</p>
+      <p class="selection-chamber"><span>حجرهٔ انتخابی</span><strong><bdi>{{current.organization.name}}</bdi></strong><span>· {{roleLabel(current.organization.role)}}</span></p>
+     </header>
+     <section class="selection-card" aria-labelledby="year-list-title">
+      <div class="selection-card-head">
+       <h2 id="year-list-title">سال‌های مالی این حجره</h2>
+       @if(catalog&&!busy){<span class="selection-count">{{number(catalog.years.length)}} سال</span>}
+      </div>
+      @if(busy&&!catalog){<p class="entry-empty" role="status">در حال دریافت سال‌های مالی…</p>}
+      @else{
+       <ul class="entry-choices selection-choices" aria-label="سال‌های مالی قابل انتخاب">
+        @for(year of orderedYears;track year.id){
+         @let purpose=yearMode(year);
+         <li><button type="button" class="entry-choice selection-choice selection-year" [class.entry-choice-active]="purpose==='work'" [class.selection-year-archive]="purpose==='archive'" [attr.data-year]="year.id" [attr.data-year-mode]="purpose" [disabled]="busy||purpose==='unavailable'" (click)="pickYear.emit(year.id)">
+          <span class="entry-symbol" aria-hidden="true">
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+            @if(purpose==='archive'){<path d="M4 8h16v12H4zm-1-4h18v4H3zm6 8h6"/>}
+            @else{<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4m8-4v4m-7 8 2 2 4-4"/>}
+           </svg>
+          </span>
+          <span class="entry-choice-copy"><strong>{{persianDigits(year.name)}}</strong><small>{{date(year.starts_on)}} تا {{date(year.ends_on)}}</small></span>
+          <span class="selection-year-action"><span class="entry-state">{{purpose==='archive'?'بایگانی فقط‌خواندنی':stateLabel(year)}}</span>
+           @if(purpose!=='unavailable'){<small>{{purpose==='work'?'ورود به میز کار':'مشاهدهٔ بایگانی'}}</small>}
+          </span>
+         </button></li>
+        }@empty{
+         <li class="entry-empty"><strong>{{catalog?'برای این حجره هنوز سال مالی تعریف نشده است.':'فهرست سال‌های مالی در دسترس نیست.'}}</strong>
+          @if(catalog){<small>تعریف سال مالی با سازندهٔ سامانه است.</small>}
+         </li>
+        }
+       </ul>
+      }
+      @if(catalog?.canSetup){
+       <section class="entry-box entry-setup" aria-labelledby="year-setup-heading">
+        <h3 id="year-setup-heading">راه‌اندازی سال مالی</h3>
+        <p>پس از تعریف سال توسط سازندهٔ سامانه، سال را پیش از شروع ثبت فعال کنید.</p>
+        <button type="button" class="entry-button entry-primary" [disabled]="busy" (click)="pickYear.emit(null)">ورود برای تنظیم سال مالی</button>
+       </section>
+      }
+     </section>
+    }
+   </div>
+   <aside class="selection-guide" aria-label="راهنمای این مرحله">
+    <div class="selection-guide-art" aria-hidden="true"><img src="brand/arch-compact.svg" width="62" height="62" alt=""></div>
+    <div class="selection-guide-copy">
+     <span class="selection-guide-tag">راهنمای ورود</span>
+     <h2>{{step===2?'میز کار هر حجره جداست':'ثبت یا مشاهده؟'}}</h2>
+     <p>{{step===2?'با انتخاب حجره، فقط به اطلاعات همان حجره و در حد نقش خود دسترسی دارید.':'سال فعال برای ثبت عملیات روزانه است. بایگانی با دسترسی مجاز فقط برای مشاهده باز می‌شود.'}}</p>
+    </div>
+    @if(current.platformAdmin){
+     <div class="selection-owner">
+      <span>مدیریت سامانه</span>
+      <button id="onboarding-owner-entry" class="entry-button entry-secondary" type="button" [disabled]="busy" (click)="owner.emit()">تنظیمات سازنده</button>
+     </div>
+    }
+   </aside>
+  </main>
+ }
 </div>

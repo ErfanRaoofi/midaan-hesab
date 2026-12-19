@@ -54,12 +54,17 @@ class Api {
  @Post('organizations')async createOrganization(@Req() r:Request,@Body() b:any){try{return await tenant.createOrganization(r,b);}catch(e){safeError(e);}}
  @Get('organizations/members')members(@Req() r:Request){return tenant.members(r);}
  @Post('organizations/members')async assign(@Req() r:Request,@Body() b:any){try{return await tenant.assign(r,b);}catch(e){safeError(e);}}
+ @Get('owner/accounts')ownerAccounts(@Req() r:Request){return tenant.ownerAccounts(r);}
+ @Post('owner/accounts')async ownerCreateAccount(@Req() r:Request,@Body() b:any){try{return await tenant.ownerCreateAccount(r,b);}catch(e){safeError(e);}}
+ @Post('owner/accounts/:id')async ownerEditAccount(@Req() r:Request,@Param('id') target:string,@Body() b:any){try{return await tenant.ownerEditAccount(r,target,b);}catch(e){safeError(e);}}
  @Get('owner/organizations/:org')ownerDetails(@Req() r:Request,@Param('org') org:string){return tenant.ownerDetails(r,org);}
+ @Post('owner/organizations/:org')async ownerEditOrganization(@Req() r:Request,@Param('org') org:string,@Body() b:any){try{return await tenant.ownerEditOrganization(r,org,b);}catch(e){safeError(e);}}
  @Post('owner/organizations/:org/members')async ownerAssign(@Req() r:Request,@Param('org') org:string,@Body() b:any){try{return await tenant.ownerAssign(r,org,b);}catch(e){safeError(e);}}
  @Post('owner/organizations/:org/years')async ownerCreateYear(@Req() r:Request,@Param('org') org:string,@Body() b:any){try{return await tenant.ownerCreateYear(r,org,b);}catch(e){safeError(e);}}
  @Post('context/organization')organization(@Req() r:Request,@Body() b:any){return tenant.pickOrganization(r,b);}
  @Get('context/years')years(@Req() r:Request){return tenant.years(r);}
  @Post('context/year')year(@Req() r:Request,@Body() b:any){return tenant.pickYear(r,b);}
+ @Get('dashboard/chamber')dashboardChamber(@Req() r:Request){return tenant.dashboardChamber(r);}
  @Get('dashboard-planner')planner(@Req() r:Request,@Query('chequePage') page?:string){return tenant.work(r,'read',async ({c,a})=>dashboardPlanner(c,a,page));}
  @Post('dashboard-planner/notes')plannerNote(@Req() r:Request,@Body() b:any){return this.operation(r,'dashboardPlannerNote',b);}
  @Get('data/:name')async list(@Req() r:Request,@Param('name') name:string){
@@ -182,7 +187,11 @@ app.use((req:Request,res:Response,next:NextFunction)=>{
  if(req.path.startsWith('/api/')){res.setHeader('Cache-Control','no-store');if(req.method==='POST'&&!req.is('application/json')){res.status(415).json({message:'درخواست JSON لازم است.'});return;}if(req.method==='POST'&&req.get('Sec-Fetch-Site')==='cross-site'){res.sendStatus(403);return;}}
  next();
 });
-app.use(express.json({limit:'80kb'}));
+const jsonSmall=express.json({limit:'80kb'}),jsonChamber=express.json({limit:'360kb'});
+app.use((req:Request,res:Response,next:NextFunction)=>{
+ const chamberPost=req.method==='POST'&&/^\/api\/(?:organizations|owner\/organizations\/(?:local|[a-f0-9-]{36}))\/?$/.test(req.path);
+ return (chamberPost?jsonChamber:jsonSmall)(req,res,next);
+});
 const web=resolve(env.WEB_ROOT??'dist/web/browser');
 app.use(express.static(web,{index:false}));
 app.use((req:Request,res:Response,next:NextFunction)=>{if(req.method==='GET'&&req.path==='/'){res.sendFile(resolve(web,'index.html'));return;}next();});

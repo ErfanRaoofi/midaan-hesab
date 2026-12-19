@@ -1,0 +1,51 @@
+<form class="chamber-editor" (ngSubmit)="save.emit()">
+ <header class="chamber-editor-head">
+  <div><small>مدیریت سامانه / حجره‌ها</small><h2 id="owner-chamber-editor-title">{{editing?'ویرایش حجره':'ثبت حجره جدید'}}</h2></div>
+  <button class="ghost chamber-close" type="button" aria-label="بستن فرم حجره" [disabled]="busy||photoBusy" (click)="cancel.emit()">×</button>
+ </header>
+ <div class="chamber-editor-body">
+  @if(error){<p role="alert" class="alert">{{error}}</p>}
+  @if(discarding){<div class="chamber-warning" role="group" aria-labelledby="chamber-warning-title">
+   <strong id="chamber-warning-title">تغییرات ذخیره نشده‌اند. فرم بسته شود؟</strong>
+   <div><button id="chamber-continue" class="ghost" type="button" (click)="continueEditing.emit()">ادامهٔ ویرایش</button>
+   <button class="ghost" type="button" (click)="discard.emit()">بستن بدون ذخیره</button></div>
+  </div>}
+  <fieldset class="chamber-fieldset" [disabled]="busy">
+   <legend>مشخصات حجره</legend>
+   <label for="owner-new-org">نام حجره <small>(الزامی)</small></label>
+   <input id="owner-new-org" name="name" [(ngModel)]="draft.name" maxlength="90" autocomplete="off" required placeholder="مثلاً حجرهٔ بهار">
+   <div class="chamber-pair">
+    <div><label for="chamber-hall">شماره تالار</label><input id="chamber-hall" name="hallNumber" [(ngModel)]="draft.hallNumber" maxlength="30" autocomplete="off" placeholder="مثلاً ۰۲"></div>
+    <div><label for="chamber-stall">شماره غرفه</label><input id="chamber-stall" name="boothNumber" [(ngModel)]="draft.boothNumber" maxlength="30" autocomplete="off" placeholder="مثلاً ۱۱۴"></div>
+   </div>
+   <label for="chamber-address">آدرس</label>
+   <textarea id="chamber-address" name="address" [(ngModel)]="draft.address" maxlength="350" rows="3" autocomplete="off" placeholder="محل دقیق حجره"></textarea>
+  </fieldset>
+  <fieldset class="chamber-fieldset" [disabled]="busy">
+   <legend>شماره‌های تماس</legend>
+   <p>برای هر شماره، نام شخص یا عنوان تماس را بنویسید.</p>
+   @for(phone of draft.phones;track phone;let index=$index){
+    <div class="chamber-phone">
+     <div><label [for]="'chamber-phone-label-'+index">نام تماس</label><input [id]="'chamber-phone-label-'+index" [name]="'phoneLabel'+index" [(ngModel)]="phone.label" maxlength="60" autocomplete="off" placeholder="مثلاً دفتر یا علی" required></div>
+     <div><label [for]="'chamber-phone-number-'+index">شماره تماس</label><input [id]="'chamber-phone-number-'+index" [name]="'phoneNumber'+index" [(ngModel)]="phone.number" maxlength="40" type="tel" inputmode="tel" dir="ltr" autocomplete="off" required></div>
+     <button class="ghost chamber-remove" type="button" [attr.aria-label]="'حذف شماره تماس '+(index+1)" (click)="removePhone(index)">حذف</button>
+    </div>
+   }
+   <button class="ghost" type="button" [disabled]="draft.phones.length>=12" (click)="addPhone()">＋ افزودن شماره تماس</button>
+  </fieldset>
+  <fieldset class="chamber-fieldset" [disabled]="busy">
+   <legend>تصویر غرفه</legend>
+   @if(draft.image){<img class="chamber-editor-photo" [src]="draft.image" alt="پیش‌نمایش تصویر غرفه">}
+   <label for="chamber-photo">{{draft.image?'جایگزینی تصویر':'انتخاب تصویر غرفه'}}</label>
+   <input id="chamber-photo" type="file" accept="image/jpeg,image/png,image/webp" [disabled]="photoBusy" (change)="selectPhoto($event)" aria-describedby="chamber-photo-help">
+   <small id="chamber-photo-help">JPG، PNG یا WebP تا ۱۲ مگابایت؛ حجم تصویر هنگام ثبت کم می‌شود.</small>
+   @if(photoBusy){<small role="status">در حال آماده‌سازی تصویر…</small>}
+   @if(photoError){<small class="alert" role="alert">{{photoError}}</small>}
+   @if(draft.image){<button class="ghost" type="button" [disabled]="photoBusy" (click)="removePhoto()">حذف تصویر</button>}
+  </fieldset>
+ </div>
+ <footer class="chamber-editor-foot">
+  <button class="primary" type="submit" [disabled]="busy||discarding||photoBusy||!draft.name.trim()">{{busy?'در حال ذخیره…':editing?'ذخیرهٔ تغییرات':'ساخت حجره'}}</button>
+  <button class="ghost" type="button" (click)="cancel.emit()" [disabled]="busy||photoBusy">انصراف</button>
+ </footer>
+</form>

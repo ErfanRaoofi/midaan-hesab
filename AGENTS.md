@@ -38,6 +38,7 @@ These rules apply to this repository. Developer coordination is in this file; ta
 
 ## Verify and release
 
+- Follow [the deployment runbook](docs/PORTAINER-RUNBOOK.fa.md). After a proxy timeout, inspect the existing stack and volumes before any retry; a healthy local stack does not prove HTTPS access, WAN-off operation, or successful restore.
 - A real-data pilot is a separate private, persistent installation. Keep public self-registration off; require secure cookies, a verified HTTPS endpoint, an active fiscal year, role-scoped users and an encrypted off-host backup with a rehearsed isolated restore. Do not copy training data into a real stack or upload real data or credentials to public artifacts. Never delete or overwrite a live volume during rehearsal.
 
 - Keep the display name حجره‌بان, existing URLs and configuration IDs, and all brand assets local. Reserve the mascot for the public landing page and use the monochrome mark on thermal receipts; preserve the issuer name and training warning. See [visual assets](docs/BRAND.fa.md).
@@ -49,3 +50,10 @@ These rules apply to this repository. Developer coordination is in this file; ta
 - Version source and docs on `main`; publish only the generated training output to `gh-pages` when a demo release is in scope. Do not publish production data or secrets, or overwrite unrelated repository changes.
 
 - For the seven-day dashboard cheque alert, test a 101-row fixture (including outgoing day six), excluded day seven and cleared controls, truthful total, all pages without duplicates, and no data or count for nonfinancial roles. Keep the pager inside the existing card.
+
+- Keep creator account registration and editing separate from booth membership. Verify an unassigned account has no organization, role grants are explicitly scoped, deactivation invalidates sessions without deleting membership, and ordinary managers and the creator-account edit path are denied.
+- Keep the creator account directory usable by keyboard, mouse and touch. The account sheet takes focus on open, restores it when closed, and confirms discarding unsaved changes without granting booth access.
+- Keep workspace selection a two-step signed-in flow; a fiscal-year badge or sorting change cannot grant archive access, take a user straight into work, or bypass the server year decision. Keep training previews separate from production and identify the tested release.
+- Keep booth profile writes creator-only and version-checked. Contact names and numbers are descriptive, never identities or roles. Keep booth photos and addresses out of ordinary organization summaries, use bounded locally resized raster photos, and never write real booth details to the training artifact.
+- A dashboard chamber badge is scoped to the current validated tenant and work period. Expose only name, hall/stall and the booth thumbnail to staff; return address, named phones and membership count only to the platform creator, never to role-filtered client markup alone. Discard in-flight responses from a previous workspace.
+- Keep the overview navigation labelled میز کار and the title the active booth name. Favor a compact overview without a decorative hero; keep operating figures and the invoice action visible early on narrow screens.
