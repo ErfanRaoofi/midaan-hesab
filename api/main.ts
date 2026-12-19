@@ -1,3 +1,4 @@
+import {downloadDatabaseBackup} from './database-backup.js';
 import {dashboardPlanner} from './dashboard-planner.js';
 import {readPartnershipLotAssignment} from './partnership-lot.js';
 import {readBankStatementRows,readBankStatementCandidates,readBankStatementHistory} from './bank-statement-matching.js';
@@ -54,6 +55,10 @@ class Api {
  @Post('organizations')async createOrganization(@Req() r:Request,@Body() b:any){try{return await tenant.createOrganization(r,b);}catch(e){safeError(e);}}
  @Get('organizations/members')members(@Req() r:Request){return tenant.members(r);}
  @Post('organizations/members')async assign(@Req() r:Request,@Body() b:any){try{return await tenant.assign(r,b);}catch(e){safeError(e);}}
+ @Post('owner/backup')async ownerBackup(@Req() r:Request,@Res() res:Response,@Body() b:unknown){
+  await downloadDatabaseBackup({enabled:pilot&&secure,databaseUrl:env.DATABASE_URL!,request:r,response:res,body:b,
+   authorize:p=>tenant.authorizeBackup(r,p),limit:()=>limit('backup:'+(r.ip??'local'))});
+ }
  @Get('owner/accounts')ownerAccounts(@Req() r:Request){return tenant.ownerAccounts(r);}
  @Post('owner/accounts')async ownerCreateAccount(@Req() r:Request,@Body() b:any){try{return await tenant.ownerCreateAccount(r,b);}catch(e){safeError(e);}}
  @Post('owner/accounts/:id')async ownerEditAccount(@Req() r:Request,@Param('id') target:string,@Body() b:any){try{return await tenant.ownerEditAccount(r,target,b);}catch(e){safeError(e);}}

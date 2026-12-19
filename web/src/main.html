@@ -1,6 +1,6 @@
 @if(booting){<div class="splash"><img class="brand-mark" src="brand/arch-compact.svg" width="56" height="56" alt="حجره‌بان"><p>در حال باز کردن میز کار…</p></div>}
 @else if(ownerPanel&&identity?.platformAdmin){
- <m-workspace-owner [organizations]="organizations" [selected]="ownerSelection" [details]="ownerDetails"
+ <m-workspace-owner [backupEnabled]="pilot&&!demo&&!train" [organizations]="organizations" [selected]="ownerSelection" [details]="ownerDetails"
   [accounts]="ownerAccounts" [accountSaved]="ownerAccountSaved" [chamberSaved]="ownerChamberSaved" [busy]="onboardingBusy" [error]="onboardingError" [notice]="ownerNotice"
   (choose)="selectOwner($event)" (saveChamber)="saveOwnerChamber($event)" (assign)="assignOwner($event)" (saveAccount)="saveOwnerAccount($event)" (createYear)="createOwnerYear($event)"
   (back)="backFromOwner()" (signOut)="logout()" />

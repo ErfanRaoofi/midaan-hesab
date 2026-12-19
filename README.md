@@ -125,3 +125,7 @@ node preview/src/test-browser.mjs . preview/dist
 خروجی استاتیک در `preview/dist` ساخته می‌شود (`landing.html` برای معرفی و `index.html` برای دموی تعاملی)؛ برای اجرا آن را از یک وب‌سرور HTTPS یا localhost سرو کنید. آزمون مرورگر، دمو را زیر یک مسیر فرعی (مثل GitHub Pages) بالا می‌آورد. برای آزمون نسخهٔ اصلی با PostgreSQL و NestJS همچنان `node test-db/run.mjs` را از ریشهٔ پروژه اجرا کنید.
 
 [برنامهٔ پیش‌نمایش و انتشار نسخهٔ تازه](docs/LIVE-RELEASE-PLAN.fa.md)
+
+## دانلود پشتیبان عملیاتی
+
+حساب سازنده از «تنظیمات سازنده ← پشتیبان‌گیری» فایل رمزدار کل پایگاه را می‌گیرد. [دانلود، نگهداری کد و تمرین بازیابی](docs/BACKUP-RECOVERY.fa.md).

@@ -10,15 +10,15 @@
   <nav class="owner-nav" aria-label="منوی تنظیمات سازنده">
    <h2>مدیریت سامانه</h2>
    @for(section of sections;track section.id){
-    <button class="owner-nav-item" type="button" [attr.aria-current]="activeSection===section.id?'page':null"
+    @if(section.id!=='backup'||backupEnabled){<button class="owner-nav-item" type="button" [attr.aria-current]="activeSection===section.id?'page':null"
      [disabled]="busy" (click)="selectSection(section.id)" [attr.aria-label]="section.label">
      <span class="owner-nav-icon" aria-hidden="true">{{section.icon}}</span>
      <span class="owner-nav-copy"><strong>{{section.label}}</strong><small>{{section.description}}</small></span>
-    </button>
+    </button>}
    }
   </nav>
   <div class="owner-main">
-   @if(activeSection!=='accounts'){
+   @if(activeSection!=='accounts'&&activeSection!=='backup'){
    <section class="owner-context" aria-label="حجرهٔ مورد مدیریت">
     <label for="owner-org-select">حجرهٔ مورد مدیریت</label>
     <select id="owner-org-select" [ngModel]="selected" (ngModelChange)="choose.emit($event)" [disabled]="busy||!organizations.length">
@@ -180,6 +180,8 @@
         (save)="writeChamber()" (cancel)="cancelChamber()" (discard)="resetChamber()" (continueEditing)="continueChamber()" />
      }
     </dialog>
+   }@else if(activeSection==='backup'&&backupEnabled){
+    <m-owner-backup/>
    }@else if(details;as current){
     @if(activeSection==='members'){
    <section class="owner-card" aria-labelledby="owner-member-title">

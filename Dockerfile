@@ -6,7 +6,8 @@ COPY angular.json .postcssrc.json ./
 COPY api api
 COPY web web
 RUN npm run build
-FROM node:24-bookworm-slim
+FROM node:24-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 gpg && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
 COPY package.json package-lock.json ./

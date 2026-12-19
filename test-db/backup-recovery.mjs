@@ -13,10 +13,13 @@ import pg from 'pg';
 // Supply a local bin directory of compatible PostgreSQL tools, otherwise use PATH.
 const pgBin=process.env.MIDAAN_PG_BIN||'';
 const pilot=process.env.MIDAAN_RECOVERY_PILOT==='1';
+const appExport=process.env.MIDAAN_RECOVERY_APP_EXPORT==='1';
+if(appExport&&!pilot)throw Error('App backup is available only in the pilot.');
 const pgPath=name=>pgBin?join(resolve(pgBin),name):name;
 const runFile=promisify(execFile);
 const toolEnv={...process.env};
 delete toolEnv.MIDAAN_PILOT;delete toolEnv.COOKIE_SECURE;
+if(pgBin)toolEnv.PATH=resolve(pgBin)+':'+toolEnv.PATH;
 for(const name of Object.keys(toolEnv))if(name.startsWith('PG'))delete toolEnv[name];
 const run=async(name,args)=>runFile(pgPath(name),args,{env:toolEnv,timeout:60000,maxBuffer:1024*1024});
 for(const name of ['postgres','initdb','pg_ctl','pg_dump','pg_restore']){
@@ -75,6 +78,67 @@ async function checkPilotBrowser(api){
   assert.equal(await page.getByRole('button',{name:'دفتر روزانه',exact:true}).count(),0);
   console.log('Pilot browser: private login and fiscal-year-only setup with no sales access before activation.');
  }finally{await browser.close();}
+}
+
+async function exportInBrowser(api,member,admin,dump){
+ const exportUrl=api+'owner/backup';
+ const testKey='123456-123456-123456-123456-123456-123456-123456-123456';
+ const check=(headers,body={password:appPass,recoveryCode:testKey})=>fetch(exportUrl,{method:'POST',
+  headers:{'Content-Type':'application/json','X-Midaan-Backup':'1',...headers},body:JSON.stringify(body)});
+ assert.equal((await check({})).status,401,'Missing session');
+ assert.equal((await check({Cookie:member.cookie()})).status,403,'Ordinary member');
+ const manager=session(api);await manager.post('login',{username:'manager_restore',password:appPass});
+ assert.equal((await check({Cookie:manager.cookie()})).status,403,'Chamber manager');
+ assert.equal((await check({Cookie:admin.cookie(),'Sec-Fetch-Site':'same-site'})).status,403,'Sibling origin');
+ assert.equal((await check({Cookie:admin.cookie(),'X-Midaan-Backup':'0'})).status,403,'Explicit header required');
+ assert.equal((await check({Cookie:admin.cookie()},{password:appPass,recoveryCode:'short'})).status,400);
+ assert.equal((await check({Cookie:admin.cookie()},{password:'wrong-password',recoveryCode:testKey})).status,401);
+ const {chromium}=await import('playwright-core');
+ const {default:lambda}=await import('@sparticuz/chromium');
+ const browser=await chromium.launch({executablePath:process.env.MIDAAN_BROWSER||await lambda.executablePath(),headless:true,args:[...lambda.args,'--no-sandbox','--disable-dev-shm-usage']});
+ let key='',encrypted=join(temporary,'app-backup.dump.gpg');
+ try{
+  const page=await browser.newPage({viewport:{width:393,height:852},acceptDownloads:true,isMobile:true,hasTouch:true});
+  await page.goto(new URL('/',api).href);
+  await page.getByRole('textbox',{name:'نام کاربری',exact:true}).fill('admin');
+  await page.getByLabel('رمز عبور',{exact:true}).fill(appPass);
+  await page.getByRole('button',{name:'ورود به میز کار',exact:true}).tap();
+  await page.locator('#onboarding-owner-entry').tap();
+  await page.getByRole('button',{name:'پشتیبان‌گیری',exact:true}).tap();
+  await page.getByRole('heading',{name:'پشتیبان‌گیری از پایگاه داده'}).waitFor();
+  assert.equal(await page.getByLabel('حجرهٔ مورد مدیریت').count(),0);
+  await page.getByRole('button',{name:'آماده‌سازی پشتیبان'}).tap();
+  key=await page.locator('#backup-key').inputValue();
+  assert.match(key,/^[a-f0-9]{6}(?:-[a-f0-9]{6}){7}$/);assert.notEqual(key,testKey);
+  const submit=page.getByRole('button',{name:'دانلود فایل رمزدار'});
+  assert.equal(await submit.isEnabled(),false);
+  await page.getByLabel('کد بازیابی را ذخیره کردم').check();
+  await page.getByLabel('۲. رمز ورود سازنده').fill(appPass);
+  const response=page.waitForResponse(r=>r.url()===exportUrl);
+  const sent=page.waitForEvent('download');
+  await submit.tap();
+  const result=await response;
+  assert.equal(result.status(),200);
+  assert.match(result.headers()['cache-control'],/no-store/);
+  const file=await sent;assert.match(file.suggestedFilename(),/^hojrehban-.*[.]dump[.]gpg$/);
+  await file.saveAs(encrypted);
+  const archive=await readFile(encrypted);
+  assert.equal(archive.length,Number(result.headers()['content-length']));
+  assert.notEqual(archive.subarray(0,5).toString(),'PGDMP');
+  await page.getByRole('status').filter({hasText:'فایل به مرورگر تحویل داده شد'}).waitFor();
+  assert.equal(await page.locator('#backup-key').count(),0);
+  assert.equal((await check({Cookie:admin.cookie()})).status,409,'Repeated exports are throttled');
+ }finally{await browser.close();}
+ const gpgHome=await mkdtemp(join(temporary,'gpg-'));
+ const decrypt=(pass,output)=>new Promise((resolve,reject)=>{
+  const child=spawn('gpg',['--no-options','--no-autostart','--homedir',gpgHome,'--batch','--no-symkey-cache',
+   '--pinentry-mode','loopback','--passphrase-fd','0','--output',output,'--decrypt',encrypted],{stdio:['pipe','ignore','ignore']});
+  child.once('error',reject);child.once('close',code=>resolve(code));child.stdin.end(pass+'\n');
+ });
+ assert.notEqual(await decrypt(testKey,join(temporary,'wrong.dump')),0,'Wrong key must not decrypt');
+ assert.equal(await decrypt(key,dump),0,'Browser download must decrypt');
+ assert.equal((await readFile(dump)).subarray(0,5).toString(),'PGDMP');
+ console.log('Owner backup: browser downloaded encrypted full database; manager/member, bad password, cross-origin and repeat denied.');
 }
 
 function session(url,originalCookie='',originalContext=''){
@@ -182,12 +246,17 @@ try{
  assert.notDeepEqual(expected[0].settlement,expected[1].settlement);
  await member.choose(a.org,a.y);
  const oldMember={cookie:member.cookie(),context:member.context()};
+ if(appExport){
+  await admin.post('owner/accounts',{username:'manager_restore',password:appPass});
+  await admin.post('owner/organizations/'+a.org+'/members',{username:'manager_restore',role:'admin'});
+ }
  const expectedDb=await snapshot(source);
  const dump=join(temporary,'sample.dump');
  // Credentials stay in the local environment, not process arguments.
  const pgAccess=(uri)=>{const u=new URL(uri);return {...toolEnv,PGHOST:u.hostname,PGPORT:u.port,PGUSER:dbUser,PGPASSWORD:dbPass,PGDATABASE:dbName};};
  const begin=performance.now();
- await runFile(pgPath('pg_dump'),['-Fc','--no-owner','--no-privileges','--exclude-table-data=midaan_identity.session','--exclude-table-data=*.session_token','--file',dump],
+ if(appExport)await exportInBrowser(sourceApi,member,admin,dump);
+ else await runFile(pgPath('pg_dump'),['-Fc','--no-owner','--no-privileges','--exclude-table-data=midaan_identity.session','--exclude-table-data=*.session_token','--file',dump],
   {env:pgAccess(source),timeout:90000,maxBuffer:1024*1024});
  const archived=await stat(dump);assert(archived.size>0);
  const digest=createHash('sha256');for await(const chunk of createReadStream(dump))digest.update(chunk);

@@ -1,3 +1,4 @@
+import {OwnerBackup} from './owner-backup';
 import {Component,EventEmitter,Input,Output,OnChanges,ViewChild,ElementRef} from '@angular/core';
 import type {SimpleChanges} from '@angular/core';
 import {FormsModule} from '@angular/forms';
@@ -12,10 +13,11 @@ export type OwnerMembership=WorkspaceMember;
 export type OwnerAccount={id:string;username:string;displayName:string;active:boolean;platformAdmin:boolean;chamberCount:number};
 export type OwnerAccountChange={mode:'create';username:string;displayName:string;password:string}|{mode:'edit';id:string;displayName:string;active:boolean};
 export type OwnerYear={name:string;starts:string;ends:string};
-type OwnerSection='chambers'|'accounts'|'members'|'years';
+type OwnerSection='chambers'|'accounts'|'members'|'years'|'backup';
 
-@Component({selector:'m-workspace-owner',imports:[FormsModule,PersianDatePicker,ChamberEditor],templateUrl:'./workspace-owner.html',styleUrl:'./workspace-owner.css'})
+@Component({selector:'m-workspace-owner',imports:[FormsModule,PersianDatePicker,ChamberEditor,OwnerBackup],templateUrl:'./workspace-owner.html',styleUrl:'./workspace-owner.css'})
 export class WorkspaceOwner implements OnChanges{
+ @Input() backupEnabled=false;
  @Input() organizations:OrganizationChoice[]=[];
  @Input() selected='';
  @Input() details:OwnerDetails|null=null;
@@ -37,7 +39,8 @@ export class WorkspaceOwner implements OnChanges{
   {id:'chambers',label:'حجره‌ها',icon:'▦',description:'ساخت و انتخاب حجره'},
   {id:'accounts',label:'کاربران',icon:'○',description:'ثبت و ویرایش حساب'},
   {id:'members',label:'اعضا و دسترسی‌ها',icon:'◇',description:'تخصیص نقش در هر حجره'},
-  {id:'years',label:'سال‌های مالی',icon:'◷',description:'تعریف سال برای حجره'}
+  {id:'years',label:'سال‌های مالی',icon:'◷',description:'تعریف سال برای حجره'},
+  {id:'backup',label:'پشتیبان‌گیری',icon:'↓',description:'دانلود نسخهٔ رمزدار سامانه'}
  ] as const;
  name='';starts='';ends='';username='';role='seller';inputError='';
  accountEditor:'create'|'edit'|null=null;editId='';accountUsername='';displayName='';accountActive=true;accountPassword='';accountSearch='';

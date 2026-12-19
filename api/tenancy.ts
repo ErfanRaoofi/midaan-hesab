@@ -227,6 +227,16 @@ export class Tenancy{
  private requireOwner(a:Account){
   if(!a.platform_admin)return deny('این عملیات فقط برای سازندهٔ سامانه مجاز است.');
  }
+ async authorizeBackup(r:Request,password?:unknown){return this.tx(async c=>{
+  const account=await this.session(c,r);this.requireOwner(account);
+  if(password!==undefined){
+   const stored=(await c.query('SELECT digest FROM midaan_identity.account WHERE id=$1 AND active',[account.id])).rows[0]?.digest;
+   if(!stored||typeof password!=='string'||password.length>200)throw new UnauthorizedException('رمز ورود سازنده درست نیست.');
+   const actual=await digest(password,stored.split(':')[0]);
+   if(!timingSafeEqual(Buffer.from(actual),Buffer.from(stored)))throw new UnauthorizedException('رمز ورود سازنده درست نیست.');
+  }
+  return account.id;
+ });}
  async ownerAccounts(r:Request){return this.tx(async c=>{
   this.requireOwner(await this.session(c,r));
   return (await c.query(`SELECT a.id::text,a.username,a.display_name AS "displayName",a.active,
