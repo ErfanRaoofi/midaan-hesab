@@ -67,7 +67,7 @@ try{
  await loaded(page.locator('.brand-lockup'));
  await page.evaluate(()=>window.scrollTo(0,0));
  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'landing must fit mobile');
- assert(await page.evaluate(async()=>(await document.fonts.load('400 14px Vazir','میدان')).some(f=>f.status==='loaded')));
+ assert(await page.evaluate(async()=>(await document.fonts.load('400 14px VazirFaNum','میدان')).some(f=>f.status==='loaded')));
  await page.getByText('آیا برای دیدن دمو نصب لازم است؟',{exact:true}).tap();
  await page.getByText(/با تازه‌سازی، داده‌های تمرین پاک می‌شوند/).waitFor();
  if(process.env.MIDAAN_DASH_SHOTS)await page.screenshot({path:'/tmp/midaan-landing-mobile.png',fullPage:true});
@@ -102,10 +102,26 @@ try{
  const dashboardMotion=await grid.evaluate(motion);
  assert.equal(dashboardMotion.name,'midaan-fade-in');assert(dashboardMotion.seconds>0&&dashboardMotion.seconds<=0.2);
  const fonts=await page.evaluate(async()=>{
-  const ready=await Promise.all([document.fonts.load('400 14px Vazir','وزیر ۱۲۳'),document.fonts.load('700 14px Vazir','وزیر ۱۲۳')]);
-  return {family:getComputedStyle(document.body).fontFamily,loaded:ready.map(list=>list.some(f=>f.family==='Vazir'&&f.status==='loaded'))};
+  const ready=await Promise.all([document.fonts.load('400 14px VazirFaNum','وزیر ۱۲۳'),document.fonts.load('700 14px VazirFaNum','وزیر ۱۲۳')]);
+  return {family:getComputedStyle(document.body).fontFamily,loaded:ready.map(list=>list.some(f=>f.family==='VazirFaNum'&&f.status==='loaded'))};
  });
- assert.match(fonts.family,/^Vazir/);assert.deepEqual(fonts.loaded,[true,true]);
+ assert.match(fonts.family,/^VazirFaNum/);assert.deepEqual(fonts.loaded,[true,true]);
+ // Check the glyph itself, not just the family name on the element.
+ const glyphs=await page.evaluate(async()=>{
+  const canvas=document.createElement('canvas');canvas.width=82;canvas.height=82;
+  const c=canvas.getContext('2d');
+  return Promise.all([400,700].map(async weight=>{
+   const font=weight+' 52px VazirFaNum';
+   await document.fonts.load(font,'0123456789۰۱۲۳۴۵۶۷۸۹');
+   c.font=font;c.direction='ltr';
+   const glyph=ch=>{c.clearRect(0,0,82,82);c.fillText(ch,4,58);return c.getImageData(0,0,82,82).data;};
+   return [...'0123456789'].every((digit,i)=>{
+    const latin=glyph(digit),fa=glyph('۰۱۲۳۴۵۶۷۸۹'[i]);
+    return latin.some(x=>x>0)&&latin.every((x,j)=>x===fa[j]);
+   });
+  }));
+ });
+ assert.deepEqual(glyphs,[true,true],'local Vazir FaNum must paint Persian glyphs for raw Latin digits');
  await page.getByRole('button',{name:'تنظیمات نمایش'}).tap();
  const unit=page.getByLabel('واحد مبلغ',{exact:true});
  await unit.selectOption('toman');
@@ -157,9 +173,9 @@ try{
  await buyerList.waitFor({state:'hidden'});
  assert(await drawer.isVisible(),'Escape in the list must not dismiss the form');
  await page.getByRole('button',{name:'پر کردن فاکتور نمونه'}).tap();
- await page.waitForFunction(()=>document.querySelector('input[aria-label="نرخ ردیف 1"]')?.value==='۸۵٬۰۰۰');
- const price=page.getByRole('textbox',{name:'نرخ ردیف 1',exact:true});
- const weight=page.getByRole('textbox',{name:'وزن ردیف 1',exact:true});
+ await page.waitForFunction(()=>document.querySelector('input[aria-label="نرخ ردیف ۱"]')?.value==='۸۵٬۰۰۰');
+ const price=page.getByRole('textbox',{name:'نرخ ردیف ۱',exact:true});
+ const weight=page.getByRole('textbox',{name:'وزن ردیف ۱',exact:true});
  assert.equal(await weight.inputValue(),'۲٫۵');
  await price.fill('');
  await price.pressSequentially('85000.1');
@@ -178,7 +194,7 @@ try{
  await price.press('Delete');
  assert.equal(await price.inputValue(),'۱٬۲۴۵');
  await price.fill('85000.1');
- assert.match(await price.evaluate(el=>getComputedStyle(el).fontFamily),/^Vazir/);
+ assert.match(await price.evaluate(el=>getComputedStyle(el).fontFamily),/^VazirFaNum/);
  await weight.focus();
  assert.equal(await price.inputValue(),'۸۵٬۰۰۰٫۱');
  const received=page.getByRole('textbox',{name:'دریافت نقدی (تومان)',exact:true});
@@ -190,7 +206,7 @@ try{
  assert.match(await page.locator('#print-area').innerText(),/۲۱۲٬۵۰۰٫۳ تومان/);
  assert.match(await page.locator('#print-area').innerText(),/دویست و دوازده هزار و پانصد تومان و سه ریال/);
  await page.emulateMedia({media:'print'});
- assert.match(await page.locator('#print-area').evaluate(el=>getComputedStyle(el).fontFamily),/^Vazir/);
+ assert.match(await page.locator('#print-area').evaluate(el=>getComputedStyle(el).fontFamily),/^VazirFaNum/);
  assert.equal((await page.locator('.drawer').evaluate(motion)).name,'none');
  await page.emulateMedia({media:'screen'});
  const invoicePrint=page.getByRole('button',{name:'چاپ سند A5',exact:true});
@@ -390,12 +406,12 @@ try{
  await page.getByRole('button',{name:'فهرست خریدار'}).tap();
  await page.setViewportSize({width:393,height:460});
  // Place the stock field near the clipped bottom of the scrolling drawer.
- const stock=page.getByRole('button',{name:'فهرست بار ردیف 1',exact:true});
+ const stock=page.getByRole('button',{name:'فهرست بار ردیف ۱',exact:true});
  await stock.evaluate(el=>{
   const scroller=el.closest('.drawer-body');
   scroller.scrollTop+=el.getBoundingClientRect().bottom-(scroller.getBoundingClientRect().bottom-5);
  });
- const stockList=page.getByRole('listbox',{name:'بار ردیف 1',exact:true});
+ const stockList=page.getByRole('listbox',{name:'بار ردیف ۱',exact:true});
  await stock.tap();
  const place=await stockList.evaluate(el=>{
   const r=el.getBoundingClientRect();
@@ -724,8 +740,8 @@ try{
    await sellForm.getByRole('button',{name:'فهرست خریدار',exact:true}).tap();
    await page.getByRole('option',{name,exact:true}).tap();
   }else assert.equal(await sellForm.getByRole('button',{name:'فهرست خریدار',exact:true}).count(),0);
-  await sellForm.getByRole('textbox',{name:'وزن ردیف 1'}).fill(weight);
-  await sellForm.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۱۰۰٬۰۰۰');
+  await sellForm.getByRole('textbox',{name:'وزن ردیف ۱'}).fill(weight);
+  await sellForm.getByRole('textbox',{name:'نرخ ردیف ۱'}).fill('۱۰۰٬۰۰۰');
   await sellForm.getByRole('button',{name:/ثبت قطعی/}).tap();
   const receipt=page.getByRole('dialog',{name:'فاکتور فروش',exact:true});
   await receipt.getByText('خریدار: '+(name??'نقدی بدون نام'),{exact:true}).waitFor();
@@ -988,10 +1004,10 @@ try{
  const daily=page.getByRole('dialog',{name:'فاکتور فروش جدید',exact:true});
  const dailyNumber=Number(dailyFixture.lot).toLocaleString('fa-IR');
  const pickDaily=async()=>{
-  await daily.getByRole('button',{name:'فهرست بار ردیف 1'}).tap();
+  await daily.getByRole('button',{name:'فهرست بار ردیف ۱'}).tap();
   await page.getByRole('option',{name:new RegExp('بار '+dailyNumber+' ·')}).tap();
-  await daily.getByRole('textbox',{name:'وزن ردیف 1'}).fill('۱');
-  await daily.getByRole('textbox',{name:'نرخ ردیف 1'}).fill('۵٬۰۰۰');
+  await daily.getByRole('textbox',{name:'وزن ردیف ۱'}).fill('۱');
+  await daily.getByRole('textbox',{name:'نرخ ردیف ۱'}).fill('۵٬۰۰۰');
  };
  await openDaily();
  await daily.getByLabel('روش فروش',{exact:true}).selectOption('yes');
@@ -1518,5 +1534,5 @@ try{
  await wide.getByRole('list',{name:'یادداشت‌های شخصی اخیر'}).getByText('هنوز یادداشتی در این دفتر ثبت نشده است.',{exact:true}).waitFor();
  await desktop.close();
  assert.deepEqual(errors,[]);
- console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, landing → dashboard, charts and recent invoice drill-down, localized typing/paste and caret, self-hosted Vazir (regular, bold, print), party and settlement; motion, overlay geometry, grouped navigation and role-filtered actions; no external API.');
+ console.log('Mobile Chromium: dashboard, saved currency and words preferences, toman sale, landing → dashboard, charts and recent invoice drill-down, localized typing/paste and caret, self-hosted Vazir FaNum (regular, bold, print), party and settlement; motion, overlay geometry, grouped navigation and role-filtered actions; no external API.');
 }catch(e){console.error(errors);throw e;}finally{await browser.close();await new Promise(r=>server.close(r));}

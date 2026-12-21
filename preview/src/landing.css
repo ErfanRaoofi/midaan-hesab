@@ -1,9 +1,9 @@
-@font-face{font-family:Vazir;src:url("./media/Vazir-Regular.woff2") format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:Vazir;src:url("./media/Vazir-Bold.woff2") format("woff2");font-weight:700;font-display:swap}
+@font-face{font-family:VazirFaNum;src:url("./media/Vazir-Regular-FD.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:VazirFaNum;src:url("./media/Vazir-Bold-FD.woff2") format("woff2");font-weight:700;font-display:swap}
 
 :root{color-scheme:light;--cream:#f9ebd5;--paper:#fffbf3;--forest:#073e3a;--deep:#112f2b;--ink:#172d24;--quiet:#475b50;--lime:#d8f39a;--line:#d5d9c8;--round:18px}
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:var(--cream);color:var(--ink);font:400 16px/1.8 Vazir,Tahoma,sans-serif}
+body{margin:0;background:var(--cream);color:var(--ink);font:400 16px/1.8 VazirFaNum,Tahoma,sans-serif}
 html{scroll-behavior:smooth}
 a{color:inherit;text-decoration:none}
 a:focus-visible,summary:focus-visible{outline:2px solid #427c50;outline-offset:4px}
@@ -77,7 +77,7 @@ h2{font-size:clamp(29px,4vw,47px);line-height:1.45;letter-spacing:-.025em;font-w
 .feature h3{font-size:18px;margin-block-end:5px;color:var(--deep)}
 .feature>p{color:var(--quiet);font-size:14px}
 .keys{display:flex;align-items:center;gap:5px;color:#3b5f4b;justify-content:flex-end;margin-top:17px}
-kbd{font:700 11px/1.7 system-ui,sans-serif;border:1px solid #aebdae;border-bottom-width:2px;background:#f4f6ed;border-radius:4px;padding:0 5px}
+kbd{font:700 11px/1.7 VazirFaNum,Tahoma,sans-serif;border:1px solid #aebdae;border-bottom-width:2px;background:#f4f6ed;border-radius:4px;padding:0 5px}
 .feature .feature-example{font-size:21px;font-weight:700;color:var(--forest);margin-top:10px}
 .feature .feature-small{font-size:12px;margin-top:13px}
 .questions{display:grid;grid-template-columns:.75fr 1.25fr;gap:24px;padding-block:18px 52px}

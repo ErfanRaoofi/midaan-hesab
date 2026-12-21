@@ -49,6 +49,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 - Start from the root with `npm run build` and `npm test` (the default unit run does not replace the real database test).
 - For PostgreSQL or end-to-end entry/printing/permissions, install the `test-db` dependencies and run `node test-db/run.mjs`, which uses a temporary database.
+- For typography changes, confirm local Vazir FaNum regular and bold in Chromium with external requests blocked, compare the rendered Latin and Persian digit glyphs, and run the existing input, keyboard, and PDF print checks. Keep data normalization in locale helpers, not CSS.
 - For the public demo, install `preview` and `test-db` dependencies as described in README. Run `node preview/src/manifest.mjs`, then `node preview/src/test-training.mjs` and `node preview/src/test-browser.mjs . preview/dist`. The latter checks a subpath and blocks external requests; it does not certify Portainer, hardware, or production accounting.
 - For overview changes, test the `dashboard` dataset and the `WorkspaceDashboard` component together: empty and populated periods, warehouse visibility, and recent invoice drill-down. For landing changes, exercise `landing.html → index.html` and the guide under the Pages subpath; the manifest resolves the local font assets.
 - After an authorized GitHub Pages publish, check that the live HTML points to the exact new asset hashes and serve a versioned link. Update docs in the same source change; record what was not tested when relevant.

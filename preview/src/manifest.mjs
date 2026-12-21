@@ -12,6 +12,7 @@ for(const folder of ['', 'vendor','engine','schema'])await mkdir(join(out,folder
 const entries=await readdir(web);
 const main=entries.find(x=>/^main-.+\.js$/.test(x));
 const sum=createHash('sha256').update(main??'');
+for(const file of entries.filter(name=>name.endsWith('.css')).sort())sum.update(await readFile(join(web,file)));
 for(const f of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.js','party-statement.js','intake-manifest.js','inventory-count.js','storage-service.js','commission-rules.js','settlement-preview.js','bank-reconciliation.js','partnership-terms.js','bank-statement-matching.js','partnership-lot.js','opening-import.js','party-transfer.js','dashboard-planner.js','chamber-profile.js'])sum.update(await readFile(join(root,'dist','api',f)));
 for(const f of ['bootstrap.mjs','training.mjs','organization-demo.mjs','compat.js','training.css'])sum.update(await readFile(join(here,f)));
 const rev=sum.digest('hex').slice(0,12);
@@ -33,15 +34,18 @@ for(const file of ['ops.js','core.js','datasets.js','fiscal.js','cheque-report.j
 await writeFile(join(out,'engine','package.json'),'{"type":"module"}\n');
 await copyFile(join(here,'compat.js'),join(out,'engine','compat.js'));
 for(const f of ['bootstrap.mjs','training.mjs','organization-demo.mjs'])await writeFile(join(out,f),revisionize(await readFile(join(here,f),'utf8')));
-for(const f of ['training.css','guide.html'])await copyFile(join(here,f),join(out,f));
+await copyFile(join(here,'guide.html'),join(out,'guide.html'));
 const media=await readdir(join(web,'media'));
 let landingCss=await readFile(join(here,'landing.css'),'utf8');
+let trainingCss=await readFile(join(here,'training.css'),'utf8');
 for(const weight of ['Regular','Bold']){
- const actual=media.find(name=>name.startsWith('Vazir-'+weight+'-')&&name.endsWith('.woff2'));
+ const actual=media.find(name=>name.startsWith('Vazir-'+weight+'-FD-')&&name.endsWith('.woff2'));
  if(!actual)throw Error('Missing local Vazir '+weight+' asset');
- landingCss=landingCss.replace('Vazir-'+weight+'.woff2',actual);
+ landingCss=landingCss.replace('Vazir-'+weight+'-FD.woff2',actual);
+ trainingCss=trainingCss.replace('Vazir-'+weight+'-FD.woff2',actual);
 }
 await writeFile(join(out,'landing.css'),landingCss);
+await writeFile(join(out,'training.css'),trainingCss);
 const landingRev=createHash('sha256').update(landingCss).digest('hex').slice(0,12);
 const landing=await readFile(join(here,'landing.html'),'utf8');
 await writeFile(join(out,'landing.html'),landing.replace('href="./landing.css"',`href="./landing.css?v=${landingRev}"`));

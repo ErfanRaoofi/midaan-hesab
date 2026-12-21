@@ -36,6 +36,8 @@ These rules apply to this repository. Developer coordination is in this file; ta
 - Prefer one visible menu location per workflow. Keep related actions on the working record or its list instead of adding groups or duplicate entries. Reveal advanced controls only when useful.
 - Keep Persian RTL, the full-height left-hand entry drawer and its custom discard confirmation, live-grouped Persian numeric input, and the existing keyboard flow. Ordinary Enter must not finalize a transaction. Keep selection lists over the form rather than reflowing it. Use explicit geometry, not bidi-mirrored text glyphs, for navigation chevrons. Use local Tailwind builds and bundled font assets; preserve reduced-motion and print behavior; do not add a runtime CDN dependency.
 
+- Keep the official local Vazir FaNum (FD) family in all Persian screen and print surfaces. For user-facing number text still emit Persian Unicode so copying and accessibility do not depend on glyphs. Do not rewrite passwords, identifiers on the wire, accounting amounts, ISO dates, or machine-readable exports just to localize their rendering.
+
 ## Verify and release
 
 - Follow [the deployment runbook](docs/PORTAINER-RUNBOOK.fa.md). After a proxy timeout, inspect the existing stack and volumes before any retry; a healthy local stack does not prove HTTPS access, WAN-off operation, or successful restore.
