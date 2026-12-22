@@ -98,7 +98,8 @@ jobs:
             sleep 1
           done
           [[ "$health" == '{"status":"ok","mode":"pilot"}' ]]
-          curl --max-time 10 -fsS "http://127.0.0.1:$port/" >/dev/null
+          curl --max-time 10 -fsS "http://127.0.0.1:$port/" | grep 'href="/app/login"' >/dev/null
+          curl --max-time 10 -fsS "http://127.0.0.1:$port/app/login" | grep '<base href="/app/"' >/dev/null
           # Identity is part of the tested image, but health never creates deployment history.
           docker exec "$app" node -e "const fs=require('node:fs');const m=JSON.parse(fs.readFileSync('dist/api/release-build.json'));if(m.sha!==process.argv[1])process.exit(1)" "$GITHUB_SHA"
           docker exec "$app" pg_dump --version | grep -E '^pg_dump .*17\.'

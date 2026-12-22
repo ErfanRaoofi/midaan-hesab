@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build:web": "ng build",
+    "build:web": "ng build && node scripts/build-landing.mjs",
     "build:api": "tsc -p api/tsconfig.json",
     "build": "npm run build:web && npm run build:api",
     "start": "node dist/api/main.js",

@@ -12,6 +12,8 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.abort());
   await page.goto(base);
+  await page.locator('.header-cta').click();
+  await page.waitForURL('**/app/login');
   await page.getByLabel('نام کاربری').fill('admin');
   await page.getByLabel('رمز عبور',{exact:true}).fill(process.env.MIDAAN_TEST_PASSWORD);
   await page.getByRole('button',{name:'ورود به میز کار'}).click();

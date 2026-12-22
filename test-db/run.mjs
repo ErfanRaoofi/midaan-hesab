@@ -53,7 +53,7 @@ try {
   await db.start();
   const env = await launch('midaan', 55880);
   console.log('API and PostgreSQL running');
-  if (await run(['--test', 'test/core.test.mjs', 'test/integration.test.mjs'], env)) {
+  if (await run(['--test', 'test/core.test.mjs', 'test/integration.test.mjs', 'test/web-routing.integration.test.mjs'], env)) {
     // Share neither fixture data nor the real per-client authentication limiter with another suite.
     const ownerEnv = await launch('midaan_organizations', 55881);
     if (await run(['--test', 'test/organizations.integration.test.mjs'], ownerEnv)) {
@@ -61,7 +61,10 @@ try {
         MIDAAN_RELEASE_TEST_URL:'http://127.0.0.1:55882'});
       if(await run(['--test','test/release-history.integration.test.mjs'],releaseEnv) &&
          process.env.MIDAAN_ONLY_DB_TEST !== '1')
-        if(await run(['test-db/release-history-browser.mjs'], releaseEnv)) await run(['test-db/browser.mjs'], env);
+        if(await run(['test-db/release-history-browser.mjs'], releaseEnv)) {
+          const landingEnv=await launch('midaan_landing',55883);
+          if(await run(['test-db/landing-browser.mjs'],landingEnv)) await run(['test-db/browser.mjs'], env);
+        }
     }
   }
 } finally {

@@ -25,6 +25,18 @@ try {
     };
   });
   await page.goto(base);
+  await page.locator('.hero h1').waitFor();
+  assert.equal(await page.locator('midaan-app').count(),0);
+  assert.equal(await page.locator('.header-cta').getAttribute('href'),'/app/login');
+  await page.locator('img.brand-mark').evaluate(img=>img.decode());
+  await page.evaluate(()=>document.fonts.ready);
+  await page.locator('.header-cta').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/app/login');
+  await page.goto(base+'/#/login');
+  await page.waitForURL('**/app/login');
+  await page.goto(base+'/app/invoices');
+  await page.waitForURL('**/app/login');
   page.setDefaultTimeout(7500);
   assert.match(await page.title(), /حجره‌بان/);
   const localLogo = async (loc) =>
@@ -48,6 +60,10 @@ try {
     .getByRole('button', { name: 'فروش روزانه', exact: true })
     .click();
   await page.getByRole('heading', { name: 'فروش روزانه' }).waitFor();
+  await page.waitForURL('**/app/invoices');
+  await page.reload();
+  await page.getByRole('heading', { name: 'فروش روزانه' }).waitFor();
+  await page.waitForURL('**/app/invoices');
   const context = async (context) => ({
     'X-Midaan-Context': (await (await context.request.get(base + '/api/me')).json()).contextToken,
   });
@@ -156,6 +172,10 @@ try {
   const phone = await mobile.newPage();
   phone.setDefaultTimeout(7500);
   await phone.goto(base);
+  await phone.locator('.hero h1').waitFor();
+  assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await phone.locator('.header-cta').tap();
+  await phone.waitForURL('**/app/login');
   await phone.getByLabel('نام کاربری').fill('admin');
   await phone.getByLabel('رمز عبور', { exact: true }).fill(process.env.MIDAAN_TEST_PASSWORD);
   await phone.getByRole('button', { name: 'ورود به میز کار' }).tap();

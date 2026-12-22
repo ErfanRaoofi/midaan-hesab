@@ -110,7 +110,7 @@ html = html
     '<html lang="fa" dir="rtl">',
     '<html lang="fa" dir="rtl" data-midaan-demo data-midaan-training>',
   )
-  .replace(/<base href="\/"\s*\/?>/, '<base href="./">')
+  .replace(/<base href="\/app\/"\s*\/?>/, '<base href="./">')
   .replace('</head>', `<link rel="stylesheet" href="training.css?v=${rev}"></head>`)
   .replace(
     '<midaan-app>',

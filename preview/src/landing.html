@@ -11,17 +11,7 @@
     <title>حجره‌بان | حسابداری حجره‌های میدان بار</title>
     <link rel="icon" type="image/svg+xml" href="./brand/arch-compact.svg" />
     <link rel="stylesheet" href="./landing.css" />
-    <script>
-      try {
-        var demo = document.documentElement.hasAttribute('data-midaan-demo');
-        var prefs = JSON.parse(
-          localStorage.getItem((demo ? 'midaan-preview' : 'midaan-app') + '-display-v1') || '{}',
-        );
-        document.documentElement.dataset.font = prefs.font === 'abar' ? 'abar' : 'yekan';
-      } catch (e) {
-        document.documentElement.dataset.font = 'yekan';
-      }
-    </script>
+    <script src="./landing-navigation.js"></script>
   </head>
   <body>
     <a class="skip" href="#main">رفتن به محتوا</a>

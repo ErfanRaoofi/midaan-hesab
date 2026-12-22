@@ -15,7 +15,8 @@
             "tsConfig": "web/tsconfig.json",
             "assets": [
               { "glob": "**/*", "input": "web/src/fonts", "output": "fonts" },
-              { "glob": "**/*", "input": "web/src/brand", "output": "brand" }
+              { "glob": "**/*", "input": "web/src/brand", "output": "brand" },
+              { "glob": "landing-navigation.js", "input": "web/src/public", "output": "/" }
             ],
             "styles": ["web/src/styles.css", "web/src/accountant-ui.css"]
           },

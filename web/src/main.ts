@@ -7,5 +7,10 @@ import { applyStoredTheme } from './core/theme';
 
 applyStoredTheme();
 bootstrapApplication(App, {
-  providers: [provideZonelessChangeDetection(), provideRouter(routes, withHashLocation())],
+  providers: [
+    provideZonelessChangeDetection(),
+    document.documentElement.hasAttribute('data-midaan-demo')
+      ? provideRouter(routes, withHashLocation())
+      : provideRouter(routes),
+  ],
 }).catch((e) => console.error(e));

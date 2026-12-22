@@ -65,3 +65,6 @@ These rules apply to this repository. Developer coordination is in this file; ta
 
 ## Mandatory asynchronous UX
 All asynchronous user actions/regions must follow [the pending UX contract](docs/PENDING-UX.fa.md): per-action busy/disabled and handler guard, initial skeleton versus unobtrusive refresh retaining prior rows, scoped stale-response protection and cleanup on failure/cancellation, no artificial latency. Verify delayed/rejected responses, duplicate mouse/keyboard submission, independent requests and mobile RTL/reduced motion before accepting each feature.
+
+## Web entrypoint contract
+Keep the public branded landing at /, the authenticated Angular workspace at /app/ (path URLs), all API routes at /api/, and the separate Pages training build on relative/hash URLs. Follow docs/WEB-ENTRYPOINTS.fa.md; verify direct reload, old bookmarks, auth guards, assets and keyboard/mobile CTA on every routing change. Never apply the SPA fallback to API or missing assets.

@@ -372,8 +372,10 @@ export class WorkspaceStore {
       if (page) await this.go(page);
     }
   }
-  hashPage() {
-    const raw = (location.hash || '').replace(/^#\/?/, '').split('?')[0];
+  routePage() {
+    const raw = document.documentElement.hasAttribute('data-midaan-demo')
+      ? (location.hash || '').replace(/^#\/?/, '').split('?')[0]
+      : location.pathname.replace(/^\/app\/?/, '').replace(/\/$/, '');
     return this.visible.find((page) => page.id === raw) ?? null;
   }
   sessionPath() {
@@ -384,7 +386,7 @@ export class WorkspaceStore {
     if (this.archiveMode) return '/archive';
     if (!this.me) return '/login';
     const page =
-      this.hashPage() ??
+      this.routePage() ??
       (this.setupOnly
         ? (this.visible.find((p) => p.id === 'fiscalYears') ?? this.firstPage())
         : this.firstPage());
@@ -1525,7 +1527,7 @@ export class WorkspaceStore {
     this.hydratedPage = '';
     const page = this.setupOnly
       ? (this.visible.find((p) => p.id === 'fiscalYears') ?? this.firstPage())
-      : (this.hashPage() ?? this.firstPage());
+      : (this.routePage() ?? this.firstPage());
     if (page) await this.go(page);
     if (!this.setupOnly) await this.restoreDraft();
     void this.loadFiscal();

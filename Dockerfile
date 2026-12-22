@@ -5,6 +5,8 @@ RUN npm ci --no-audit --no-fund
 COPY angular.json .postcssrc.json ./
 COPY api api
 COPY web web
+COPY preview/src/landing.html preview/src/landing.css ./preview/src/
+COPY scripts/build-landing.mjs ./scripts/
 RUN npm run build
 FROM node:24-trixie-slim
 RUN apt-get update && apt-get install -y --no-install-recommends postgresql-client-17 gpg && rm -rf /var/lib/apt/lists/*

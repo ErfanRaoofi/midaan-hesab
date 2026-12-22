@@ -6,6 +6,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { resolve } from 'node:path';
 import { Api } from './http/controller.js';
 import { tenant } from './platform/runtime.js';
+import { isAppRoute } from './http/web-routes.js';
 
 const env = process.env;
 @Module({ controllers: [Api] })
@@ -42,12 +43,27 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   return (chamberPost ? jsonChamber : jsonSmall)(req, res, next);
 });
 const web = resolve(env.WEB_ROOT ?? 'dist/web/browser');
-app.use(express.static(web, { index: false }));
+// Public information and authenticated workspace stay on the same origin. The
+// API middleware, controller, cookie Path=/ and CSRF checks above are unchanged.
 app.use((req: Request, res: Response, next: NextFunction) => {
-  if (req.method === 'GET' && req.path === '/') {
-    res.sendFile(resolve(web, 'index.html'));
-    return;
+  if (!['GET', 'HEAD'].includes(req.method)) return next();
+  const search = new URL(req.originalUrl, 'http://localhost').search;
+  if (req.path === '/') {
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.sendFile(resolve(web, 'landing.html'));
+  }
+  if (req.path === '/landing.html') return res.redirect(308, '/' + search);
+  if (['/app', '/index.html', '/app/index.html'].includes(req.path))
+    return res.redirect(308, '/app/' + search);
+  if (isAppRoute(req.path.slice(1))) return res.redirect(308, '/app' + req.path + search);
+  if (req.path === '/app/' || (req.path.startsWith('/app/') && isAppRoute(req.path.slice(5)))) {
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.sendFile(resolve(web, 'index.html'));
   }
   next();
 });
+// Keep both the new app-relative assets and the previous root-relative asset
+// addresses available. Never mount a catch-all SPA on /api or unknown paths.
+app.use('/app', express.static(web, { index: false, redirect: false }));
+app.use(express.static(web, { index: false, redirect: false }));
 await app.listen(Number(env.PORT ?? 8080), env.HOST ?? '127.0.0.1');

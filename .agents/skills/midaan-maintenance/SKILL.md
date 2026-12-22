@@ -69,3 +69,6 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 
 ## Mandatory asynchronous UX
 All asynchronous user actions/regions must follow [the pending UX contract](docs/PENDING-UX.fa.md): per-action busy/disabled and handler guard, initial skeleton versus unobtrusive refresh retaining prior rows, scoped stale-response protection and cleanup on failure/cancellation, no artificial latency. Verify delayed/rejected responses, duplicate mouse/keyboard submission, independent requests and mobile RTL/reduced motion before accepting each feature.
+
+## Operational entrypoint
+Follow docs/WEB-ENTRYPOINTS.fa.md: the same brand template produces the public production landing and the separate training landing. Production accounting uses /app/ and the API remains /api/. Preserve authentication/role guards, root-scoped secure cookie, hashed training URLs, and old operational bookmarks. Test root-to-login, deep-link reload, fonts and print, and API 404 isolation before release.
