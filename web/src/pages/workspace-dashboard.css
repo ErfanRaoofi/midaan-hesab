@@ -136,3 +136,108 @@
     justify-self: start;
   }
 }
+
+/* Preserve the new theme and compact workbench; chamber data belongs in its work header. */
+.dash-chamber-sign {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.chamber-name {
+  min-width: 0;
+}
+.chamber-name h1 {
+  overflow-wrap: anywhere;
+}
+.chamber-photo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 58px;
+  height: 58px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--paper);
+  border: 1px solid var(--nav-muted);
+}
+.chamber-photo img {
+  object-fit: cover;
+  max-width: 100%;
+  max-height: 100%;
+}
+.chamber-codes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.chamber-codes span {
+  border: 1px solid var(--nav-muted);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-size: 0.79rem;
+}
+.dash-chamber-private {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-block: 10px;
+}
+.dash-chamber-private summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-weight: 700;
+}
+.dash-chamber-private summary span::after {
+  content: ' +';
+}
+.dash-chamber-private[open] summary span::after {
+  content: ' −';
+}
+.dash-chamber-private summary small {
+  font-size: 0.82rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.dash-chamber-details {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.dash-chamber-details h2 {
+  font-size: 0.85rem;
+  margin-bottom: 4px;
+}
+.dash-chamber-details ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dash-chamber-details li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.dash-chamber-details a {
+  color: var(--text);
+  text-decoration: underline;
+}
+.dash-chamber-details button {
+  justify-self: start;
+}
+@media (max-width: 700px) {
+  .dash-hero .dash-hero-actions {
+    margin-block-start: 9px;
+  }
+  .dash-hero .dash-hero-meta {
+    gap: 5px;
+  }
+}

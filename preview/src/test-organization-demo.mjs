@@ -37,7 +37,66 @@ test('training organizations keep scoped databases, membership and context separ
       ['demo-market'],
     );
     await call('data/parties', { status: 403 });
-    const alternate = await created('organizations', { name: 'سازمان مستقل تمرینی' });
+    // A separate creator-owned account does not receive a chamber until assigned.
+    const extraAccount = {
+      username: 'profile-demo-user',
+      password: 'Example-Profiles-Only-1405',
+      displayName: 'حساب تمرینی',
+    };
+    const account = await created('owner/accounts', extraAccount);
+    assert.equal(account.chamberCount, 0);
+    await created('owner/accounts', extraAccount, 409);
+    const protectedCreator = (await call('owner/accounts')).find((p) => p.platformAdmin);
+    await created(
+      'owner/accounts/' + protectedCreator.id,
+      { displayName: 'نام دیگر', active: false },
+      403,
+    );
+    await call('owner/backup', { status: 403, body: {} });
+    const chamberProfile = {
+      name: 'سازمان مستقل تمرینی',
+      hallNumber: '۰۳',
+      boothNumber: '۰۸',
+      address: 'نشانی ساختگی',
+      phones: [{ label: 'نمونه', number: '۰۹۱۲-۰۰۰۰۰۰۰' }],
+    };
+    const alternate = await created('organizations', chamberProfile);
+    const path = 'owner/organizations/' + alternate.id;
+    const initialDetails = await call(path);
+    assert.equal(initialDetails.organization.revision, 0);
+    assert.deepEqual(initialDetails.organization.profile.phones, [
+      { label: 'نمونه', number: '09120000000' },
+    ]);
+    assert.deepEqual(initialDetails.organization.profile.hallNumber, '۰۳');
+    const changedProfile = { ...chamberProfile, revision: 0, boothNumber: '۱۲' };
+    const edited = await created(path, changedProfile);
+    assert.equal(edited.revision, 1);
+    await created(path, changedProfile, 409);
+    await created(
+      path,
+      { ...changedProfile, revision: 1, image: 'data:image/svg+xml;base64,AAAA' },
+      400,
+    );
+    await created(path + '/members', { username: extraAccount.username, role: 'seller' });
+    const editedAccount = await created('owner/accounts/' + account.id, {
+      displayName: 'حساب ویرایش‌شده',
+      active: false,
+    });
+    assert.equal(editedAccount.chamberCount, 1);
+    const changedDetails = await call(path);
+    assert.equal(changedDetails.organization.profile.boothNumber, '۱۲');
+    assert.equal(
+      changedDetails.people.find((p) => p.username === extraAccount.username).active,
+      false,
+    );
+    assert.equal(
+      changedDetails.people.find((p) => p.username === extraAccount.username).displayName,
+      'حساب ویرایش‌شده',
+    );
+    assert(!changedDetails.members.some((p) => p.username === extraAccount.username));
+    await created('login', extraAccount, 401);
+    await created('owner/accounts/' + account.id, { displayName: 'حساب فعال', active: true });
+
     const switchTo = async (org) => {
       await created('context/organization', { id: org });
       const catalog = await call('context/years');
@@ -75,6 +134,13 @@ test('training organizations keep scoped databases, membership and context separ
     const yearPick = await created('context/year', { id: String(year) });
     assert.equal(yearPick.period.mode, 'work');
     context = yearPick.contextToken;
+    const creatorChamber = await call('dashboard/chamber');
+    assert.equal(creatorChamber.hallNumber, '۰۳');
+    assert.equal(creatorChamber.boothNumber, '۱۲');
+    assert.equal(creatorChamber.privateDetails.address, 'نشانی ساختگی');
+    assert.equal(creatorChamber.privateDetails.peopleCount, 2);
+    await call('dashboard/chamber', { token: old, status: 409 });
+
     await management('party', b);
     assert.deepEqual(
       (await call('data/parties')).map((p) => p.name),
@@ -100,6 +166,17 @@ test('training organizations keep scoped databases, membership and context separ
     await created('login', manager);
     await created('context/organization', { id: alternate.id });
     context = (await created('context/year', { id: String(year) })).contextToken;
+    const managerChamber = await call('dashboard/chamber');
+    assert.equal(managerChamber.boothNumber, '۱۲');
+    assert(!('privateDetails' in managerChamber));
+    await call('owner/accounts', { status: 403 });
+    await created(
+      'owner/accounts/' + account.id,
+      { displayName: 'تغییر غیرمجاز', active: false },
+      403,
+    );
+    await call('owner/backup', { status: 403, body: {} });
+    await created(path, { ...changedProfile, revision: 1 }, 403);
     await call('owner/organizations/' + alternate.id, { status: 403 });
     await call('owner/organizations/' + alternate.id + '/years', { status: 403, body: createYear });
     await call('owner/organizations/' + alternate.id + '/members', {

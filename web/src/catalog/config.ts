@@ -430,7 +430,7 @@ export type Page = {
 export const pages: Page[] = [
   {
     id: 'dashboard',
-    name: 'داشبورد',
+    name: 'میز کار',
     icon: 'gauge-high',
     blurb: 'خلاصهٔ فروش، ماندهٔ فاکتورها، موجودی و وضعیت روز کاری.',
     columns: [],

@@ -3,11 +3,19 @@ import { Router } from '@angular/router';
 import { names, ops, pages } from '../catalog/config';
 import { canRun, canViewPage, defaultGroup, groupsForRole } from '../catalog/navigation';
 import type { MenuItem } from '../catalog/navigation';
-import type { OwnerDetails, OwnerMembership, OwnerYear } from '../owner/workspace-owner';
+import type {
+  OwnerDetails,
+  OwnerMembership,
+  OwnerYear,
+  OwnerAccount,
+  OwnerAccountChange,
+} from '../owner/workspace-owner';
+import type { ChamberEdit } from '../owner/chamber-editor';
 import type { OrganizationChoice, WorkspaceIdentity, YearCatalog } from '../auth/workspace-entry';
 import { asIsoDate, parsePersianDate } from './persian-date';
 import type {
   DashboardData,
+  DashboardChamber,
   DashboardPlannerData,
   DashboardPlannerAction,
 } from '../pages/workspace-dashboard';
@@ -274,7 +282,7 @@ export class WorkspaceStore {
     { value: '58', label: 'رول حرارتی ۵۸ میلی‌متر' },
   ];
   readonly startChoices = [
-    { value: 'dashboard', label: 'داشبورد' },
+    { value: 'dashboard', label: 'میز کار' },
     { value: 'invoices', label: 'فروش روزانه (در صورت دسترسی)' },
   ];
   readonly navChoices = [
@@ -1222,7 +1230,30 @@ export class WorkspaceStore {
       }
     }
   }
+  dashboardChamber: DashboardChamber | null = null;
+  private chamberLoadSequence = 0;
+  async loadDashboardChamber() {
+    const context = currentRequestContext();
+    if (!context || this.page.id !== 'dashboard') return;
+    const seq = ++this.chamberLoadSequence;
+    try {
+      const detail: DashboardChamber = await api('dashboard/chamber');
+      if (seq === this.chamberLoadSequence && context === currentRequestContext())
+        this.dashboardChamber = detail;
+    } catch {
+      if (seq === this.chamberLoadSequence && context === currentRequestContext())
+        this.dashboardChamber = null;
+    } finally {
+      if (seq === this.chamberLoadSequence && context === currentRequestContext())
+        this.refreshView();
+    }
+  }
+  manageDashboardChamber() {
+    return this.openOwner(true);
+  }
+  private ownerFromDashboard = false;
   refreshDashboard() {
+    void this.loadDashboardChamber();
     void this.loadPlanner();
     return this.load();
   }
@@ -1230,14 +1261,21 @@ export class WorkspaceStore {
   ownerSelection = '';
   ownerDetails: OwnerDetails | null = null;
   ownerNotice = '';
+  ownerAccounts: OwnerAccount[] = [];
+  ownerAccountSaved = 0;
+  ownerChamberSaved = 0;
+  private async loadOwnerAccounts() {
+    this.ownerAccounts = await api('owner/accounts');
+  }
   private async fetchOwner(key: string) {
     this.ownerSelection = key;
     this.ownerDetails = null;
     if (key) this.ownerDetails = await api('owner/organizations/' + encodeURIComponent(key));
   }
-  async openOwner() {
+  async openOwner(fromDashboard = false) {
     if (!this.identity?.platformAdmin || (this.panel && !(await this.close(false)))) return;
     if (this.me && this.onMobile) this.navOpen = false;
+    this.ownerFromDashboard = fromDashboard;
     this.ownerPanel = true;
     this.ownerNotice = '';
     void this.router.navigateByUrl('/owner');
@@ -1245,24 +1283,32 @@ export class WorkspaceStore {
     return this.onboarding(async () => {
       this.organizations = await api('organizations');
       const target = this.identity?.organization?.id ?? this.organizations[0]?.id ?? '';
-      await this.fetchOwner(target);
+      await Promise.all([this.fetchOwner(target), this.loadOwnerAccounts()]);
     });
   }
   closeOwner() {
+    this.ownerFromDashboard = false;
+    this.ownerAccounts = [];
+    this.ownerAccountSaved = 0;
+    this.ownerChamberSaved = 0;
     this.ownerPanel = false;
     this.ownerDetails = null;
     this.ownerNotice = '';
     this.onboardingError = '';
   }
   backFromOwner() {
+    const fromDashboard = this.ownerFromDashboard;
     this.closeOwner();
+    if (this.me && this.page.id === 'dashboard') void this.loadDashboardChamber();
     void this.syncSessionRoute();
     requestAnimationFrame(() => {
-      const opener = this.me
-        ? this.navOpen
-          ? 'workspace-owner-entry'
-          : 'nav-toggle'
-        : 'onboarding-owner-entry';
+      const opener = fromDashboard
+        ? 'dash-chamber-summary'
+        : this.me
+          ? this.navOpen
+            ? 'workspace-owner-entry'
+            : 'nav-toggle'
+          : 'onboarding-owner-entry';
       document.getElementById(opener)?.focus();
     });
     if (this.identity?.organization && !this.identity?.period)
@@ -1276,13 +1322,45 @@ export class WorkspaceStore {
       await this.fetchOwner(key);
     });
   }
-  createOwnerOrg(name: string) {
+  saveOwnerChamber(change: ChamberEdit) {
     return this.onboarding(async () => {
       this.ownerNotice = '';
-      const fresh = await api('organizations', { name });
+      const route = change.id
+        ? 'owner/organizations/' + encodeURIComponent(change.id)
+        : 'organizations';
+      const saved = await api(route, {
+        ...change.draft,
+        ...(change.id ? { revision: change.revision } : {}),
+      });
+      this.ownerChamberSaved++;
+      const current = this.identity;
+      if (current?.organization && current.organization.id === saved.id)
+        this.identity = { ...current, organization: { ...current.organization, name: saved.name } };
       this.organizations = await api('organizations');
-      await this.fetchOwner(fresh.id);
-      this.ownerNotice = 'حجره ساخته شد.';
+      await this.fetchOwner(saved.id);
+      this.ownerNotice = change.id ? 'پروندهٔ حجره به‌روز شد.' : 'حجره ساخته شد.';
+    });
+  }
+  saveOwnerAccount(change: OwnerAccountChange) {
+    return this.onboarding(async () => {
+      this.ownerNotice = '';
+      const route =
+        change.mode === 'create'
+          ? 'owner/accounts'
+          : 'owner/accounts/' + encodeURIComponent(change.id);
+      const payload =
+        change.mode === 'create'
+          ? {
+              username: change.username,
+              displayName: change.displayName,
+              password: change.password,
+            }
+          : { displayName: change.displayName, active: change.active };
+      await api(route, payload);
+      this.ownerAccountSaved++;
+      await Promise.all([this.loadOwnerAccounts(), this.fetchOwner(this.ownerSelection)]);
+      this.ownerNotice =
+        change.mode === 'create' ? 'حساب ثبت شد؛ هنوز دسترسی حجره ندارد.' : 'حساب به‌روز شد.';
     });
   }
   assignOwner(member: OwnerMembership) {
@@ -1290,7 +1368,7 @@ export class WorkspaceStore {
       this.ownerNotice = '';
       const key = this.ownerSelection;
       await api('owner/organizations/' + encodeURIComponent(key) + '/members', member);
-      await this.fetchOwner(key);
+      await Promise.all([this.fetchOwner(key), this.loadOwnerAccounts()]);
       this.ownerNotice = 'دسترسی ثبت شد.';
     });
   }
@@ -1363,6 +1441,8 @@ export class WorkspaceStore {
     this.organizations = [];
     this.yearCatalog = null;
     this.closeOwner();
+    this.dashboardChamber = null;
+    this.chamberLoadSequence++;
     this.planner = null;
     this.plannerError = '';
     this.plannerLoading = false;
@@ -1485,7 +1565,10 @@ export class WorkspaceStore {
     if (this.onMobile) this.navOpen = false;
     this.rememberTab(p);
     if (!this.syncingRoute && !this.booting) await this.router.navigateByUrl('/' + p.id);
-    if (p.id === 'dashboard') void this.loadPlanner();
+    if (p.id === 'dashboard') {
+      void this.loadPlanner();
+      void this.loadDashboardChamber();
+    }
     await this.load();
     this.hydratedPage = p.id;
     return true;

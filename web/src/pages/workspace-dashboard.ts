@@ -12,7 +12,7 @@ import { FormsModule } from '@angular/forms';
 import { PersianDatePicker } from '../ui/persian-date-picker';
 import { Icon } from '../ui/icon';
 import { asIsoDate, parsePersianDate } from '../core/persian-date';
-import { amountWords, displayAmount, displayInteger, unitName } from '../core/locale';
+import { amountWords, displayAmount, displayInteger, faDigits, unitName } from '../core/locale';
 import type { CurrencyUnit } from '../core/locale';
 import type { Page } from '../catalog/config';
 
@@ -31,6 +31,17 @@ export type DashboardData = {
   trend: Daily[] | null;
   recent: Invoice[] | null;
   products: Stock[];
+};
+export type DashboardChamber = {
+  name: string;
+  hallNumber: string;
+  boothNumber: string;
+  image: string | null;
+  privateDetails?: {
+    address: string;
+    phones: { label: string; number: string }[];
+    peopleCount: number;
+  };
 };
 type PersonalNote = { id: string; text: string; noteDay: string; reminderOn: string | null };
 type DueCheque = {
@@ -102,6 +113,12 @@ const dateAtNoon = (day: string) => new Date(day + 'T12:00:00Z');
 })
 export class WorkspaceDashboard implements OnChanges, OnDestroy {
   @Input() data: DashboardData | null = null;
+  @Input() chamber: DashboardChamber | null = null;
+  @Input() chamberName = '';
+  @Output() manageChamber = new EventEmitter<void>();
+  digits(value: unknown) {
+    return faDigits(value);
+  }
   @Input() pages: Page[] = [];
   @Input() unit: CurrencyUnit = 'rial';
   @Input() showWords = true;

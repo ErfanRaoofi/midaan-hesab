@@ -50,3 +50,12 @@ These rules apply to this repository. Developer coordination is in this file; ta
 - Version source and docs on `main`; publish only the generated training output to `gh-pages` when a demo release is in scope. Do not publish production data or secrets, or overwrite unrelated repository changes.
 
 - For the seven-day dashboard cheque alert, test a 101-row fixture (including outgoing day six), excluded day seven and cleared controls, truthful total, all pages without duplicates, and no data or count for nonfinancial roles. Keep the pager inside the existing card.
+
+
+## Release integration guards
+
+- Preserve the layered Angular Router and NestJS source, current themes, local FaNum fonts and local icons. Do not replace the new shell by cherry-picking legacy flat source paths.
+- Restore and test independent creator accounts: registration creates no membership; only explicit role assignment grants a chamber. Deactivation revokes sessions without deleting existing membership. Enforce creator-only endpoints and reject edits to the creator account itself.
+- Booth profile writes are version-checked and creator-only. Named contact numbers are descriptive, not identities or privileges. Thumbnail uploads must remain bounded and local. For the dashboard, expose only name, hall/stall and the thumbnail to ordinary staff; creator receives private address, contacts and count from the server. Discard in-flight responses from a previous workspace.
+- The in-app PostgreSQL backup is creator-only and pilot-only. Require current password and same-origin POST; never send a plaintext archive or active sessions. Never expose a restore-to-production button. Test decrypt/restore using a separate synthetic database and a matching PostgreSQL client.
+- Use the repository-only release runbook. Before publishing, verify the live SHA and stack ownership, and pin a single candidate that preserves features from prior releases. Prove proxy routing after app recreation and a representative HTTPS backup download/restore in isolated staging. Preserve the production database, volume and existing services.

@@ -41,7 +41,7 @@ try {
   await page.getByRole('button', { name: 'ورود به میز کار' }).click();
   await page.locator('[data-org="local"]').click();
   await page.getByRole('button', { name: 'ورود برای تنظیم سال مالی' }).click();
-  await page.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await page.locator('m-workspace-dashboard #workspace-title').waitFor();
   await localLogo(page.locator('.nav .brand-mark'));
   await page
     .locator('.quick-pages')
@@ -94,10 +94,10 @@ try {
   await combo.fill('خریدار آموزش');
   await page.keyboard.press('Enter');
   assert.equal(await combo.inputValue(), 'خریدار آموزش');
-  await page.getByRole('combobox', { name: 'بار ردیف 1' }).fill('بار ' + lot.id + ' ·');
+  await page.getByRole('combobox', { name: 'بار ردیف ۱' }).fill('بار ' + lot.id + ' ·');
   await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'وزن ردیف 1' }).fill('۲۵٫۵');
-  await page.getByRole('textbox', { name: 'نرخ ردیف 1' }).fill('۱۲۰٬۰۰۰');
+  await page.getByRole('textbox', { name: 'وزن ردیف ۱' }).fill('۲۵٫۵');
+  await page.getByRole('textbox', { name: 'نرخ ردیف ۱' }).fill('۱۲۰٬۰۰۰');
   await page.keyboard.press('Enter');
   assert.equal(
     await page.getByRole('heading', { name: 'فاکتور فروش جدید' }).count(),
@@ -109,13 +109,13 @@ try {
     .filter({ hasText: '＋ ردیف' })
     .focus();
   await page.keyboard.press('Enter');
-  await page.getByRole('combobox', { name: 'بار ردیف 2' }).fill('بار ' + lot.id + ' ·');
+  await page.getByRole('combobox', { name: 'بار ردیف ۲' }).fill('بار ' + lot.id + ' ·');
   await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'وزن ردیف 2' }).fill('۴٫۵');
-  await page.getByRole('textbox', { name: 'نرخ ردیف 2' }).fill('۱۲۰۰۰۰');
+  await page.getByRole('textbox', { name: 'وزن ردیف ۲' }).fill('۴٫۵');
+  await page.getByRole('textbox', { name: 'نرخ ردیف ۲' }).fill('۱۲۰۰۰۰');
   await page.reload();
   await page.getByRole('heading', { name: 'فاکتور فروش جدید' }).waitFor();
-  assert.equal(await page.getByRole('textbox', { name: 'وزن ردیف 2' }).inputValue(), '۴٫۵');
+  assert.equal(await page.getByRole('textbox', { name: 'وزن ردیف ۲' }).inputValue(), '۴٫۵');
   if (process.env.MIDAAN_SCREENSHOT) await page.screenshot({ path: process.env.MIDAAN_SCREENSHOT });
   await page.keyboard.press('Control+Shift+Enter');
   await page.getByRole('heading', { name: 'فاکتور فروش', exact: true, level: 2 }).waitFor();
@@ -137,7 +137,7 @@ try {
   await page.emulateMedia({ media: 'screen' });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await page.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor({ timeout: 20000 });
+  await page.locator('m-workspace-dashboard #workspace-title').waitFor({ timeout: 20000 });
   assert(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     'mobile width should fit',
@@ -169,14 +169,14 @@ try {
   await phone.getByRole('button', { name: /فاکتور جدید/ }).tap();
   await phone.getByRole('button', { name: 'فهرست خریدار', exact: true }).tap();
   await phone.getByRole('option', { name: 'خریدار آموزش', exact: true }).tap();
-  const stockToggle = phone.getByRole('button', { name: 'فهرست بار ردیف 1', exact: true });
+  const stockToggle = phone.getByRole('button', { name: 'فهرست بار ردیف ۱', exact: true });
   await stockToggle.tap();
   await phone
     .getByRole('option', {
       name: new RegExp('^بار ' + new Intl.NumberFormat('fa-IR').format(Number(lot.id)) + ' ·'),
     })
     .tap();
-  await phone.getByRole('button', { name: 'توزین ردیف 1' }).tap();
+  await phone.getByRole('button', { name: 'توزین ردیف ۱' }).tap();
   await phone.getByRole('textbox', { name: 'وزن ناخالص', exact: true }).fill('3.٢5');
   assert.equal(
     await phone.getByRole('textbox', { name: 'وزن ناخالص', exact: true }).inputValue(),
@@ -185,16 +185,16 @@ try {
   await phone.getByRole('textbox', { name: 'وزن ظرف', exact: true }).fill('۰٫۷۵');
   await phone.getByRole('button', { name: 'اعمال وزن خالص' }).tap();
   await phone.waitForFunction(
-    () => document.querySelector('input[aria-label="وزن ردیف 1"]')?.value === '۲٫۵',
+    () => document.querySelector('input[aria-label="وزن ردیف ۱"]')?.value === '۲٫۵',
     undefined,
     { timeout: 5000 },
   );
-  await phone.getByRole('textbox', { name: 'نرخ ردیف 1' }).fill('۱۲۰۰۰۰');
+  await phone.getByRole('textbox', { name: 'نرخ ردیف ۱' }).fill('۱۲۰۰۰۰');
   await phone
     .getByRole('button', { name: 'ردیف', exact: false })
     .filter({ hasText: '＋ ردیف' })
     .tap();
-  await phone.getByRole('button', { name: 'حذف ردیف 2', exact: true }).tap();
+  await phone.getByRole('button', { name: 'حذف ردیف ۲', exact: true }).tap();
   await phone.getByRole('button', { name: /ثبت قطعی/ }).tap();
   await phone.getByRole('heading', { name: 'فاکتور فروش', exact: true, level: 2 }).waitFor();
   assert.match(await phone.locator('#print-area').innerText(), /۳۰۰٬۰۰۰/);

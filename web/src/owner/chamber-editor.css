@@ -1,0 +1,135 @@
+:host {
+  display: block;
+  height: 100%;
+}
+.chamber-editor {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.chamber-editor-head,
+.chamber-editor-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: clamp(14px, 4vw, 25px);
+  background: #eff6ed;
+}
+.chamber-editor-head {
+  justify-content: space-between;
+  border-block-end: 1px solid #d5e0d7;
+}
+.chamber-editor-head small {
+  color: #3f6556;
+  font-weight: bold;
+}
+.chamber-editor-head h2 {
+  color: #143e32;
+  font-size: clamp(1.35rem, 4vw, 1.9rem);
+}
+.chamber-close {
+  font-size: 1.35rem;
+  inline-size: 44px;
+  block-size: 44px;
+  padding: 0;
+}
+.chamber-editor-body {
+  padding: clamp(14px, 4vw, 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.chamber-fieldset {
+  padding: 11px 12px 14px;
+  border: 1px solid #d6e5db;
+  border-radius: 11px;
+  margin: 0 0 16px;
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+.chamber-fieldset legend {
+  padding-inline: 6px;
+  color: #1c523f;
+  font-weight: 800;
+}
+.chamber-fieldset label {
+  display: block;
+  color: #193e33;
+  font-weight: bold;
+}
+.chamber-fieldset small,
+.chamber-fieldset p {
+  color: #47685a;
+  font-size: 0.82rem;
+}
+.chamber-fieldset input,
+.chamber-fieldset textarea {
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+}
+.chamber-fieldset input[type='file'] {
+  height: auto;
+  padding: 7px;
+  white-space: normal;
+}
+.chamber-fieldset textarea {
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid #c9d8ce;
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+}
+.chamber-fieldset .ghost {
+  justify-self: start;
+  min-height: 44px;
+}
+.chamber-pair,
+.chamber-phone {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.chamber-phone {
+  padding: 8px;
+  border: 1px solid #dbe8df;
+  border-radius: 8px;
+  background: #f8fbf8;
+}
+.chamber-phone .chamber-remove {
+  grid-column: 1/-1;
+  color: #783c30;
+  justify-self: end;
+}
+.chamber-editor-photo {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: contain;
+  background: #f1f5ee;
+  border-radius: 9px;
+}
+.chamber-editor-foot {
+  border-block-start: 1px solid #d5e0d7;
+  background: #f8faf5;
+  flex-wrap: wrap;
+  padding-block-end: max(14px, env(safe-area-inset-bottom));
+}
+.chamber-editor-foot button {
+  min-height: 44px;
+}
+.chamber-warning {
+  padding: 9px;
+  margin-block-end: 10px;
+  border: 1px solid #ecd6ac;
+  border-radius: 9px;
+  background: #fff2da;
+  color: #643d20;
+}
+.chamber-warning div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-block-start: 7px;
+}

@@ -7,14 +7,19 @@ import { WorkspaceStore } from '../core/workspace.store';
   imports: [WorkspaceOwner],
   template: ` <span hidden>{{ ws.viewStamp() }}</span>
     <m-workspace-owner
+      [backupEnabled]="ws.pilot && !ws.demo && !ws.train"
       [organizations]="ws.organizations"
+      [accounts]="ws.ownerAccounts"
+      [accountSaved]="ws.ownerAccountSaved"
+      [chamberSaved]="ws.ownerChamberSaved"
       [selected]="ws.ownerSelection"
       [details]="ws.ownerDetails"
       [busy]="ws.onboardingBusy"
       [error]="ws.onboardingError"
       [notice]="ws.ownerNotice"
       (choose)="ws.selectOwner($event)"
-      (createOrg)="ws.createOwnerOrg($event)"
+      (saveChamber)="ws.saveOwnerChamber($event)"
+      (saveAccount)="ws.saveOwnerAccount($event)"
       (assign)="ws.assignOwner($event)"
       (createYear)="ws.createOwnerYear($event)"
       (back)="ws.backFromOwner()"

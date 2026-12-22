@@ -11,7 +11,7 @@
       ><button type="button" class="ghost" (click)="signOut.emit()" [disabled]="busy">خروج</button>
     </div>
   </header>
-  @if (error || inputError) {
+  @if (!accountEditor && !chamberEdit && (error || inputError)) {
     <p class="alert" role="alert">{{ inputError || error }}</p>
   }
   @if (notice) {
@@ -21,99 +21,478 @@
     <nav class="owner-nav" aria-label="منوی تنظیمات سازنده">
       <h2>مدیریت سامانه</h2>
       @for (section of sections; track section.id) {
-        <button
-          class="owner-nav-item"
-          type="button"
-          [attr.aria-current]="activeSection === section.id ? 'page' : null"
-          [disabled]="busy"
-          (click)="selectSection(section.id)"
-          [attr.aria-label]="section.label"
-        >
-          <span class="owner-nav-icon" aria-hidden="true"><m-icon [name]="section.icon" /></span>
-          <span class="owner-nav-copy"
-            ><strong>{{ section.label }}</strong
-            ><small>{{ section.description }}</small></span
+        @if (section.id !== 'backup' || backupEnabled) {
+          <button
+            class="owner-nav-item"
+            type="button"
+            [attr.aria-current]="activeSection === section.id ? 'page' : null"
+            [disabled]="busy"
+            (click)="selectSection(section.id)"
+            [attr.aria-label]="section.label"
           >
-        </button>
+            <span class="owner-nav-icon" aria-hidden="true"><m-icon [name]="section.icon" /></span>
+            <span class="owner-nav-copy"
+              ><strong>{{ section.label }}</strong
+              ><small>{{ section.description }}</small></span
+            >
+          </button>
+        }
       }
     </nav>
     <div class="owner-main">
-      <section class="owner-context" aria-label="حجرهٔ مورد مدیریت">
-        <label for="owner-org-select">حجرهٔ مورد مدیریت</label>
-        <m-select
-          label="حجرهٔ مورد مدیریت"
-          [options]="organizationChoices"
-          [value]="selected"
-          [disabled]="busy || !organizations.length"
-          (valueChange)="choose.emit($event)"
-        />
-      </section>
-      @if (activeSection === 'chambers') {
-        <section class="owner-card" aria-labelledby="owner-org-title">
-          <h2 id="owner-org-title">حجره‌ها</h2>
-          <p>
-            حجرهٔ تازه بسازید؛ بعد از انتخاب آن، اعضا و سال مالی را از منوی همین پنل مدیریت کنید.
-          </p>
-          <form (ngSubmit)="create()" class="owner-form">
-            <label for="owner-new-org">نام حجرهٔ جدید</label
-            ><input
-              id="owner-new-org"
-              name="newOrg"
-              [(ngModel)]="newOrg"
-              maxlength="90"
-              autocomplete="off"
-              [disabled]="busy"
-              required
-            />
-            <button class="primary" type="submit" [disabled]="busy || !newOrg.trim()">
-              ساخت حجره
-            </button>
-          </form>
+      @if (activeSection !== 'accounts' && activeSection !== 'backup') {
+        <section class="owner-context" aria-label="حجرهٔ مورد مدیریت">
+          <label for="owner-org-select">حجرهٔ مورد مدیریت</label>
+          <m-select
+            label="حجرهٔ مورد مدیریت"
+            [options]="organizationChoices"
+            [value]="selected"
+            [disabled]="busy || !organizations.length"
+            (valueChange)="choose.emit($event)"
+          />
         </section>
+      }
+      @if (activeSection === 'accounts') {
+        <section class="owner-card account-directory" aria-labelledby="owner-accounts-title">
+          <header class="account-hero">
+            <div>
+              <span class="account-eyebrow">مدیریت سامانه / کاربران</span>
+              <h2 id="owner-accounts-title">کاربران سامانه</h2>
+              <p>
+                حساب‌ها را اینجا بسازید و ویرایش کنید. نقش هر کاربر جداگانه برای هر حجره تعیین
+                می‌شود.
+              </p>
+            </div>
+            <button
+              id="owner-account-add"
+              class="primary account-add"
+              type="button"
+              [disabled]="busy"
+              (click)="editAccount(undefined, $event)"
+            >
+              <span aria-hidden="true">＋</span> ثبت کاربر جدید
+            </button>
+          </header>
+          <div class="account-toolbar">
+            <div class="account-search">
+              <label for="owner-account-search">جست‌وجوی کاربران</label>
+              <div class="account-search-field">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                >
+                  <circle cx="10.5" cy="10.5" r="6" />
+                  <path d="m15 15 5 5" />
+                </svg>
+                <input
+                  id="owner-account-search"
+                  [(ngModel)]="accountSearch"
+                  placeholder="نام یا نام کاربری"
+                  autocomplete="off"
+                />
+              </div>
+            </div>
+            <div class="account-filter">
+              <label for="owner-account-filter">وضعیت حساب</label>
+              <m-select
+                label="وضعیت حساب"
+                [value]="accountFilter"
+                [options]="[
+                  { value: 'all', label: 'همه' },
+                  { value: 'active', label: 'فعال' },
+                  { value: 'inactive', label: 'غیرفعال' },
+                ]"
+                (valueChange)="accountFilter = $any($event)"
+              />
+            </div>
+            <small class="account-count" role="status"
+              >{{ number(visibleAccounts.length) }} از {{ number(accounts.length) }} حساب</small
+            >
+          </div>
+          <ul class="account-list" aria-label="فهرست کاربران">
+            @for (a of visibleAccounts; track a.id) {
+              <li class="account-row">
+                <div class="account-person">
+                  <span
+                    class="account-avatar"
+                    [class.account-avatar-owner]="a.platformAdmin"
+                    aria-hidden="true"
+                    >{{ accountInitial(a) }}</span
+                  >
+                  <div class="account-identity">
+                    <strong>{{ a.displayName || a.username }}</strong>
+                    <small
+                      ><bdi dir="ltr">{{ '@' + a.username }}</bdi></small
+                    >
+                  </div>
+                </div>
+                <div class="account-access">
+                  <span
+                    class="account-status"
+                    [class.account-status-owner]="a.platformAdmin"
+                    [class.account-status-inactive]="!a.active"
+                    >{{
+                      a.platformAdmin ? 'سازندهٔ سامانه' : a.active ? 'حساب فعال' : 'حساب غیرفعال'
+                    }}</span
+                  >
+                  @if (!a.platformAdmin) {
+                    <small>{{
+                      a.chamberCount ? number(a.chamberCount) + ' حجره' : 'بدون دسترسی به حجره'
+                    }}</small>
+                  }
+                </div>
+                @if (!a.platformAdmin) {
+                  <div class="owner-account-actions">
+                    <button
+                      class="ghost account-edit"
+                      type="button"
+                      [disabled]="busy"
+                      (click)="editAccount(a, $event)"
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                      >
+                        <path d="m15 5 4 4M4 20l5-.8L20 8l-4-4L5 15z" /></svg
+                      >ویرایش حساب
+                    </button>
+                    @if (a.active) {
+                      <button
+                        class="ghost account-assign"
+                        type="button"
+                        [disabled]="busy"
+                        (click)="goMembership(a)"
+                      >
+                        تخصیص دسترسی <span aria-hidden="true">←</span>
+                      </button>
+                    }
+                  </div>
+                }
+              </li>
+            } @empty {
+              <li class="account-empty">
+                <strong>{{ busy ? 'در حال دریافت کاربران…' : 'حسابی پیدا نشد' }}</strong>
+                @if (!busy) {
+                  <span>جست‌وجو یا فیلتر وضعیت را تغییر دهید.</span>
+                  @if (accountSearch || accountFilter !== 'all') {
+                    <button type="button" class="ghost" (click)="clearAccountFilters()">
+                      پاک‌کردن فیلترها
+                    </button>
+                  }
+                }
+              </li>
+            }
+          </ul>
+        </section>
+        <dialog
+          #accountDialog
+          class="account-drawer"
+          aria-labelledby="account-editor-title"
+          (cancel)="cancelAccount($event)"
+        >
+          @if (accountEditor) {
+            <form class="account-editor" (ngSubmit)="account()">
+              <header class="account-editor-head">
+                <div>
+                  <span class="account-eyebrow">مدیریت کاربران</span>
+                  <h2 id="account-editor-title">
+                    {{ accountEditor === 'create' ? 'ثبت کاربر جدید' : 'ویرایش حساب' }}
+                  </h2>
+                </div>
+                <button
+                  class="ghost account-close"
+                  type="button"
+                  aria-label="بستن فرم"
+                  (click)="cancelAccount()"
+                  [disabled]="busy"
+                >
+                  ×
+                </button>
+              </header>
+              <div class="account-editor-body">
+                @if (inputError || error) {
+                  <p class="alert" role="alert">{{ inputError || error }}</p>
+                }
+                @if (discardAccount) {
+                  <div class="account-warning" role="group" aria-labelledby="account-discard-label">
+                    <strong id="account-discard-label"
+                      >تغییرات ذخیره نشده‌اند. فرم بسته شود؟</strong
+                    >
+                    <div class="owner-account-actions">
+                      <button
+                        id="owner-account-continue"
+                        class="ghost"
+                        type="button"
+                        (click)="continueAccount()"
+                      >
+                        ادامهٔ ویرایش
+                      </button>
+                      <button class="ghost" type="button" (click)="resetAccount()">
+                        بستن بدون ذخیره
+                      </button>
+                    </div>
+                  </div>
+                }
+                @if (accountEditor === 'create') {
+                  <label for="owner-account-username">نام کاربری ورود</label>
+                  <input
+                    id="owner-account-username"
+                    name="accountUsername"
+                    [(ngModel)]="accountUsername"
+                    maxlength="40"
+                    dir="ltr"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    autocomplete="off"
+                    [disabled]="busy"
+                    required
+                    aria-describedby="account-username-help"
+                  />
+                  <small id="account-username-help"
+                    >۳ تا ۴۰ نویسهٔ انگلیسی. پس از ثبت تغییر نمی‌کند.</small
+                  >
+                } @else {
+                  <div class="account-locked">
+                    <span>نام کاربری ورود</span
+                    ><strong
+                      ><bdi dir="ltr">{{ accountUsername }}</bdi></strong
+                    ><small>برای حفظ سابقه، نام کاربری تغییر نمی‌کند.</small>
+                  </div>
+                }
+                <label for="owner-account-display">نام نمایشی <small>(اختیاری)</small></label>
+                <input
+                  id="owner-account-display"
+                  name="displayName"
+                  [(ngModel)]="displayName"
+                  maxlength="80"
+                  [disabled]="busy"
+                  placeholder="مثلاً مریم احمدی"
+                />
+                @if (accountEditor === 'create') {
+                  <label for="owner-account-password">رمز اولیه</label>
+                  <input
+                    id="owner-account-password"
+                    name="accountPassword"
+                    type="password"
+                    dir="ltr"
+                    [(ngModel)]="accountPassword"
+                    maxlength="200"
+                    autocomplete="new-password"
+                    [disabled]="busy"
+                    required
+                    aria-describedby="account-password-help"
+                  />
+                  <small id="account-password-help"
+                    >حداقل ۱۲ نویسه. حساب تازه هنوز به هیچ حجره‌ای دسترسی ندارد.</small
+                  >
+                } @else {
+                  <label for="owner-account-status">وضعیت ورود</label>
+                  <select
+                    id="owner-account-status"
+                    name="accountActive"
+                    [(ngModel)]="accountActive"
+                    [disabled]="busy"
+                    aria-describedby="account-status-help"
+                  >
+                    <option [ngValue]="true">فعال</option>
+                    <option [ngValue]="false">غیرفعال</option>
+                  </select>
+                  <small id="account-status-help" [class.account-warning]="!accountActive"
+                    >با غیرفعال‌کردن حساب، نشست‌های ورود بسته می‌شوند. نقش‌ها و سابقه باقی
+                    می‌مانند.</small
+                  >
+                }
+              </div>
+              <footer class="owner-account-actions account-editor-footer">
+                <button class="primary" type="submit" [disabled]="busy || discardAccount">
+                  {{ busy ? 'در حال ذخیره…' : 'ذخیرهٔ حساب' }}
+                </button>
+                <button class="ghost" type="button" (click)="cancelAccount()" [disabled]="busy">
+                  انصراف
+                </button>
+              </footer>
+            </form>
+          }
+        </dialog>
+      } @else if (activeSection === 'chambers') {
+        <section class="owner-card chamber-profile" aria-labelledby="owner-org-title">
+          <header class="chamber-profile-head">
+            <div>
+              <span class="account-eyebrow">مدیریت سامانه / حجره‌ها</span>
+              <h2 id="owner-org-title">پروندهٔ حجره‌ها</h2>
+              <p>مشخصات، تماس‌ها و اعضای هر حجره در یک جا.</p>
+            </div>
+            <button
+              id="owner-add-chamber"
+              class="primary"
+              type="button"
+              [disabled]="busy"
+              (click)="openChamber(false, $event)"
+            >
+              ＋ ثبت حجره جدید
+            </button>
+          </header>
+          @if (details; as current) {
+            <div class="chamber-profile-body">
+              <div class="chamber-profile-identity">
+                @if (current.organization.profile.image) {
+                  <img
+                    [src]="current.organization.profile.image"
+                    alt="تصویر غرفه"
+                    width="144"
+                    height="100"
+                  />
+                } @else {
+                  <span class="chamber-photo-placeholder" aria-hidden="true">▦</span>
+                }
+                <div>
+                  <small>حجرهٔ انتخابی</small>
+                  <h3>{{ current.organization.name }}</h3>
+                  <div class="owner-account-actions">
+                    <button
+                      type="button"
+                      class="ghost account-edit"
+                      [disabled]="busy"
+                      (click)="openChamber(true, $event)"
+                    >
+                      ویرایش حجره
+                    </button>
+                    <button
+                      type="button"
+                      class="ghost"
+                      [disabled]="busy"
+                      (click)="choose.emit(selected)"
+                    >
+                      تازه‌سازی پرونده
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <dl class="chamber-meta">
+                <div>
+                  <dt>شماره تالار</dt>
+                  <dd>{{ digits(current.organization.profile.hallNumber) || 'ثبت نشده' }}</dd>
+                </div>
+                <div>
+                  <dt>شماره غرفه</dt>
+                  <dd>{{ digits(current.organization.profile.boothNumber) || 'ثبت نشده' }}</dd>
+                </div>
+                <div class="chamber-address">
+                  <dt>آدرس</dt>
+                  <dd>{{ current.organization.profile.address || 'ثبت نشده' }}</dd>
+                </div>
+              </dl>
+              <section class="chamber-contacts" aria-labelledby="chamber-contacts-title">
+                <h3 id="chamber-contacts-title">شماره‌های تماس</h3>
+                <ul class="owner-items" aria-label="تماس‌های حجره">
+                  @for (p of current.organization.profile.phones; track p.number) {
+                    <li>
+                      <strong>{{ p.label }}</strong><a [href]="'tel:' + p.number" dir="ltr">{{
+                        digits(p.number)
+                      }}</a>
+                    </li>
+                  } @empty {
+                    <li>هنوز شماره‌ای ثبت نشده است.</li>
+                  }
+                </ul>
+              </section>
+              <section class="chamber-contacts" aria-labelledby="chamber-people-title">
+                <div class="chamber-people-head">
+                  <h3 id="chamber-people-title">
+                    افراد متصل <small>{{ number(current.people.length) }} نفر</small>
+                  </h3>
+                  <button
+                    class="ghost"
+                    type="button"
+                    [disabled]="busy"
+                    (click)="selectSection('members')"
+                  >
+                    مدیریت دسترسی‌های این حجره
+                  </button>
+                </div>
+                <ul class="owner-items" aria-label="افراد متصل به حجره">
+                  @for (p of current.people; track p.username) {
+                    <li>
+                      <div>
+                        <strong>{{ p.displayName || p.username }}</strong>
+                        @if (p.displayName) {
+                          <small
+                            ><bdi>{{ p.username }}</bdi></small
+                          >
+                        }
+                      </div>
+                      <span
+                        >{{ roleLabel(p.role) }}
+                        @if (!p.active) {
+                          <small class="account-status account-status-inactive">حساب غیرفعال</small>
+                        }
+                      </span>
+                    </li>
+                  } @empty {
+                    <li>کاربری به این حجره متصل نیست.</li>
+                  }
+                </ul>
+                <p>شماره‌های تماس به‌تنهایی دسترسی ایجاد نمی‌کنند.</p>
+              </section>
+            </div>
+          } @else {
+            <p class="chamber-none">
+              {{
+                busy
+                  ? 'در حال دریافت پرونده…'
+                  : 'برای دیدن پرونده، یک حجره را انتخاب کنید یا حجرهٔ تازه بسازید.'
+              }}
+            </p>
+          }
+        </section>
+        <dialog
+          #chamberDialog
+          class="account-drawer chamber-drawer"
+          aria-labelledby="owner-chamber-editor-title"
+          (cancel)="cancelChamber($event)"
+        >
+          @if (chamberEdit; as editor) {
+            <m-chamber-editor
+              [draft]="editor.draft"
+              [editing]="!!editor.id"
+              [busy]="busy"
+              [error]="inputError || error"
+              [discarding]="discardChamber"
+              (save)="writeChamber()"
+              (cancel)="cancelChamber()"
+              (discard)="resetChamber()"
+              (continueEditing)="continueChamber()"
+            />
+          }
+        </dialog>
+      } @else if (activeSection === 'backup' && backupEnabled) {
+        <m-owner-backup />
       } @else if (details; as current) {
         @if (activeSection === 'members') {
           <section class="owner-card" aria-labelledby="owner-member-title">
             <h2 id="owner-member-title">اعضا و دسترسی‌ها</h2>
             <p>{{ current.organization.name }}</p>
             <form (ngSubmit)="member()" class="owner-form">
-              <label for="owner-member-mode">نوع حساب</label>
-              <m-select
-                label="نوع حساب"
-                [options]="accountModeChoices"
-                [value]="accountMode"
-                [disabled]="busy"
-                (valueChange)="setAccountMode($event)"
-              />
               <label for="owner-member-name">نام کاربری عضو</label
-              ><input
-                id="owner-member-name"
-                name="username"
-                [(ngModel)]="username"
-                dir="ltr"
-                autocapitalize="off"
-                autocomplete="off"
-                maxlength="40"
+              ><m-select
+                label="نام کاربری عضو"
+                [value]="username"
+                [options]="accountChoices"
                 [disabled]="busy"
-                required
+                (valueChange)="username = $event"
               />
-              @if (newAccount) {
-                <label for="owner-member-password">رمز اولیه (حداقل ۱۲ نویسه)</label
-                ><input
-                  id="owner-member-password"
-                  name="password"
-                  [(ngModel)]="password"
-                  type="password"
-                  autocomplete="new-password"
-                  maxlength="200"
-                  [disabled]="busy"
-                  required
-                />
-              }
+              <p>حساب تازه را در بخش «کاربران» بسازید؛ اینجا فقط نقش همین حجره تغییر می‌کند.</p>
               <label for="owner-member-role">نقش عضو</label
               ><m-select
                 label="نقش عضو"
-                [options]="roles"
                 [value]="role"
+                [options]="roles"
                 [disabled]="busy"
                 (valueChange)="role = $event"
               />

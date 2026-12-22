@@ -1,6 +1,9 @@
 <span hidden>{{ viewStamp() }}</span>
 <m-workspace-dashboard
   [data]="ws.dashboard"
+  [chamber]="ws.dashboardChamber"
+  [chamberName]="ws.identity?.organization?.name || ''"
+  (manageChamber)="ws.manageDashboardChamber()"
   [pages]="ws.quickPages"
   [unit]="ws.unit"
   [showWords]="ws.showWords"

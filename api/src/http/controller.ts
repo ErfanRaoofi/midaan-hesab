@@ -1,3 +1,4 @@
+import { downloadDatabaseBackup } from '../platform/database-backup.js';
 import { dashboardPlanner } from '../domain/dashboard-planner.js';
 import { readPartnershipLotAssignment } from '../domain/partnership-lot.js';
 import {
@@ -67,7 +68,7 @@ export class Api {
     @Res({ passthrough: true }) res: Response,
     @Body() b: any,
   ) {
-    if (pilot) throw new ForbiddenException('در محیط عملیاتی، مدیر غرفه حساب می‌سازد.');
+    if (pilot) throw new ForbiddenException('در محیط عملیاتی، سازندهٔ سامانه حساب می‌سازد.');
     limit(r.ip ?? 'local');
     const result = await tenant.register(b);
     await tenant.logout(r);
@@ -102,8 +103,55 @@ export class Api {
       safeError(e);
     }
   }
+  @Post('owner/backup') async ownerBackup(
+    @Req() r: Request,
+    @Res() res: Response,
+    @Body() b: unknown,
+  ) {
+    await downloadDatabaseBackup({
+      enabled: pilot && secure,
+      databaseUrl: process.env.DATABASE_URL!,
+      request: r,
+      response: res,
+      body: b,
+      authorize: (p) => tenant.authorizeBackup(r, p),
+      limit: () => limit('backup:' + (r.ip ?? 'local')),
+    });
+  }
+  @Get('owner/accounts') ownerAccounts(@Req() r: Request) {
+    return tenant.ownerAccounts(r);
+  }
+  @Post('owner/accounts') async ownerCreateAccount(@Req() r: Request, @Body() b: any) {
+    try {
+      return await tenant.ownerCreateAccount(r, b);
+    } catch (e) {
+      safeError(e);
+    }
+  }
+  @Post('owner/accounts/:id') async ownerEditAccount(
+    @Req() r: Request,
+    @Param('id') target: string,
+    @Body() b: any,
+  ) {
+    try {
+      return await tenant.ownerEditAccount(r, target, b);
+    } catch (e) {
+      safeError(e);
+    }
+  }
   @Get('owner/organizations/:org') ownerDetails(@Req() r: Request, @Param('org') org: string) {
     return tenant.ownerDetails(r, org);
+  }
+  @Post('owner/organizations/:org') async ownerEditOrganization(
+    @Req() r: Request,
+    @Param('org') org: string,
+    @Body() b: any,
+  ) {
+    try {
+      return await tenant.ownerEditOrganization(r, org, b);
+    } catch (e) {
+      safeError(e);
+    }
   }
   @Post('owner/organizations/:org/members') async ownerAssign(
     @Req() r: Request,
@@ -135,6 +183,9 @@ export class Api {
   }
   @Post('context/year') year(@Req() r: Request, @Body() b: any) {
     return tenant.pickYear(r, b);
+  }
+  @Get('dashboard/chamber') dashboardChamber(@Req() r: Request) {
+    return tenant.dashboardChamber(r);
   }
   @Get('dashboard-planner') planner(@Req() r: Request, @Query('chequePage') page?: string) {
     return tenant.work(r, 'read', async ({ c, a }) => dashboardPlanner(c, a, page));

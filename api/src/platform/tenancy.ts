@@ -5,6 +5,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { readFile, readdir } from 'node:fs/promises';
 import { choice, fail, id, string } from '../shared/core.js';
+import { chamberFields, chamberRevision, emptyChamberProfile } from '../domain/chamber-profile.js';
 import { executeFiscal, fiscalStatusSql, fiscalYearsSql } from '../domain/fiscal.js';
 
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -117,11 +118,14 @@ export class Tenancy {
       digest text NOT NULL, active boolean NOT NULL DEFAULT true, platform_admin boolean NOT NULL DEFAULT false,
       created_at timestamptz NOT NULL DEFAULT now()
     );
+    ALTER TABLE midaan_identity.account ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '';
     CREATE UNIQUE INDEX IF NOT EXISTS midaan_only_platform_owner ON midaan_identity.account(platform_admin) WHERE platform_admin;
     CREATE TABLE IF NOT EXISTS midaan_identity.organization(
       id text PRIMARY KEY, name text NOT NULL, schema_name text NOT NULL UNIQUE,
       owner_account bigint REFERENCES midaan_identity.account, created_at timestamptz NOT NULL DEFAULT now()
     );
+    ALTER TABLE midaan_identity.organization ADD COLUMN IF NOT EXISTS profile jsonb NOT NULL DEFAULT '{}';
+    ALTER TABLE midaan_identity.organization ADD COLUMN IF NOT EXISTS profile_revision integer NOT NULL DEFAULT 0;
     CREATE TABLE IF NOT EXISTS midaan_identity.member(
       org_id text NOT NULL REFERENCES midaan_identity.organization,
       account_id bigint NOT NULL REFERENCES midaan_identity.account, local_actor bigint NOT NULL,
@@ -257,7 +261,16 @@ export class Tenancy {
       actual = await digest(p, stored.split(':')[0]);
     if (!timingSafeEqual(Buffer.from(actual), Buffer.from(stored)) || !a)
       throw new UnauthorizedException('نام کاربری یا رمز اشتباه است.');
-    return this.tx((c) => this.newSession(c, a));
+    return this.tx(async (c) => {
+      const live = (
+        await c.query(
+          'SELECT id,username,platform_admin FROM midaan_identity.account WHERE id=$1 AND active AND digest=$2 FOR SHARE',
+          [a.id, stored],
+        )
+      ).rows[0];
+      if (!live) throw new UnauthorizedException('نام کاربری یا رمز اشتباه است.');
+      return this.newSession(c, live);
+    });
   }
   async register(body: any) {
     const u = cleanUsername(body?.username),
@@ -312,7 +325,7 @@ export class Tenancy {
     return this.tx(async (c) => {
       const a = await this.session(c, r);
       if (!a.platform_admin) return deny('ایجاد سازمان فقط برای مدیر سامانه مجاز است.');
-      const name = string(b?.name, 'نام سازمان', true, 90);
+      const { name, profile } = chamberFields(b);
       const key = randomUUID(),
         schema = 'midaan_org_' + key.replaceAll('-', '');
       await c.query(lockContext);
@@ -325,8 +338,8 @@ export class Tenancy {
       )
         throw new ConflictException('این نام سازمان قبلاً ثبت شده است.');
       await c.query(
-        'INSERT INTO midaan_identity.organization(id,name,schema_name,owner_account)VALUES($1,$2,$3,$4)',
-        [key, name, schema, a.id],
+        'INSERT INTO midaan_identity.organization(id,name,schema_name,owner_account,profile)VALUES($1,$2,$3,$4,$5)',
+        [key, name, schema, a.id, profile],
       );
       await this.migrate(c, schema);
       const local = (
@@ -416,6 +429,79 @@ export class Tenancy {
   private requireOwner(a: Account) {
     if (!a.platform_admin) return deny('این عملیات فقط برای سازندهٔ سامانه مجاز است.');
   }
+  async authorizeBackup(r: Request, password?: unknown) {
+    return this.tx(async (c) => {
+      const account = await this.session(c, r);
+      this.requireOwner(account);
+      if (password !== undefined) {
+        const stored = (
+          await c.query('SELECT digest FROM midaan_identity.account WHERE id=$1 AND active', [
+            account.id,
+          ])
+        ).rows[0]?.digest;
+        if (!stored || typeof password !== 'string' || password.length > 200)
+          throw new UnauthorizedException('رمز ورود سازنده درست نیست.');
+        const actual = await digest(password, stored.split(':')[0]);
+        if (!timingSafeEqual(Buffer.from(actual), Buffer.from(stored)))
+          throw new UnauthorizedException('رمز ورود سازنده درست نیست.');
+      }
+      return account.id;
+    });
+  }
+  async ownerAccounts(r: Request) {
+    return this.tx(async (c) => {
+      this.requireOwner(await this.session(c, r));
+      return (
+        await c.query(`SELECT a.id::text,a.username,a.display_name AS "displayName",a.active,
+   a.platform_admin AS "platformAdmin",count(m.org_id)::int AS "chamberCount"
+   FROM midaan_identity.account a LEFT JOIN midaan_identity.member m ON m.account_id=a.id
+   GROUP BY a.id ORDER BY a.platform_admin DESC,a.username`)
+      ).rows;
+    });
+  }
+  async ownerCreateAccount(r: Request, b: any) {
+    return this.tx(async (c) => {
+      this.requireOwner(await this.session(c, r));
+      const username = cleanUsername(b?.username),
+        name = string(b?.displayName, 'نام نمایشی', false, 80);
+      const secret = await digest(password(b?.password));
+      const row = (
+        await c.query(
+          `INSERT INTO midaan_identity.account(username,display_name,digest)
+   VALUES($1,$2,$3) ON CONFLICT DO NOTHING
+   RETURNING id::text,username,display_name AS "displayName",active`,
+          [username, name, secret],
+        )
+      ).rows[0];
+      if (!row) throw new ConflictException('این نام کاربری قبلاً ثبت شده است.');
+      return row;
+    });
+  }
+  async ownerEditAccount(r: Request, raw: unknown, b: any) {
+    return this.tx(async (c) => {
+      this.requireOwner(await this.session(c, r));
+      const target = id(raw),
+        name = string(b?.displayName, 'نام نمایشی', false, 80);
+      if (typeof b?.active !== 'boolean') fail('وضعیت حساب نامعتبر است.');
+      const row = (
+        await c.query('SELECT platform_admin FROM midaan_identity.account WHERE id=$1 FOR UPDATE', [
+          target,
+        ])
+      ).rows[0];
+      if (!row) fail('حساب کاربر پیدا نشد.');
+      if (row.platform_admin) return deny('حساب سازنده از این فرم قابل تغییر نیست.');
+      const changed = (
+        await c.query(
+          `UPDATE midaan_identity.account SET display_name=$2,active=$3 WHERE id=$1
+   RETURNING id::text,username,display_name AS "displayName",active`,
+          [target, name, b.active],
+        )
+      ).rows[0];
+      if (!changed.active)
+        await c.query('DELETE FROM midaan_identity.session WHERE account_id=$1', [target]);
+      return changed;
+    });
+  }
   private async memberRows(c: PoolClient, orgId: string) {
     return (
       await c.query(
@@ -434,9 +520,66 @@ export class Tenancy {
     return this.tx(async (c) => {
       const a = await this.session(c, r),
         org = await this.ownerScope(c, a, key);
-      const members = await this.memberRows(c, org.id),
-        years = (await c.query(fiscalYearsSql)).rows;
-      return { organization: { id: org.id, name: org.name }, members, years };
+      const details = (
+        await c.query(
+          'SELECT name,profile,profile_revision FROM midaan_identity.organization WHERE id=$1',
+          [org.id],
+        )
+      ).rows[0];
+      const people = (
+        await c.query(
+          `SELECT a.username,a.display_name AS "displayName",a.active,m.role
+    FROM midaan_identity.member m JOIN midaan_identity.account a ON a.id=m.account_id
+    WHERE m.org_id=$1 ORDER BY a.active DESC,a.username`,
+          [org.id],
+        )
+      ).rows;
+      const members = people
+        .filter((p) => p.active)
+        .map((p) => ({ username: p.username, role: p.role }));
+      const years = (await c.query(fiscalYearsSql)).rows;
+      return {
+        organization: {
+          id: org.id,
+          name: details.name,
+          profile: { ...emptyChamberProfile(), ...details.profile },
+          revision: details.profile_revision,
+        },
+        members,
+        people,
+        years,
+      };
+    });
+  }
+  async ownerEditOrganization(r: Request, key: unknown, b: any) {
+    return this.tx(async (c) => {
+      const a = await this.session(c, r);
+      this.requireOwner(a);
+      const { name, profile } = chamberFields(b),
+        revision = chamberRevision(b?.revision);
+      await c.query(lockContext);
+      const org = await this.member(c, a, key, true);
+      if (
+        (
+          await c.query(
+            'SELECT 1 FROM midaan_identity.organization WHERE id<>$1 AND lower(name)=lower($2)',
+            [org.id, name],
+          )
+        ).rowCount
+      )
+        throw new ConflictException('این نام حجره قبلاً ثبت شده است.');
+      const saved = (
+        await c.query(
+          `UPDATE midaan_identity.organization SET name=$2,profile=$3,profile_revision=profile_revision+1
+   WHERE id=$1 AND profile_revision=$4 RETURNING id,name,profile_revision AS revision`,
+          [org.id, name, profile, revision],
+        )
+      ).rows[0];
+      if (!saved)
+        throw new ConflictException(
+          'پرونده در جای دیگری تغییر کرده است. فرم را ببندید و پروندهٔ تازه را انتخاب کنید.',
+        );
+      return saved;
     });
   }
   async ownerCreateYear(r: Request, key: unknown, b: any) {
@@ -480,7 +623,7 @@ export class Tenancy {
       role = choice(b?.role, roles, 'نقش');
     let target = (
       await c.query(
-        'SELECT id,username FROM midaan_identity.account WHERE username=$1 AND active',
+        'SELECT id,username FROM midaan_identity.account WHERE username=$1 AND active FOR SHARE',
         [u],
       )
     ).rows[0];
@@ -548,6 +691,23 @@ export class Tenancy {
     const target = result.rows[0],
       local = await this.link(w.c, w.org, target, role);
     return { id: local, username: u, role };
+  }
+  async dashboardChamber(r: Request) {
+    return this.work(r, 'read', async ({ c, org, account }) => {
+      const { privateDetails, ...summary } = (
+        await c.query(
+          `SELECT name,coalesce(profile->>'hallNumber','') AS "hallNumber",
+   coalesce(profile->>'boothNumber','') AS "boothNumber",profile->>'image' AS image,
+   CASE WHEN $2::boolean THEN jsonb_build_object(
+    'address',coalesce(profile->>'address',''),'phones',coalesce(profile->'phones','[]'::jsonb),
+    'peopleCount',(SELECT count(*)::int FROM midaan_identity.member WHERE org_id=$1)
+   ) END AS "privateDetails"
+   FROM midaan_identity.organization WHERE id=$1`,
+          [org.id, account.platform_admin],
+        )
+      ).rows[0];
+      return privateDetails ? { ...summary, privateDetails } : summary;
+    });
   }
   async work<T>(
     r: Request,

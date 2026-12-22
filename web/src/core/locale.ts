@@ -1,8 +1,9 @@
 export type CurrencyUnit = 'rial' | 'toman';
 const persian = '۰۱۲۳۴۵۶۷۸۹';
 const latin = '0123456789';
-const faInteger = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
-export const faDigits = (s: unknown) => String(s ?? '').replace(/[0-9]/g, (x) => persian[+x]);
+const faInteger = new Intl.NumberFormat('fa-IR-u-nu-arabext', { maximumFractionDigits: 0 });
+export const faDigits = (s: unknown) =>
+  String(s ?? '').replace(/[0-9٠-٩]/g, (x) => persian[x.charCodeAt(0) - (x < '٠' ? 48 : 1632)]);
 export const asciiDigits = (s: unknown) =>
   String(s ?? '')
     .replace(/[۰-۹]/g, (x) => latin[persian.indexOf(x)])

@@ -33,7 +33,14 @@ app.use((req: Request, res: Response, next: NextFunction) => {
   }
   next();
 });
-app.use(express.json({ limit: '80kb' }));
+const jsonSmall = express.json({ limit: '80kb' }),
+  jsonChamber = express.json({ limit: '360kb' });
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const chamberPost =
+    req.method === 'POST' &&
+    /^\/api\/(?:organizations|owner\/organizations\/(?:local|[a-f0-9-]{36}))\/?$/.test(req.path);
+  return (chamberPost ? jsonChamber : jsonSmall)(req, res, next);
+});
 const web = resolve(env.WEB_ROOT ?? 'dist/web/browser');
 app.use(express.static(web, { index: false }));
 app.use((req: Request, res: Response, next: NextFunction) => {

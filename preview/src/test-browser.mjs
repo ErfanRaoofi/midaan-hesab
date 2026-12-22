@@ -176,7 +176,7 @@ try {
   await chooseDemo(page);
   assert.match(await page.title(), /حجره‌بان/);
   assert.equal(await page.locator('link[rel=icon]').getAttribute('href'), 'brand/arch-compact.svg');
-  await page.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await page.locator('m-workspace-dashboard #workspace-title').waitFor();
   const motion = (el) => ({
     name: getComputedStyle(el).animationName,
     seconds: parseFloat(getComputedStyle(el).animationDuration),
@@ -290,7 +290,7 @@ try {
   await page.locator('.currency-example .amount-spelling').waitFor();
   await page.reload();
   await chooseDemo(page);
-  await page.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await page.locator('m-workspace-dashboard #workspace-title').waitFor();
   await page.locator('.breadcrumb').waitFor();
   await page.getByText('۷۲۲٬۵۰۰', { exact: false }).first().waitFor();
   if (process.env.MIDAAN_DASH_SHOTS)
@@ -300,16 +300,16 @@ try {
   await page.getByRole('heading', { name: 'تنظیمات', exact: true }).waitFor();
   await pickChoice(page.getByRole('combobox', { name: 'حالت ناوبری', exact: true }), 'تب');
   if ((await navToggle.getAttribute('aria-expanded')) !== 'true') await navToggle.tap();
-  await page.locator('.workspace-menu').getByRole('link', { name: 'داشبورد', exact: true }).tap();
+  await page.locator('.workspace-menu').getByRole('link', { name: 'میز کار', exact: true }).tap();
   await page.getByRole('tablist', { name: 'زبانه‌های باز' }).waitFor();
-  await page.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await page.locator('m-workspace-dashboard #workspace-title').waitFor();
   await page.getByRole('button', { name: 'تنظیمات نمایش', exact: true }).tap();
   await pickChoice(
     page.getByRole('combobox', { name: 'حالت ناوبری', exact: true }),
     'نشانی و مسیر راهنما',
   );
   if ((await navToggle.getAttribute('aria-expanded')) !== 'true') await navToggle.tap();
-  await page.locator('.workspace-menu').getByRole('link', { name: 'داشبورد', exact: true }).tap();
+  await page.locator('.workspace-menu').getByRole('link', { name: 'میز کار', exact: true }).tap();
   await page.locator('.breadcrumb').waitFor();
   await page.getByRole('button', { name: 'ثبت فاکتور جدید', exact: true }).tap();
   const drawer = page.getByRole('dialog', { name: 'فاکتور فروش جدید', exact: true });
@@ -395,10 +395,10 @@ try {
   await cash.fill('');
   await page.getByRole('button', { name: 'پر کردن فاکتور نمونه' }).tap();
   await page.waitForFunction(
-    () => document.querySelector('input[aria-label="نرخ ردیف 1"]')?.value === '۸۵٬۰۰۰',
+    () => document.querySelector('input[aria-label="نرخ ردیف ۱"]')?.value === '۸۵٬۰۰۰',
   );
-  const price = page.getByRole('textbox', { name: 'نرخ ردیف 1', exact: true });
-  const weight = page.getByRole('textbox', { name: 'وزن ردیف 1', exact: true });
+  const price = page.getByRole('textbox', { name: 'نرخ ردیف ۱', exact: true });
+  const weight = page.getByRole('textbox', { name: 'وزن ردیف ۱', exact: true });
   assert.equal(await weight.inputValue(), '۲٫۵');
   await price.fill('');
   await price.pressSequentially('85000.1');
@@ -419,7 +419,7 @@ try {
   await price.fill('85000.1');
   const moneyTip = page
     .locator('m-money')
-    .filter({ has: page.getByRole('textbox', { name: 'نرخ ردیف 1', exact: true }) })
+    .filter({ has: page.getByRole('textbox', { name: 'نرخ ردیف ۱', exact: true }) })
     .locator('.money-tooltip');
   await moneyTip.waitFor();
   assert.deepEqual(
@@ -804,13 +804,13 @@ try {
   await page.getByRole('button', { name: 'فهرست خریدار' }).tap();
   await page.setViewportSize({ width: 393, height: 460 });
   // Place the stock field near the clipped bottom of the scrolling drawer.
-  const stock = page.getByRole('button', { name: 'فهرست بار ردیف 1', exact: true });
+  const stock = page.getByRole('button', { name: 'فهرست بار ردیف ۱', exact: true });
   await stock.evaluate((el) => {
     const scroller = el.closest('.drawer-body');
     scroller.scrollTop +=
       el.getBoundingClientRect().bottom - (scroller.getBoundingClientRect().bottom - 5);
   });
-  const stockList = page.getByRole('listbox', { name: 'بار ردیف 1', exact: true });
+  const stockList = page.getByRole('listbox', { name: 'بار ردیف ۱', exact: true });
   await stock.tap();
   const place = await stockList.evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -976,7 +976,7 @@ try {
     await adminMenu
       .getByRole('button')
       .evaluateAll((nodes) => nodes.map((el) => el.getAttribute('aria-label'))),
-    ['حجره‌ها', 'اعضا و دسترسی‌ها', 'سال‌های مالی'],
+    ['حجره‌ها', 'کاربران', 'اعضا و دسترسی‌ها', 'سال‌های مالی'],
   );
   assert.equal(await fiscalForm.getByLabel('نام کاربری عضو').count(), 0);
   assert.equal(await fiscalForm.getByLabel('عنوان سال مالی').count(), 0);
@@ -1354,8 +1354,8 @@ try {
         await sellForm.getByRole('button', { name: 'فهرست خریدار', exact: true }).count(),
         0,
       );
-    await sellForm.getByRole('textbox', { name: 'وزن ردیف 1' }).fill(weight);
-    await sellForm.getByRole('textbox', { name: 'نرخ ردیف 1' }).fill('۱۰۰٬۰۰۰');
+    await sellForm.getByRole('textbox', { name: 'وزن ردیف ۱' }).fill(weight);
+    await sellForm.getByRole('textbox', { name: 'نرخ ردیف ۱' }).fill('۱۰۰٬۰۰۰');
     await sellForm.getByRole('button', { name: /ثبت قطعی/ }).tap();
     const receipt = page.getByRole('dialog', { name: 'فاکتور فروش', exact: true });
     await receipt.getByText('خریدار: ' + (name ?? 'نقدی بدون نام'), { exact: true }).waitFor();
@@ -1769,10 +1769,10 @@ try {
   const daily = page.getByRole('dialog', { name: 'فاکتور فروش جدید', exact: true });
   const dailyNumber = Number(dailyFixture.lot).toLocaleString('fa-IR');
   const pickDaily = async () => {
-    await daily.getByRole('button', { name: 'فهرست بار ردیف 1' }).tap();
+    await daily.getByRole('button', { name: 'فهرست بار ردیف ۱' }).tap();
     await page.getByRole('option', { name: new RegExp('بار ' + dailyNumber + ' ·') }).tap();
-    await daily.getByRole('textbox', { name: 'وزن ردیف 1' }).fill('۱');
-    await daily.getByRole('textbox', { name: 'نرخ ردیف 1' }).fill('۵٬۰۰۰');
+    await daily.getByRole('textbox', { name: 'وزن ردیف ۱' }).fill('۱');
+    await daily.getByRole('textbox', { name: 'نرخ ردیف ۱' }).fill('۵٬۰۰۰');
   };
   await openDaily();
   await pickChoice(daily.getByLabel('روش فروش', { exact: true }), 'نقدی بدون نام');
@@ -1809,7 +1809,7 @@ try {
   await page.getByLabel('رمز عبور', { exact: true }).fill('Demo-Midaan-1405');
   await page.getByRole('button', { name: 'ورود به میز کار' }).tap();
   await chooseDemo(page);
-  await page.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await page.locator('m-workspace-dashboard #workspace-title').waitFor();
   await page.getByRole('heading', { name: 'پرموجودی‌ترین کالاها' }).waitFor();
   assert.equal(
     await page.locator('.dash-trend,.dash-recent,.dash-sales').count(),
@@ -1930,7 +1930,7 @@ try {
     await wide.screenshot({ path: '/tmp/midaan-landing-desktop.png', fullPage: true });
   await wide.getByRole('link', { name: 'ورود به دمو' }).click();
   await chooseDemo(wide);
-  await wide.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await wide.locator('m-workspace-dashboard #workspace-title').waitFor();
   await wide.getByRole('heading', { name: 'پرموجودی‌ترین کالاها' }).waitFor();
   assert(await wide.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.MIDAAN_DASH_SHOTS)
@@ -2005,7 +2005,19 @@ try {
   await wide.getByRole('button', { name: 'بازگشت به فهرست حجره‌ها' }).click();
   await wide.getByRole('button', { name: 'تنظیمات سازنده', exact: true }).click();
   await wide.getByRole('heading', { name: 'تنظیمات سازنده', exact: true }).waitFor();
-  await wide.getByLabel('نام حجرهٔ جدید', { exact: true }).fill('حجرهٔ مستقل تهران');
+  await wide.getByRole('button', { name: /ثبت حجره جدید/ }).click();
+  const boothForm = wide.getByRole('dialog', { name: 'ثبت حجره جدید', exact: true });
+  await boothForm.getByRole('textbox', { name: /نام حجره/ }).fill('حجرهٔ مستقل تهران');
+  await boothForm.getByLabel('شماره تالار', { exact: true }).fill('۰۲');
+  await boothForm.getByLabel('شماره غرفه', { exact: true }).fill('۱۱۴');
+  await boothForm.getByLabel('آدرس', { exact: true }).fill('آدرس ساختگی فقط سازنده');
+  await boothForm.getByRole('button', { name: /افزودن شماره تماس/ }).click();
+  await boothForm.getByLabel('نام تماس', { exact: true }).fill('دفتر نمونهٔ خصوصی');
+  await boothForm.getByLabel('شماره تماس', { exact: true }).fill('۰۲۱۰۰۰۰۰۰۰۰');
+  await boothForm
+    .locator('#chamber-photo')
+    .setInputFiles(join(app, 'test', 'fixtures', 'chamber-photo.jpg'));
+  await boothForm.getByRole('img', { name: 'پیش‌نمایش تصویر غرفه' }).waitFor();
   await wide.getByRole('button', { name: 'ساخت حجره' }).click();
   await wide.getByText('حجره ساخته شد.', { exact: true }).waitFor();
   const dateLabel = example;
@@ -2032,7 +2044,25 @@ try {
   await wide.getByRole('button', { name: /ثبت قطعی/ }).click();
   await wide.getByRole('heading', { name: 'انتخاب سال مالی' }).waitFor();
   await wide.getByRole('button', { name: /سال حجرهٔ مستقل/ }).click();
-  await wide.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await wide.locator('m-workspace-dashboard #workspace-title').waitFor();
+  const chamberSign = wide.locator('.dash-chamber-sign');
+  await chamberSign.getByRole('img', { name: 'تصویر حجرهٔ فعال' }).waitFor();
+  await chamberSign.getByRole('heading', { name: 'حجرهٔ مستقل تهران', exact: true }).waitFor();
+  await chamberSign.getByText(/تالار.*۰۲/).waitFor();
+  await chamberSign.getByText(/غرفه.*۱۱۴/).waitFor();
+  await wide.locator('#dash-chamber-summary').click();
+  await wide.getByText('آدرس ساختگی فقط سازنده', { exact: true }).waitFor();
+  assert.equal(
+    await wide.getByRole('link', { name: '۰۲۱۰۰۰۰۰۰۰۰', exact: true }).getAttribute('href'),
+    'tel:02100000000',
+  );
+  await wide.getByRole('button', { name: 'مدیریت پروندهٔ حجره', exact: true }).click();
+  await wide.getByRole('button', { name: 'ویرایش حجره', exact: true }).click();
+  await wide.getByLabel('شماره غرفه', { exact: true }).fill('۱۱۵');
+  await wide.getByRole('button', { name: 'ذخیرهٔ تغییرات', exact: true }).click();
+  await wide.getByText('پروندهٔ حجره به‌روز شد.', { exact: true }).waitFor();
+  await wide.getByRole('button', { name: 'بازگشت به فضای کار', exact: true }).click();
+  await chamberSign.getByText(/غرفه.*۱۱۵/).waitFor();
   await wide.getByText('هنوز کالایی با موجودی مثبت ثبت نشده است.', { exact: true }).waitFor();
   const liveClock = wide.locator('.dash-live .dash-clock span');
   await liveClock.waitFor();
@@ -2327,7 +2357,7 @@ try {
   );
   await openingResult.getByRole('button', { name: 'بستن فرم' }).click();
   await wide.setViewportSize({ width: 1440, height: 940 });
-  await wide.locator('.nav').getByRole('link', { name: 'داشبورد', exact: true }).click();
+  await wide.locator('.nav').getByRole('link', { name: 'میز کار', exact: true }).click();
   await wide.evaluate(async () => {
     const profile = await (await fetch('/api/me')).json();
     const post = async (action, body) => {
@@ -2432,10 +2462,32 @@ try {
     'حجرهٔ مستقل تهران',
     'click',
   );
+  await wideOwnerMenu.getByRole('button', { name: 'کاربران', exact: true }).click();
+  await wide.getByRole('button', { name: 'ثبت کاربر جدید', exact: true }).click();
+  const newAccount = wide.getByRole('dialog', { name: 'ثبت کاربر جدید', exact: true });
+  await newAccount.getByLabel('نام کاربری ورود', { exact: true }).fill('ui-created');
+  await newAccount.getByLabel('رمز اولیه', { exact: true }).fill('A-Demo-Password-123');
+  await newAccount.getByRole('textbox', { name: /نام نمایشی/ }).fill('کاربر جدید تمرین');
+  await newAccount.getByRole('button', { name: 'ذخیرهٔ حساب', exact: true }).click();
+  await newAccount.waitFor({ state: 'hidden' });
+  const savedAccount = wide
+    .getByRole('list', { name: 'فهرست کاربران' })
+    .getByRole('listitem')
+    .filter({ hasText: 'ui-created' });
+  await savedAccount.getByText('بدون دسترسی به حجره', { exact: true }).waitFor();
+  await savedAccount.getByRole('button', { name: 'ویرایش حساب', exact: true }).click();
+  const editAccount = wide.getByRole('dialog', { name: 'ویرایش حساب', exact: true });
+  await editAccount.getByRole('textbox', { name: /نام نمایشی/ }).fill('کاربر ویرایش‌شده');
+  await editAccount.getByRole('button', { name: 'ذخیرهٔ حساب', exact: true }).click();
+  await savedAccount.getByText('کاربر ویرایش‌شده', { exact: true }).waitFor();
   await wideOwnerMenu.getByRole('button', { name: 'اعضا و دسترسی‌ها', exact: true }).click();
-  await wide.getByLabel('نام کاربری عضو').waitFor();
+  await wide.getByRole('combobox', { name: 'نام کاربری عضو', exact: true }).waitFor();
   assert.equal(await wide.getByRole('textbox', { name: 'عنوان سال مالی' }).count(), 0);
-  await wide.getByLabel('نام کاربری عضو').fill('ui-member');
+  await pickChoice(
+    wide.getByRole('combobox', { name: 'نام کاربری عضو', exact: true }),
+    'ui-member',
+    'click',
+  );
   await pickChoice(
     wide.getByRole('combobox', { name: 'نقش عضو', exact: true }),
     'انباردار',
@@ -2453,8 +2505,21 @@ try {
   assert.equal(await wide.locator('[data-org="demo-market"]').count(), 0);
   await newOrg.click();
   await wide.getByRole('button', { name: /سال حجرهٔ مستقل/ }).click();
-  await wide.getByRole('heading', { name: 'داشبورد', exact: true }).waitFor();
+  await wide.locator('m-workspace-dashboard #workspace-title').waitFor();
   await wide.getByText('پیاز خرید تمرین', { exact: true }).waitFor();
+  await chamberSign.getByText(/غرفه.*۱۱۵/).waitFor();
+  assert.equal(await wide.locator('#dash-chamber-summary').count(), 0);
+  assert.equal(await wide.getByText('آدرس ساختگی فقط سازنده', { exact: true }).count(), 0);
+  const staffChamber = await wide.evaluate(async () => {
+    const identity = await (await fetch('/api/me')).json();
+    return (
+      await fetch('/api/dashboard/chamber', {
+        headers: { 'X-Midaan-Context': identity.contextToken },
+      })
+    ).json();
+  });
+  assert.equal(staffChamber.name, 'حجرهٔ مستقل تهران');
+  assert(!('privateDetails' in staffChamber));
   assert.equal(await wide.locator('.nav-owner-tools').count(), 0);
   assert.equal(await wide.getByRole('button', { name: 'تنظیمات سازنده', exact: true }).count(), 0);
   const ownerAccess = await wide.evaluate(async () => {

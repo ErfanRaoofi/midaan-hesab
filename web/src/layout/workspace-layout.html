@@ -1090,7 +1090,7 @@
                           <b>{{ ws.asId(l.lot) }} · {{ ws.consignmentCase?.['product'] ?? '' }}</b>
                         } @else {
                           <m-select
-                            [label]="'بار ردیف ' + (i + 1)"
+                            [label]="'بار ردیف ' + ws.asId(i + 1)"
                             [value]="l.lot"
                             [options]="ws.lots"
                             (valueChange)="l.lot = $event; ws.dirty = true"
@@ -1101,14 +1101,14 @@
                         >وزن (کیلو)<input
                           faNumber
                           inputmode="decimal"
-                          [attr.aria-label]="'وزن ردیف ' + (i + 1)"
+                          [attr.aria-label]="'وزن ردیف ' + ws.asId(i + 1)"
                           [ngModel]="l.weight"
                           (ngModelChange)="ws.setNet(l, $event)"
                           (blur)="l.weight = ws.tidy(l.weight)"
                         /><button
                           class="weigh-toggle"
                           type="button"
-                          [attr.aria-label]="'توزین ردیف ' + (i + 1)"
+                          [attr.aria-label]="'توزین ردیف ' + ws.asId(i + 1)"
                           [attr.aria-expanded]="ws.weighRow === i"
                           (click)="ws.beginWeigh(i)"
                         >
@@ -1117,7 +1117,7 @@
                       >
                       <label
                         >نرخ ({{ ws.currencyLabel }}/کیلو)<m-money
-                          [label]="'نرخ ردیف ' + (i + 1)"
+                          [label]="'نرخ ردیف ' + ws.asId(i + 1)"
                           [unit]="ws.unit"
                           [value]="l.price"
                           (valueChange)="l.price = $event; ws.dirty = true"
@@ -1130,7 +1130,7 @@
                       @if (ws.role !== 'seller') {
                         <label
                           >تخفیف ({{ ws.currencyLabel }})<m-money
-                            [label]="'تخفیف ردیف ' + (i + 1)"
+                            [label]="'تخفیف ردیف ' + ws.asId(i + 1)"
                             [unit]="ws.unit"
                             [value]="l.discount"
                             (valueChange)="l.discount = $event; ws.dirty = true"
@@ -1142,7 +1142,7 @@
                         class="icon-btn"
                         [disabled]="ws.lines.length === 1"
                         (click)="ws.deleteLine(i)"
-                        [attr.aria-label]="'حذف ردیف ' + (i + 1)"
+                        [attr.aria-label]="'حذف ردیف ' + ws.asId(i + 1)"
                       >
                         <m-icon name="xmark" />
                       </button>

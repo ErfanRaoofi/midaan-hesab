@@ -53,3 +53,10 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 - After an authorized GitHub Pages publish, check that the live HTML points to the exact new asset hashes and serve a versioned link. Update docs in the same source change; record what was not tested when relevant.
 
 - For the seven-day dashboard cheque alert, test a 101-row fixture (including outgoing day six), excluded day seven and cleared controls, truthful total, all pages without duplicates, and no data or count for nonfinancial roles. Keep the pager inside the existing card.
+
+
+## Restored creator and booth features
+
+- Creator-only directory and profile controls live in `web/src/owner`, data access in `web/src/core/workspace.store.ts`, HTTP/auth/backup in `api/src/http` and `api/src/platform`. Booth field validation belongs to `api/src/domain/chamber-profile.ts`.
+- Test account creation without membership, version-checked profile edits, separate role assignment, and role-scoped dashboard fields in both demo and PostgreSQL. Verify the backup is absent in demo and for non-creators.
+- Use `docs/BACKUP-RECOVERY.fa.md` and `docs/PORTAINER-RUNBOOK.fa.md` for the encrypted download and isolated restore rehearsal. Never test restore on operational data.

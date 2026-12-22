@@ -7,6 +7,10 @@ const compiled = ts.transpileModule(text, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText;
 const l = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+test('Persian presentation localizes Latin and Arabic-Indic digits', () => {
+  assert.equal(l.faDigits('کد 00-١٢-۳۴'), 'کد ۰۰-۱۲-۳۴');
+  assert.equal(l.asciiDigits('۰۰۱۲٣'), '00123');
+});
 test('Rial/toman keeps exact minor amounts and Persian separators', () => {
   assert.equal(l.amountInRials('۱۲٬۳۴۵٫۶', 'toman'), 123456);
   assert.equal(l.amountInRials('۱۲۳٬۴۵۶', 'rial'), 123456);

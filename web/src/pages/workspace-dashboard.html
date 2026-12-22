@@ -1,8 +1,34 @@
 <section class="dash-hero work-hero">
   <div class="dash-hero-copy">
-    <p class="dash-eyebrow"><span aria-hidden="true"></span> میز کار حجره</p>
-    <h1 id="workspace-title" tabindex="-1">داشبورد</h1>
-    <p>نبض بازار امروز، از گردش فروش تا موجودی بار.</p>
+    <div class="dash-chamber-sign" role="group" aria-label="حجرهٔ فعال">
+      <div class="chamber-photo">
+        @if (chamber?.image) {
+          <img [src]="chamber?.image" alt="تصویر حجرهٔ فعال" width="56" height="56" />
+        } @else {
+          <img src="brand/arch-compact.svg" alt="" width="44" height="44" />
+        }
+      </div>
+      <div class="chamber-name">
+        <p class="dash-eyebrow"><span aria-hidden="true"></span> میز کار امروز</p>
+        <h1 id="workspace-title" tabindex="-1">
+          {{ chamber?.name || chamberName || 'حجرهٔ فعال' }}
+        </h1>
+        @if (chamber?.hallNumber || chamber?.boothNumber) {
+          <div class="chamber-codes">
+            @if (chamber?.hallNumber) {
+              <span
+                >تالار <bdi>{{ digits(chamber?.hallNumber) }}</bdi></span
+              >
+            }
+            @if (chamber?.boothNumber) {
+              <span
+                >غرفه <bdi>{{ digits(chamber?.boothNumber) }}</bdi></span
+              >
+            }
+          </div>
+        }
+      </div>
+    </div>
     <div class="dash-hero-actions">
       @if (canEnterSale) {
         <button class="dash-primary" type="button" (click)="sale.emit()">
@@ -15,7 +41,7 @@
         type="button"
         (click)="refresh.emit()"
         [disabled]="loading"
-        aria-label="به‌روزرسانی داشبورد"
+        aria-label="به‌روزرسانی میز کار"
       >
         <m-icon name="rotate" />
       </button>
@@ -90,6 +116,42 @@
       ><span>{{ id(d.open_lots) }} بار دارای موجودی</span>
     </article>
   </section>
+  @if (chamber?.privateDetails; as current) {
+    <details class="dash-chamber-private">
+      <summary id="dash-chamber-summary">
+        <span>مشخصات و تماس حجره</span>
+        <small>{{ id(current.peopleCount.toString()) }} نفر متصل</small>
+      </summary>
+      <div class="dash-chamber-details">
+        @if (current.address) {
+          <div>
+            <h2>آدرس</h2>
+            <p>{{ current.address }}</p>
+          </div>
+        }
+        @if (current.phones.length) {
+          <div>
+            <h2>شماره‌های تماس</h2>
+            <ul aria-label="تماس‌های حجرهٔ فعال">
+              @for (contact of current.phones; track contact.number) {
+                <li>
+                  <span>{{ contact.label }}</span><a [href]="'tel:' + contact.number" dir="ltr">{{
+                    digits(contact.number)
+                  }}</a>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        @if (!current.address && !current.phones.length) {
+          <p>هنوز آدرس یا شمارهٔ تماس ثبت نشده است.</p>
+        }
+        <button id="dash-chamber-manage" class="ghost" type="button" (click)="manageChamber.emit()">
+          مدیریت پروندهٔ حجره
+        </button>
+      </div>
+    </details>
+  }
   <div class="dash-panels" [class.dash-stock-only]="!hasSales">
     @if (hasSales) {
       <section class="dash-panel dash-trend" aria-labelledby="dash-trend-title">
