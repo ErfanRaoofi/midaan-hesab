@@ -1,0 +1,93 @@
+:host {
+  display: block;
+  min-width: 0;
+}
+.releases,
+.release-current,
+.release-list {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.release-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.release-head h2,
+.release-head h3,
+.releases h3,
+.releases h4,
+.releases p {
+  margin: 0;
+}
+.release-current,
+.release-event,
+.release-record {
+  border: 1px solid var(--line);
+  padding: clamp(12px, 2vw, 18px);
+  border-radius: var(--corner, 8px);
+  background: var(--paper);
+  min-width: 0;
+}
+.release-badge {
+  display: inline-block;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: .86rem;
+  color: var(--text);
+}
+.release-badge.live,
+.release-notice {
+  border-color: var(--accent, #176454);
+  border-inline-start: 4px solid var(--accent, #176454);
+  padding: 8px;
+}
+.release-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.release-meta .full { grid-column: 1 / -1; }
+.release-meta dd { margin: 0; }
+.hash {
+  display: block;
+  font-family: monospace;
+  font-size: .84rem;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.release-summary { margin: 0; padding-inline-start: 18px; }
+.release-summary:empty { display: none; }
+.release-timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.release-event { display: grid; gap: 6px; }
+.release-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.release-record { display: grid; gap: 10px; }
+.release-dialog {
+  box-sizing: border-box;
+  width: min(94vw, 550px);
+  max-height: 94dvh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--paper);
+  padding: 20px;
+}
+.release-dialog::backdrop { background: #0008; }
+.release-dialog form { display: grid; gap: 12px; }
+.release-dialog p,.release-dialog h3 { margin: 0; }
+.release-dialog input:not([type='checkbox']) { width: 100%; min-width: 0; }
+.release-check { display: flex; gap: 8px; align-items: flex-start; }
+.release-check input { flex: 0 0 auto; }
+@media (max-width: 580px) {
+  .release-buttons button { flex: 1 1 100%; }
+}
+
+.release-meta label { display:block; font-size:.88rem; margin-bottom:4px; }
+.release-meta input,.release-meta select { width:100%; min-width:0; }

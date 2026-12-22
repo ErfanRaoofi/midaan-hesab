@@ -8,6 +8,8 @@ import { choice, fail, id, string } from '../shared/core.js';
 import { chamberFields, chamberRevision, emptyChamberProfile } from '../domain/chamber-profile.js';
 import { executeFiscal, fiscalStatusSql, fiscalYearsSql } from '../domain/fiscal.js';
 
+import { setupReleaseHistory, readReleaseHistory, recordRelease } from './release-history.js';
+
 export const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const scryptAsync = promisify(scrypt);
 const rnd = () => randomBytes(32).toString('hex');
@@ -139,6 +141,7 @@ export class Tenancy {
     );
     CREATE INDEX IF NOT EXISTS midaan_session_expiry ON midaan_identity.session(expires_at);
    `);
+      await setupReleaseHistory(c);
       await this.migrate(c, 'public');
       const count = (await c.query('SELECT count(*) n FROM public.app_user')).rows[0].n;
       if (count === '0')
@@ -446,6 +449,19 @@ export class Tenancy {
           throw new UnauthorizedException('رمز ورود سازنده درست نیست.');
       }
       return account.id;
+    });
+  }
+  async ownerReleaseHistory(r: Request) {
+    return this.tx(async (c) => {
+      this.requireOwner(await this.session(c,r));
+      return readReleaseHistory(c,this.pilot);
+    });
+  }
+  async ownerRecordRelease(r: Request, b: unknown) {
+    return this.tx(async (c) => {
+      const account = await this.session(c,r);
+      this.requireOwner(account);
+      return recordRelease(c,this.pilot,account.id,b);
     });
   }
   async ownerAccounts(r: Request) {

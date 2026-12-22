@@ -200,6 +200,23 @@ export async function makeOrganizationDemo(migrations) {
     }
     if (!user) return err(cookieOnly, 401);
     if (path === 'me' && get) return json(profile());
+    // The browser-only training environment never claims live deployment history.
+    if (path === 'owner/releases' || path === 'owner/releases/record') {
+      if (!user.platformAdmin) return err('فقط سازندهٔ سامانه دسترسی دارد.', 403);
+      if (path !== 'owner/releases' || !get)
+        return err('ثبت رویداد انتشار در محیط تمرین مجاز نیست.', 403);
+      return json({
+        mode: 'demo',
+        current: {
+          sha: null,
+          version: null,
+          buildAt: null,
+          changes: ['این محیط صرفاً تمرینی است و به تاریخچهٔ انتشار سرور دسترسی ندارد.'],
+        },
+        events: [],
+        commits: [],
+      });
+    }
     // Training never exports a database, even when called outside the UI.
     if (path === 'owner/backup')
       return err('پشتیبان‌گیری فقط در نصب عملیاتی امن در دسترس است.', 403);
