@@ -9,7 +9,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U midaan -d midaan"]
+      test: ['CMD-SHELL', 'pg_isready -U midaan -d midaan']
       interval: 5s
       timeout: 3s
       retries: 20
@@ -25,7 +25,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "${BIND_ADDRESS:-127.0.0.1}:${MIDAAN_PORT:-8080}:8080"
+      - '${BIND_ADDRESS:-127.0.0.1}:${MIDAAN_PORT:-8080}:8080'
     restart: unless-stopped
 volumes:
   pgdata:

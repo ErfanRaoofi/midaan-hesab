@@ -1,0 +1,24 @@
+<span hidden>{{ viewStamp() }}</span>
+@if (ws.page.id !== 'dashboard') {
+  <div class="page-head work-head">
+    <div>
+      <div class="kicker">عملیات حجره</div>
+      <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
+      <p>{{ ws.page.blurb }}</p>
+    </div>
+    @if (ws.actions.length) {
+      <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">
+        <m-icon name="plus" /> {{ ws.actions[0][1] }} <kbd>F2</kbd>
+      </button>
+    }
+  </div>
+}
+<section class="info-bar work-note">
+  <div>
+    <b>جمع دفتر و صورت‌حساب را کنار هم ببینید</b>
+    <p>
+      یک حساب یا دفتر تجمیعی را انتخاب کنید و ارقام صورت‌حساب همان دامنه را وارد کنید. گردش‌های
+      قدیمیِ بدون حساب فقط در جمع تجمیعی دیده می‌شوند. این مقایسه سندی ثبت نمی‌کند.
+    </p>
+  </div>
+</section>

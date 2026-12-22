@@ -1,0 +1,259 @@
+<span hidden>{{ viewStamp() }}</span>
+@if (ws.page.id !== 'dashboard') {
+  <div class="page-head work-head">
+    <div>
+      <div class="kicker">عملیات حجره</div>
+      <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
+      <p>{{ ws.page.blurb }}</p>
+    </div>
+    @if (ws.actions.length) {
+      <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">
+        <m-icon name="plus" /> {{ ws.actions[0][1] }} <kbd>F2</kbd>
+      </button>
+    }
+  </div>
+}
+@if (ws.page.id === 'fiscalYears') {
+  <div class="info-bar">
+    <div>
+      <b>{{
+        ws.fiscalStatus?.['name']
+          ? 'سال فعال: ' + ws.fiscalStatus?.['name']
+          : 'سال مالی فعال انتخاب نشده است'
+      }}</b>
+      <p>
+        با فعال‌سازی، ثبت‌های جدید فقط در تاریخ کاریِ یک سال فعال انجام می‌شوند. پروندهٔ سال، صورت
+        انتقال را بدون تکرار سند یا موجودی نشان می‌دهد.
+      </p>
+    </div>
+  </div>
+}
+@if (ws.page.id === 'parties') {
+  <div class="definition-filters" role="group" aria-label="دسته‌بندی طرف‌حساب‌ها">
+    <button
+      type="button"
+      class="ghost"
+      [attr.aria-pressed]="ws.partyGroup === ''"
+      (click)="ws.setPartyGroup('')"
+    >
+      همه
+    </button>
+    @for (role of ws.partyRoles; track role.key) {
+      <button
+        type="button"
+        class="ghost"
+        [attr.aria-pressed]="ws.partyGroup === role.key"
+        (click)="ws.setPartyGroup(role.key)"
+      >
+        {{ role.label }}
+      </button>
+    }
+    <button
+      type="button"
+      class="ghost"
+      [attr.aria-pressed]="ws.partyGroup === 'none'"
+      (click)="ws.setPartyGroup('none')"
+    >
+      بدون دسته
+    </button>
+    <m-multi-select
+      label="چند دسته"
+      [options]="ws.partyRoleFilterChoices"
+      [values]="ws.partyGroups"
+      (valuesChange)="ws.setPartyGroups($event)"
+    />
+  </div>
+}
+@if (ws.nearDueReport) {
+  <div class="due-filters">
+    <label
+      >بازه
+      <m-select
+        label="بازه"
+        [options]="ws.dueBandChoices"
+        [value]="ws.dueBand"
+        (valueChange)="ws.dueBand = $event; ws.cursor = 0"
+    /></label>
+    <label
+      >نوع چک
+      <m-select
+        label="نوع چک گزارش"
+        [options]="ws.dueDirectionChoices"
+        [value]="ws.dueDirection"
+        (valueChange)="ws.dueDirection = $event; ws.cursor = 0"
+    /></label>
+  </div>
+}
+@if (ws.page.id === 'invoices') {
+  <div class="info-bar work-note">
+    <div>
+      <b>ثبت سریع فروش</b>
+      <p>بار را انتخاب کنید، وزن و نرخ را بزنید و ثبت کنید. چاپ، فاکتور جدید نمی‌سازد.</p>
+    </div>
+    <span class="pill">فروش محلی</span>
+  </div>
+}
+@if (ws.notice) {
+  <div class="toast" role="status">
+    <span>{{ ws.notice }}</span><button
+      type="button"
+      class="icon-btn"
+      (click)="ws.notice = ''"
+      aria-label="بستن پیام"
+    >
+      <m-icon name="xmark" />
+    </button>
+  </div>
+}
+<section class="list-card ledger bg-paper border-line" [attr.aria-label]="ws.page.name">
+  <div class="toolbar">
+    <label class="search"
+      ><span aria-hidden="true"><m-icon name="magnifying-glass" /></span
+      ><input
+        faNumber="identifier"
+        id="list-search"
+        placeholder="جست‌وجو در فهرست…"
+        aria-label="جست‌وجو در فهرست"
+        [(ngModel)]="ws.query"
+        (ngModelChange)="ws.cursor = 0; ws.outputSelection.clear()"
+      /><kbd>F4</kbd></label
+    >
+    <div class="tools">
+      @if (ws.hasMoney) {
+        <span class="table-currency">واحد مبالغ: {{ ws.currencyLabel }}</span>
+      }
+      @if (ws.canSelectSettlementOutput && ws.selectedOutputRows.length) {
+        <button
+          class="primary"
+          type="button"
+          [disabled]="ws.busy"
+          (click)="ws.prepareSettlementOutput()"
+        >
+          پیش‌نمایش چاپ صافی‌ها ({{ ws.asId(ws.selectedOutputRows.length) }})
+        </button>
+      }
+      @for (a of ws.actions.slice(1); track a[0]) {
+        <button class="ghost" type="button" (click)="ws.open(a[0])">{{ a[1] }}</button>
+      }
+      <button type="button" class="ghost" (click)="ws.exportCsv()" [disabled]="!ws.filtered.length">
+        خروجی CSV</button
+      ><button type="button" class="icon-btn" aria-label="به‌روزرسانی فهرست" (click)="ws.load()">
+        <m-icon name="rotate" />
+      </button>
+    </div>
+  </div>
+  @if (ws.pageError) {
+    <p class="alert" role="alert">{{ ws.pageError }}</p>
+  }
+  <div class="table-area">
+    <table>
+      <thead>
+        <tr>
+          @if (ws.canSelectSettlementOutput) {
+            <th scope="col">چاپ</th>
+          }
+          @for (col of ws.page.columns; track col[0]) {
+            <th scope="col" [class.numeric]="col[2] === 'money' || col[2] === 'weight'">
+              {{ ws.labelUnit(col[1]) }}
+            </th>
+          }
+          @if (ws.showDetail() || ws.showShipmentAppend) {
+            <th scope="col">جزئیات</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (rec of ws.filtered; track $index; let i = $index) {
+          <tr
+            [class.selected]="i === ws.cursor"
+            [id]="'row-' + i"
+            [attr.tabindex]="i === ws.cursor ? 0 : -1"
+            (click)="ws.cursor = i"
+            (keydown.enter)="ws.detail(rec)"
+          >
+            @if (ws.canSelectSettlementOutput) {
+              <td>
+                <input
+                  class="settlement-output-pick"
+                  type="checkbox"
+                  [attr.aria-label]="'انتخاب صافی ' + ws.asId(rec['id'])"
+                  [checked]="ws.outputSelection.has('' + rec['id'])"
+                  [disabled]="
+                    ws.busy ||
+                    (!ws.outputSelection.has('' + rec['id']) &&
+                      ws.outputSelection.size >= ws.maxSettlementOutputs)
+                  "
+                  (keydown.enter)="$event.stopPropagation()"
+                  (change)="ws.pickSettlementOutput(rec, $any($event.target).checked)"
+                />
+              </td>
+            }
+            @for (col of ws.page.columns; track col[0]) {
+              <td [class.numeric]="col[2] === 'money' || col[2] === 'weight'">
+                <span
+                  [attr.title]="ws.showWords && col[2] === 'money' ? ws.words(rec[col[0]]) : null"
+                  >{{ ws.format(rec[col[0]], col[2]) }}</span
+                >
+                @if (col[0] === 'output_at' && rec['output_channel']) {
+                  <small class="muted settlement-output-label">{{
+                    ws.format(rec['output_channel'], 'label')
+                  }}</small>
+                }
+              </td>
+            }
+            @if (ws.showDetail()) {
+              <td>
+                <button class="link-btn" type="button" (click)="ws.detail(rec)">
+                  {{ ws.canEditDefinition ? 'ویرایش' : 'مشاهده' }} <m-icon name="arrow-left" />
+                </button>
+              </td>
+            }
+            @if (ws.showShipmentAppend) {
+              <td>
+                @if (ws.canAppendShipment(rec)) {
+                  <button
+                    class="link-btn"
+                    type="button"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (click)="ws.appendShipment(rec)"
+                  >
+                    افزودن قلم به ارسال
+                  </button>
+                }
+              </td>
+            }
+          </tr>
+        } @empty {
+          <tr>
+            <td
+              class="empty"
+              [attr.colspan]="
+                ws.page.columns.length +
+                (ws.showDetail() || ws.showShipmentAppend ? 1 : 0) +
+                (ws.canSelectSettlementOutput ? 1 : 0)
+              "
+            >
+              <div class="empty-icon"><m-icon name="inbox" /></div>
+              <strong>{{ ws.loading ? 'در حال دریافت فهرست…' : 'رکوردی برای نمایش نیست' }}</strong>
+              <div>
+                {{
+                  ws.query
+                    ? 'جست‌وجو را تغییر دهید.'
+                    : ws.actions.length
+                      ? 'برای شروع، ثبت جدید را بزنید.'
+                      : ''
+                }}
+              </div>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="list-foot">
+    <span class="list-foot-count"
+      ><b>{{ ws.asId(ws.filtered.length) }}</b> ردیف</span
+    >
+    <span class="list-foot-hint"><kbd>↑</kbd><kbd>↓</kbd> انتخاب ردیف <kbd>Enter</kbd> جزئیات</span>
+  </div>
+</section>

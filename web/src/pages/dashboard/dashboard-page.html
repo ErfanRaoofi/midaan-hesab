@@ -1,0 +1,22 @@
+<span hidden>{{ viewStamp() }}</span>
+<m-workspace-dashboard
+  [data]="ws.dashboard"
+  [pages]="ws.quickPages"
+  [unit]="ws.unit"
+  [showWords]="ws.showWords"
+  [role]="ws.role"
+  [loading]="ws.loading"
+  [error]="ws.pageError"
+  [planner]="ws.planner"
+  [plannerLoading]="ws.plannerLoading"
+  [plannerError]="ws.plannerError"
+  [plannerSavedVersion]="ws.plannerSavedVersion"
+  (plannerAction)="ws.plannerAction($event)"
+  (plannerRefresh)="ws.loadPlanner()"
+  (chequePage)="ws.loadPlanner($event)"
+  (settings)="ws.showSettings()"
+  (refresh)="ws.refreshDashboard()"
+  (navigate)="ws.goFromDashboard($event)"
+  (sale)="ws.newDashboardSale()"
+  (invoice)="ws.detail({ id: $event }, 'invoices')"
+/>

@@ -1,0 +1,106 @@
+<span hidden>{{ viewStamp() }}</span>
+@if (ws.page.id !== 'dashboard') {
+  <div class="page-head work-head">
+    <div>
+      <div class="kicker">عملیات حجره</div>
+      <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
+      <p>{{ ws.page.blurb }}</p>
+    </div>
+    @if (ws.actions.length) {
+      <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">
+        <m-icon name="plus" /> {{ ws.actions[0][1] }} <kbd>F2</kbd>
+      </button>
+    }
+  </div>
+}
+<section class="settings-card bg-paper text-ink" aria-label="تنظیمات نمایش">
+  <h2>مبلغ و واحد</h2>
+  <label
+    >واحد ورود و نمایش مبلغ<m-select
+      label="واحد مبلغ"
+      [options]="ws.unitChoices"
+      [value]="ws.unit"
+      (valueChange)="ws.setUnit($event)"
+  /></label>
+  <p class="muted">
+    مبلغ‌ها همیشه به ریال در پایگاه داده ذخیره می‌شوند. هر ۱۰ ریال یک تومان است و تبدیل گرد نمی‌شود.
+  </p>
+  <label class="check-label"
+    ><input
+      type="checkbox"
+      [checked]="ws.showWords"
+      (change)="ws.showWords = $any($event.target).checked; ws.persistPrefs()"
+    />
+    نمایش مبلغ به حروف</label
+  >
+  <div class="currency-example">
+    <strong>{{ ws.format(12345678, 'money') }} {{ ws.currencyLabel }}</strong>
+    @if (ws.showWords) {
+      <span class="amount-spelling">{{ ws.words(12345678) }}</span>
+    }
+  </div>
+  <h2>ظاهر و ناوبری</h2>
+  <fieldset class="theme-picker">
+    <legend>تم میز کار</legend>
+    <div class="theme-grid grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+      @for (item of ws.themes; track item.id) {
+        <button
+          class="theme-swatch"
+          type="button"
+          [attr.aria-pressed]="ws.theme === item.id"
+          (click)="ws.setTheme(item.id)"
+        >
+          <span class="theme-preview" aria-hidden="true" [attr.data-theme-preview]="item.id"></span>
+          <span>
+            <strong>{{ item.name }}</strong>
+            <small>{{ item.hint }}</small>
+          </span>
+        </button>
+      }
+    </div>
+  </fieldset>
+  <fieldset class="theme-picker font-picker">
+    <legend>قلم میز کار</legend>
+    <div class="theme-grid grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
+      @for (item of ws.fonts; track item.id) {
+        <button
+          class="theme-swatch font-swatch"
+          type="button"
+          [attr.aria-label]="item.name"
+          [attr.aria-pressed]="ws.font === item.id"
+          (click)="ws.setFont(item.id)"
+        >
+          <span class="font-preview" aria-hidden="true" [style.font-family]="item.family">۱۲۳</span>
+          <span>
+            <strong [style.font-family]="item.family">{{ item.name }}</strong>
+            <small>{{ item.hint }}</small>
+          </span>
+        </button>
+      }
+    </div>
+  </fieldset>
+  <label
+    >قالب پیش‌فرض چاپ فاکتور<m-select
+      label="قالب پیش‌فرض چاپ فاکتور"
+      [options]="ws.paperChoices"
+      [value]="ws.invoicePaper"
+      (valueChange)="ws.setInvoicePaper($event)"
+  /></label>
+  <label
+    >صفحهٔ شروع<m-select
+      label="صفحهٔ شروع"
+      [options]="ws.startChoices"
+      [value]="ws.startPage"
+      (valueChange)="ws.setStart($event)"
+  /></label>
+  <label
+    >حالت ناوبری<m-select
+      label="حالت ناوبری"
+      [options]="ws.navChoices"
+      [value]="ws.navMode"
+      (valueChange)="ws.setNavMode($event)"
+  /></label>
+  @if (ws.prefsNotice) {
+    <p class="muted" role="status">{{ ws.prefsNotice }}</p>
+  }
+</section>

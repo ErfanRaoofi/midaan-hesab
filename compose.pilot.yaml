@@ -10,7 +10,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U midaan -d midaan"]
+      test: ['CMD-SHELL', 'pg_isready -U midaan -d midaan']
       interval: 5s
       timeout: 4s
       retries: 20
@@ -21,14 +21,14 @@ services:
       DATABASE_URL: postgresql://midaan:${DB_PASSWORD}@db:5432/midaan
       INIT_ADMIN_USER: ${INIT_ADMIN_USER:-admin}
       INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:?Set a unique admin bootstrap password}
-      COOKIE_SECURE: "1"
-      MIDAAN_PILOT: "1"
+      COOKIE_SECURE: '1'
+      MIDAAN_PILOT: '1'
     depends_on:
       db:
         condition: service_healthy
     # The proxy/VPN endpoint is separate. Neither this port nor PostgreSQL is public.
     ports:
-      - "127.0.0.1:${MIDAAN_PILOT_PORT:-18080}:8080"
+      - '127.0.0.1:${MIDAAN_PILOT_PORT:-18080}:8080'
     restart: unless-stopped
 volumes:
   pgdata:

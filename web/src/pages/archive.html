@@ -1,0 +1,35 @@
+<span hidden>{{ ws.viewStamp() }}</span>
+<main class="archive-shell">
+  <header class="archive-head">
+    <div>
+      <p class="kicker">{{ ws.identity?.organization?.name }}</p>
+      <h1>بایگانی سال مالی</h1>
+      <p>این محیط فقط‌خواندنی است؛ عملیات روزانه در سال بسته در دسترس نیست.</p>
+    </div>
+    <div>
+      <button class="ghost" type="button" (click)="ws.changeWorkspace()">
+        تغییر سازمان یا سال
+      </button>
+      <button class="ghost" type="button" (click)="ws.logout()">خروج</button>
+    </div>
+  </header>
+  @if (ws.onboardingError) {
+    <div class="alert" role="alert">{{ ws.onboardingError }}</div>
+  }
+  @if (ws.archiveRecord) {
+    <div class="archive-print">
+      <button class="primary" type="button" (click)="ws.print()" aria-label="چاپ گزارش A4">
+        چاپ گزارش <bdi>A4</bdi>
+      </button>
+    </div>
+    <article id="print-area" class="paper paper-a4">
+      <m-paper-heading
+        size="A4"
+        title="بایگانی سال مالی"
+        [organization]="ws.paperOrganization"
+        [demo]="ws.demo"
+      />
+      <m-fiscal-review [record]="ws.archiveRecord" [unit]="ws.unit" />
+    </article>
+  }
+</main>

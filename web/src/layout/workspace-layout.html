@@ -1,0 +1,2704 @@
+@if (ws.me) {
+  <span hidden>{{ ws.viewStamp() }}</span>
+  <div class="shell bg-canvas text-ink" [class.collapsed]="!ws.navOpen">
+    <aside id="workspace-nav" class="nav" [attr.inert]="ws.navOpen ? null : ''">
+      <div class="nav-head">
+        <div class="logo">
+          <img class="brand-mark" src="brand/arch-compact.svg" width="42" height="42" alt="" />
+          <div><b>حجره‌بان</b><small>حسابداری میدان بار</small></div>
+        </div>
+        <button
+          class="icon-btn inverse nav-close"
+          type="button"
+          aria-label="بستن منوی اصلی"
+          (click)="ws.hideNav()"
+        >
+          <m-icon name="xmark" />
+        </button>
+      </div>
+      <div class="nav-caption">فضای کاری</div>
+      <div class="nav-scroll">
+        <m-workspace-menu
+          [groups]="ws.menu"
+          [pageId]="ws.page.id"
+          [activeGroup]="ws.activeMenu"
+          [(expanded)]="ws.expandedMenu"
+          (select)="ws.selectMenu($event.entry, $event.group)"
+        />
+      </div>
+      <div class="nav-account-zone">
+        @if (ws.identity?.platformAdmin) {
+          <section class="nav-owner-tools" aria-label="مدیریت سامانه">
+            <small>مدیریت سامانه · فقط سازنده</small>
+            <button
+              id="workspace-owner-entry"
+              class="nav-owner-link"
+              type="button"
+              (click)="ws.openOwner()"
+            >
+              <m-icon name="gear" /> تنظیمات سازنده
+            </button>
+          </section>
+        }
+        <div class="nav-foot">
+          <span class="avatar">{{ ws.me['username'].slice(0, 1).toUpperCase() }}</span>
+          <div>
+            <b>{{ ws.me['username'] }}</b><small>{{ ws.names[ws.role] }}</small>
+          </div>
+          <button
+            (click)="ws.logout()"
+            class="icon-btn inverse"
+            type="button"
+            title="خروج"
+            aria-label="خروج"
+          >
+            <m-icon name="right-from-bracket" />
+          </button>
+        </div>
+      </div>
+    </aside>
+    <div class="workspace workbench" [class.tabs-mode]="ws.navMode === 'tabs'">
+      <header class="topbar work-status bg-paper border-b border-line">
+        <div class="top-left">
+          <button
+            id="nav-toggle"
+            class="icon-btn"
+            (click)="ws.navOpen = !ws.navOpen"
+            aria-controls="workspace-nav"
+            aria-label="باز یا بسته کردن منو"
+            type="button"
+            [attr.aria-expanded]="ws.navOpen"
+          >
+            <m-icon name="bars" />
+          </button>
+          @if (ws.navMode === 'tabs') {
+            <span>میز کار</span>
+          } @else {
+            <span
+              >میز کار <span class="crumb">/</span> <b>{{ ws.page.name }}</b></span
+            >
+          }
+        </div>
+        <div class="top-meta">
+          <button
+            class="ghost context-switch"
+            type="button"
+            (click)="ws.changeWorkspace()"
+            aria-label="تغییر سازمان یا سال مالی"
+          >
+            {{ ws.identity?.organization?.name }} <m-icon name="chevron-down" /></button
+          ><span class="date">{{ ws.appDate }}</span>
+          @if (ws.fiscalStatus?.['configured']) {
+            <span
+              class="fiscal-chip"
+              [class.fiscal-chip-blocked]="
+                ws.fiscalStatus?.['enforced'] && !ws.fiscalStatus?.['usable']
+              "
+              >سال مالی: {{ ws.fiscalStatus?.['name'] || 'بدون سال فعال' }}</span
+            >
+          }
+          <button
+            class="status"
+            [class.down]="ws.connected === false"
+            (click)="ws.health()"
+            type="button"
+          >
+            <i></i
+            >{{
+              ws.demo
+                ? 'محیط نمونه'
+                : ws.connected === true
+                  ? 'سرور محلی متصل'
+                  : ws.connected === false
+                    ? 'سرور محلی قطع'
+                    : 'بررسی اتصال'
+            }}</button
+          ><button type="button" class="ghost" (click)="ws.help = !ws.help">
+            <m-icon name="keyboard" /> <span>میانبرها</span>
+          </button>
+        </div>
+      </header>
+      @if (ws.navMode === 'tabs') {
+        <div class="workspace-tabs" role="tablist" aria-label="زبانه‌های باز">
+          @for (tab of ws.openTabs; track tab.id) {
+            <div class="workspace-tab" [class.active]="ws.page.id === tab.id">
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="ws.page.id === tab.id"
+                (click)="ws.goFromDashboard(tab.id)"
+              >
+                <m-icon [name]="ws.tabIcon(tab.id)" />
+                <span>{{ tab.name }}</span>
+              </button>
+              @if (ws.openTabs.length > 1) {
+                <button
+                  type="button"
+                  class="tab-close"
+                  [attr.aria-label]="'بستن ' + tab.name"
+                  (click)="ws.closeTab(tab.id)"
+                >
+                  <m-icon name="xmark" />
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
+      <main class="content" id="workspace-main">
+        @if (ws.navMode === 'url') {
+          <nav class="breadcrumb" aria-label="مسیر صفحه">
+            <span>میز کار</span>
+            @for (crumb of ws.breadcrumb; track crumb) {
+              <span class="crumb">/</span>
+              <b>{{ crumb }}</b>
+            }
+          </nav>
+        }
+        <router-outlet />
+      </main>
+    </div>
+    @if (ws.panel) {
+      <dialog
+        midaanModal
+        class="drawer"
+        [class.batch-drawer]="ws.panel === 'consignmentBatch'"
+        aria-labelledby="sheet-title"
+        (cancel)="ws.cancelPanel($event)"
+      >
+        <header class="drawer-head">
+          <div>
+            <div class="kicker">{{ ws.cfg ? 'فرم ثبت' : 'سند ثبت‌شده' }}</div>
+            <h2 id="sheet-title">{{ ws.currentTitle }}</h2>
+          </div>
+          <button
+            id="panel-close"
+            class="icon-btn"
+            type="button"
+            autofocus
+            (click)="ws.close()"
+            aria-label="بستن فرم"
+          >
+            <m-icon name="xmark" />
+          </button>
+        </header>
+        <div class="drawer-body">
+          @if (ws.error) {
+            <div class="alert" role="alert">{{ ws.error }}</div>
+          }
+          @if (ws.cfg) {
+            @if (ws.panel === 'fiscalClose') {
+              <p class="demo-info">
+                بستن سال، ثبت تازه را متوقف می‌کند و صورت انتقال مانده‌ها، بارها و چک‌های باز را نگه
+                می‌دارد. ابتدا شیفت‌ها و آخرین روز کاری را ببندید.
+              </p>
+            }
+            @if (ws.panel === 'fiscalReopen') {
+              <p class="demo-info">
+                بازگشایی فقط در همان تاریخ کاری مجاز است. دلیل و نسخهٔ قبلی بستن در تاریخچه نگه داشته
+                می‌شوند.
+              </p>
+            }
+            @if (ws.panel === 'consignmentIntake') {
+              <p class="demo-info">
+                نوع این ثبت حق‌العمل‌کاری است. برای خرید قطعی یا بار شراکتی از «بار و موجودی»
+                استفاده کنید.
+              </p>
+            }
+            @if (ws.panel === 'return' && ws.invoice?.['is_cash_customer']) {
+              <p class="demo-info">این مرجوعی با بازپرداخت نقدی از صندوق شیفت فعلی ثبت می‌شود.</p>
+            }
+            @if (ws.panel === 'bankStatementRecord') {
+              <p class="demo-info">
+                شناسهٔ سطر را از صورت‌حساب همین حساب وارد کنید. ثبت سطر، سند مالی یا گردش تازه در
+                دفتر نمی‌سازد.
+              </p>
+            }
+            @if (ws.panel === 'bankStatementLink' && ws.chosenStatementJournal; as picked) {
+              <p class="demo-info">
+                سند {{ ws.asId(picked['journal_id']) }}،
+                {{ ws.format(picked['posted_day'], 'date') }}،
+                {{ ws.format(picked['amount'], 'money') }} {{ ws.currencyLabel }}. این تأیید فقط
+                ارتباط دو ثبت را نگه می‌دارد.
+              </p>
+            }
+            @if (ws.panel === 'bankStatementReverse') {
+              <p class="demo-info">
+                با برگشت تطبیق، دلیل و زمان در تاریخچه می‌ماند. سند و ردیف صورت‌حساب حذف نمی‌شوند.
+              </p>
+            }
+            @if (ws.panel === 'partyTransfer') {
+              <p class="demo-info">
+                فقط وقتی ثبت کنید که خریدار به تأیید شما بابت فاکتور به طلبکار حجره پرداخت کرده
+                باشد. ماندهٔ فاکتور و بدهی به گیرنده کم می‌شوند؛ بانک و صندوق تغییر نمی‌کنند.
+              </p>
+            }
+            @if (ws.panel === 'journalCorrection') {
+              <p class="demo-info">
+                سند {{ ws.asId(ws.model['journal']) }} حذف یا ویرایش نمی‌شود. برای اصلاح ثبت اشتباه،
+                یک سند معکوس با دلیل ثبت می‌شود. هیچ انتقال وجهی انجام نمی‌شود.
+              </p>
+            }
+            @if (ws.panel === 'cashBankDeposit') {
+              <p class="demo-info">
+                فقط واریزی را ثبت کنید که در بانک انجام شده و رسید دارد. مبلغ از صندوق شیفت بازِ
+                خودتان کم و به حساب بانکی انتخاب‌شده اضافه می‌شود. این فرم پولی جابه‌جا نمی‌کند و
+                دریافتی مشتری نیست.
+              </p>
+            }
+            @if (ws.panel === 'bankReview') {
+              <p class="demo-info">
+                بازه را به شمسی وارد کنید. مبنای مقایسه، روز ثبت سند به ساعت تهران است؛ این ابزار
+                جمع‌ها را مقایسه می‌کند و تراکنش‌ها را تک‌تک تطبیق نمی‌دهد.
+              </p>
+            }
+            @if (ws.panel === 'partnershipLotAssign') {
+              <p class="demo-info">
+                نسخه باید در تاریخ ورود بار اصلی معتبر بوده و صاحب‌بار جزو شرکا باشد. انتخاب فرزندِ
+                انتقالی هم قرارداد را برای کل خانوادهٔ بار ثبت می‌کند. پس از ثبت، نسخه عوض نمی‌شود و
+                مبلغی بین شرکا تقسیم نمی‌شود.
+              </p>
+            }
+            @if (ws.panel === 'partnershipTermsCreate') {
+              <p class="demo-info">
+                درصدهای واقعاً توافق‌شده را ثبت کنید. نسخه‌ها تغییر نمی‌کنند و این فرم مبلغ یا سندی
+                ثبت نمی‌کند.
+              </p>
+            }
+            @if (ws.demoReadOnly) {
+              <p class="demo-info">
+                این فرم برای نمایش است. در دمو فقط فاکتور فروش نمونه را می‌توان ثبت کرد.
+              </p>
+            }
+            @if (ws.demo && ws.panel === 'sale' && !ws.scopedSale) {
+              <button
+                type="button"
+                class="ghost sample-button"
+                (click)="ws.fillSample()"
+                [disabled]="ws.busy || ws.uncertain"
+              >
+                پر کردن فاکتور نمونه
+              </button>
+            }
+            <fieldset [disabled]="ws.busy || ws.uncertain">
+              @if (ws.panel === 'sale' && !ws.scopedSale) {
+                <label class="form-field"
+                  ><span>روش فروش</span
+                  ><m-select
+                    label="روش فروش"
+                    [options]="ws.saleModeChoices"
+                    [value]="ws.anonymousCash ? 'yes' : 'no'"
+                    (valueChange)="ws.change('anonymousCash', $event)"
+                /></label>
+                @if (ws.anonymousCash) {
+                  <p class="demo-info">
+                    کل مبلغ مستقیم به صندوق همین شیفت می‌رود؛ بدهی مشتری ایجاد نمی‌شود.
+                  </p>
+                }
+              }
+              @if (ws.scopedSale) {
+                <p class="demo-info">
+                  بار شمارهٔ {{ ws.asId(ws.model['consignmentLot']) }} ·
+                  {{
+                    ws.anonymousCash
+                      ? 'نقدی بدون نام؛ کل مبلغ به صندوق می‌رود.'
+                      : 'فروش به شخص؛ برای نسیه مبلغ دریافتی را صفر بگذارید.'
+                  }}
+                </p>
+              }
+              @if (ws.scopedSettlement) {
+                <p class="demo-info">
+                  @if (ws.model['settleManifest']) {
+                    صافی فقط برای اقلام حق‌العمل‌کاری پروندهٔ
+                    {{ ws.consignmentCase?.['waybill'] ?? ws.asId(ws.model['settleManifest']) }}
+                    است.
+                  } @else {
+                    صافی فقط برای بار شمارهٔ {{ ws.asId(ws.model['settleLot']) }} است.
+                  }
+                  نرخ را به درصد واقعی بزنید؛ مثلاً ۸ برای هشت درصد.
+                </p>
+              }
+              @if (ws.panel === 'product' || ws.panel === 'productEdit') {
+                <p class="demo-info">
+                  واحد در شناسنامهٔ کالا ذخیره می‌شود. وزن و نرخ فروش همچنان بر مبنای کیلوگرم‌اند.
+                </p>
+              }
+              @if (ws.panel === 'userDisplayName') {
+                <p class="demo-info">
+                  فقط نام نمایشی این حجره تغییر می‌کند؛ شناسهٔ ورود، رمز و سطح دسترسی ثابت می‌مانند.
+                </p>
+              }
+              @if (ws.panel === 'chequebook') {
+                <p class="demo-info">
+                  تعریف دسته‌چک سند نمی‌سازد. شمارهٔ برگ در زمان ثبت چک پرداختی مشخص می‌شود.
+                </p>
+              }
+              <div class="fields">
+                @for (f of ws.formFields; track f.key) {
+                  <div class="form-field" [class.field-note]="f.key === 'note'">
+                    <span
+                      >{{ ws.labelUnit(f.label) }}
+                      @if (f.required) {
+                        <span class="required" aria-hidden="true">*</span>
+                      }
+                    </span>
+                    @if (f.kind === 'pick') {
+                      <m-select
+                        [label]="f.label"
+                        [options]="ws.options(f)"
+                        [value]="ws.model[f.key] || ''"
+                        (valueChange)="ws.change(f.key, $event)"
+                      />
+                    } @else if (f.kind === 'money') {
+                      <m-money
+                        [label]="ws.labelUnit(f.label)"
+                        [unit]="ws.unit"
+                        [value]="ws.model[f.key] || ''"
+                        (valueChange)="ws.change(f.key, $event)"
+                        (blurred)="ws.model[f.key] && ws.change(f.key, ws.tidy(ws.model[f.key]))"
+                      />
+                      @if (ws.fieldWords(ws.model[f.key] || '')) {
+                        <span class="amount-spelling">{{
+                          ws.fieldWords(ws.model[f.key] || '')
+                        }}</span>
+                      }
+                    } @else if (f.kind === 'num' || f.kind === 'weight') {
+                      <m-number
+                        [label]="ws.labelUnit(f.label)"
+                        [decimal]="
+                          f.kind === 'weight' || (ws.panel === 'settle' && f.key === 'rateBp')
+                        "
+                        [value]="ws.model[f.key] || ''"
+                        (valueChange)="ws.change(f.key, $event)"
+                        (blurred)="ws.model[f.key] && ws.change(f.key, ws.tidy(ws.model[f.key]))"
+                      />
+                    } @else if (f.kind === 'identifier') {
+                      <input
+                        faNumber="identifier"
+                        [attr.inputmode]="f.key === 'phone' ? 'tel' : null"
+                        [attr.aria-label]="ws.labelUnit(f.label)"
+                        [readonly]="ws.panel === 'productEdit' && f.key === 'code'"
+                        [ngModel]="ws.model[f.key] || ''"
+                        (ngModelChange)="ws.change(f.key, $event)"
+                        autocomplete="off"
+                      />
+                    } @else if (f.kind === 'date') {
+                      <m-persian-date
+                        [label]="f.label"
+                        [value]="ws.model[f.key] || ''"
+                        (valueChange)="ws.change(f.key, $event)"
+                      />
+                    } @else {
+                      <input
+                        [type]="f.kind === 'password' ? 'password' : 'text'"
+                        [attr.aria-label]="ws.labelUnit(f.label)"
+                        [value]="ws.model[f.key] || ''"
+                        (input)="ws.change(f.key, $any($event.target).value)"
+                        autocomplete="off"
+                      />
+                    }
+                  </div>
+                }
+              </div>
+              @if (ws.ownedIntake) {
+                @if (ws.ownedIntakeTotal !== null) {
+                  <p class="demo-info" aria-live="polite">
+                    بهای محاسبه‌شده:
+                    <b>{{ ws.format(ws.ownedIntakeTotal, 'money') }} {{ ws.currencyLabel }}</b>
+                  </p>
+                }
+                <p class="muted">
+                  {{
+                    ws.model['purchaseMode'] === 'cash'
+                      ? 'کل مبلغ از صندوق همین شیفت پرداخت می‌شود. نام فروشنده و موجودی کافی صندوق لازم است.'
+                      : 'بهای خرید به حساب فروشنده می‌رود؛ پرداخت جداگانه است.'
+                  }}
+                </p>
+              }
+              @if (ws.editingParty) {
+                <fieldset class="definition-filters party-roles">
+                  <legend>دسته‌بندی طرف‌حساب (می‌توانید چند مورد انتخاب کنید)</legend>
+                  @for (role of ws.partyRoles; track role.key) {
+                    <label
+                      ><input
+                        type="checkbox"
+                        [checked]="ws.hasPartyRole(role.key)"
+                        (change)="ws.togglePartyRole(role.key, $any($event.target).checked)"
+                      />{{ role.label }}</label
+                    >
+                  }
+                </fieldset>
+              }
+              @if (ws.panel === 'send') {
+                @if (ws.scopedSend) {
+                  <p class="demo-info">
+                    ارسال {{ ws.asId(ws.model['sendGroup']) }} به {{ ws.model['partnerLabel'] }} ·
+                    صاحب‌بار:
+                    {{ ws.model['ownerLabel'] }}
+                    @if (ws.model['vehiclePlate']) {
+                      · پلاک: {{ ws.model['vehiclePlate'] }}
+                    }
+                  </p>
+                }
+                @if (ws.directPurchase) {
+                  <h3>خرید مستقیم</h3>
+                  <p class="muted">
+                    نقدی از صندوق همین شیفت پرداخت می‌شود؛ نسیه بدهی فروشنده است. خرید و ارسال با هم
+                    ثبت می‌شوند.
+                  </p>
+                  @for (line of ws.purchaseLines; track line; let i = $index) {
+                    <section
+                      class="fiscal-review-block"
+                      [attr.aria-label]="'قلم خرید ' + ws.asId(i + 1)"
+                    >
+                      <div class="fields">
+                        <div class="form-field">
+                          <span>کالا</span
+                          ><m-select
+                            [label]="'کالای قلم خرید ' + ws.asId(i + 1)"
+                            [options]="ws.purchaseProducts"
+                            [value]="line.product"
+                            (valueChange)="line.product = $event; ws.dirty = true"
+                          />
+                        </div>
+                        <div class="form-field">
+                          <span>فروشنده</span
+                          ><m-select
+                            [label]="'فروشندهٔ قلم خرید ' + ws.asId(i + 1)"
+                            [options]="ws.parties"
+                            [value]="line.seller"
+                            (valueChange)="line.seller = $event; ws.dirty = true"
+                          />
+                        </div>
+                        <label class="form-field"
+                          ><span>وزن (کیلوگرم)</span
+                          ><input
+                            faNumber
+                            inputmode="decimal"
+                            aria-label="وزن خرید (کیلوگرم)"
+                            [ngModel]="line.weight"
+                            (ngModelChange)="line.weight = $event; ws.dirty = true"
+                        /></label>
+                        <label class="form-field"
+                          ><span>نرخ هر کیلو ({{ ws.currencyLabel }})</span
+                          ><m-money
+                            [label]="'نرخ خرید (' + ws.currencyLabel + ')'"
+                            [unit]="ws.unit"
+                            [value]="line.price"
+                            (valueChange)="line.price = $event; ws.dirty = true"
+                        /></label>
+                        <label class="form-field"
+                          ><span>روش خرید</span
+                          ><m-select
+                            label="روش خرید"
+                            [options]="ws.purchaseModeChoices"
+                            [value]="line.mode"
+                            (valueChange)="line.mode = $any($event); ws.dirty = true"
+                        /></label>
+                      </div>
+                      <p>
+                        مبلغ این قلم:
+                        <b
+                          >{{ ws.format(ws.purchaseAmount(line), 'money') }}
+                          {{ ws.currencyLabel }}</b
+                        >
+                      </p>
+                      @if (ws.purchaseLines.length > 1) {
+                        <button class="ghost" type="button" (click)="ws.removePurchaseLine(i)">
+                          حذف قلم
+                        </button>
+                      }
+                    </section>
+                  }
+                  <button
+                    class="ghost"
+                    type="button"
+                    [disabled]="ws.purchaseLines.length >= 30"
+                    (click)="ws.addPurchaseLine()"
+                  >
+                    <m-icon name="plus" /> افزودن قلم خرید
+                  </button>
+                  <div class="receipt-totals" aria-label="جمع خرید مستقیم">
+                    <div>
+                      <span>نقدی</span
+                      ><b
+                        >{{ ws.format(ws.purchaseTotals.cash, 'money') }} {{ ws.currencyLabel }}</b
+                      >
+                    </div>
+                    <div>
+                      <span>نسیه</span
+                      ><b
+                        >{{ ws.format(ws.purchaseTotals.credit, 'money') }}
+                        {{ ws.currencyLabel }}</b
+                      >
+                    </div>
+                    <div>
+                      <span>جمع خرید</span
+                      ><b
+                        >{{ ws.format(ws.purchaseTotals.cash + ws.purchaseTotals.credit, 'money') }}
+                        {{ ws.currencyLabel }}</b
+                      >
+                    </div>
+                  </div>
+                } @else {
+                  <div class="section-title"><h3>اقلام ارسالی</h3></div>
+                  @for (line of ws.sendLines; track line; let i = $index) {
+                    <section
+                      class="fiscal-review-block"
+                      [attr.aria-label]="'قلم ارسال ' + ws.asId(i + 1)"
+                    >
+                      <div class="fields">
+                        <div class="form-field">
+                          <span>بار مبدأ</span
+                          ><m-select
+                            [label]="'بار مبدأ قلم ' + ws.asId(i + 1)"
+                            [options]="ws.sendLotOptions(line)"
+                            [value]="line.lot"
+                            (valueChange)="line.lot = $event; ws.dirty = true"
+                          />
+                        </div>
+                        <div class="form-field">
+                          <span>وزن ارسال (کیلوگرم)</span
+                          ><input
+                            faNumber
+                            inputmode="decimal"
+                            [attr.aria-label]="'وزن ارسال قلم ' + ws.asId(i + 1)"
+                            [ngModel]="line.weight"
+                            (ngModelChange)="line.weight = $event; ws.dirty = true"
+                            autocomplete="off"
+                          />
+                        </div>
+                      </div>
+                      @if (ws.sendLines.length > 1) {
+                        <button
+                          class="ghost"
+                          type="button"
+                          [attr.aria-label]="'حذف قلم ' + ws.asId(i + 1)"
+                          (click)="ws.removeSendLine(i)"
+                        >
+                          حذف قلم
+                        </button>
+                      }
+                    </section>
+                  }
+                  <button
+                    class="ghost"
+                    type="button"
+                    [disabled]="ws.sendLines.length >= 30 || !ws.sendLines[0]?.lot"
+                    (click)="ws.addSendLine()"
+                  >
+                    <m-icon name="plus" /> افزودن قلم
+                  </button>
+                  <p class="muted">
+                    اقلام یک ارسال باید هم‌نوع و از یک صاحب‌بار باشند. این فرم فقط خروج انبار را ثبت
+                    می‌کند.
+                  </p>
+                }
+              }
+              @if (ws.panel === 'sentResult') {
+                <div class="info-bar">
+                  <div>
+                    <b>ثبت نتیجهٔ همین نوبت</b>
+                    @if (ws.shipmentProjection; as result) {
+                      <p>ماندهٔ فعلی: {{ ws.format(result.before, 'weight') }} کیلوگرم.</p>
+                      @if (result.left < 0) {
+                        <p role="status">جمع وزن‌های واردشده از مانده بیشتر است.</p>
+                      } @else if (result.left === 0) {
+                        <p role="status">با این ثبت، مانده صفر و ارسال بسته می‌شود.</p>
+                      } @else {
+                        <p role="status">
+                          ماندهٔ بعد از ثبت: {{ ws.format(result.left, 'weight') }} کیلوگرم. ارسال
+                          باز می‌ماند.
+                        </p>
+                      }
+                    } @else {
+                      <p>قلم باز را انتخاب کنید. فقط وزن و مبلغ همین نوبت را وارد کنید.</p>
+                    }
+                    @if (ws.shipmentNet !== null) {
+                      <p>
+                        خالص اعلامی این نوبت:
+                        <b>{{ ws.format(ws.shipmentNet, 'money') }} {{ ws.currencyLabel }}</b>
+                      </p>
+                    }
+                    @if (ws.directShipmentMargin !== null) {
+                      <p>
+                        سود یا زیان این نوبت از خرید مستقیم:
+                        <b
+                          >{{ ws.format(ws.directShipmentMargin, 'money') }}
+                          {{ ws.currencyLabel }}</b
+                        >
+                      </p>
+                    }
+                    @if (ws.shipmentNet !== null && ws.shipmentNet < 0) {
+                      <p role="status">کسورات از مبلغ فروش بیشتر است.</p>
+                    }
+                  </div>
+                </div>
+              }
+              @if (ws.panel === 'storageService' && ws.storageEstimate; as estimate) {
+                <div class="info-bar">
+                  <div>
+                    <b>{{ ws.asId(estimate.days) }} روز × تعرفهٔ روزانه</b>
+                    <p>
+                      مبلغ خدمت: {{ ws.format(estimate.amount, 'money') }} {{ ws.currencyLabel }}.
+                      این مبلغ بهای کالا را تغییر نمی‌دهد.
+                    </p>
+                  </div>
+                </div>
+              }
+              @if (ws.panel === 'settle') {
+                <div class="fiscal-review-block settlement-preview">
+                  <h3>محاسبهٔ صافی</h3>
+                  @if (!ws.model['owner']) {
+                    <p class="muted">
+                      صاحب‌بار را انتخاب کنید تا فروش‌های باز خودکار نمایش داده شوند.
+                    </p>
+                  } @else if (ws.settleLoading) {
+                    <p class="muted" role="status">در حال دریافت فروش‌های باز…</p>
+                  } @else if (ws.settleRefreshRequired || ws.settleLoadError) {
+                    @if (ws.settleLoadError) {
+                      <p class="muted" role="status">{{ ws.settleLoadError }}</p>
+                    }
+                    @if (ws.settleRefreshRequired) {
+                      <p class="muted" role="status">
+                        بعد از بازخوانی، اقلام و مبلغ جدید را بررسی کنید.
+                      </p>
+                    }
+                    <button class="ghost" type="button" (click)="ws.loadSettlementRows()">
+                      بازخوانی فروش‌ها
+                    </button>
+                  }
+                  @if (ws.settlementDraft; as p) {
+                    <div class="receipt-totals" aria-label="جمع پیش‌نمایش صافی">
+                      <div>
+                        <span>فروش پس از مرجوعی</span
+                        ><b>{{ ws.format(p.gross, 'money') }} {{ ws.currencyLabel }}</b>
+                      </div>
+                      <div>
+                        <span
+                          >کارمزد
+                          @if (p.rate !== null) {
+                            · {{ ws.percentText(p.rate) }}
+                          }</span
+                        ><b>{{
+                          p.commission === null
+                            ? '—'
+                            : ws.format(p.commission, 'money') + ' ' + ws.currencyLabel
+                        }}</b>
+                      </div>
+                      <div>
+                        <span>کسورات</span
+                        ><b>{{
+                          p.charge === null
+                            ? '—'
+                            : ws.format(p.charge, 'money') + ' ' + ws.currencyLabel
+                        }}</b>
+                      </div>
+                      <div>
+                        <span>خالص صافی</span
+                        ><b>{{
+                          p.net === null ? '—' : ws.format(p.net, 'money') + ' ' + ws.currencyLabel
+                        }}</b>
+                      </div>
+                    </div>
+                    @if (p.error) {
+                      <p class="muted" role="status">{{ p.error }}</p>
+                    }
+                    <details>
+                      <summary>
+                        اقلام فروش · {{ ws.asId(p.rows.length) }} از
+                        {{ ws.asId(ws.settleRows.length) }} قلم انتخاب شده
+                      </summary>
+                      <div class="table-area">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>انتخاب</th>
+                              <th>کالا</th>
+                              <th>خریدار</th>
+                              <th>فاکتور</th>
+                              <th>وزن خالص</th>
+                              <th>مبلغ پس از برگشت</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (line of ws.settleRows; track line.id) {
+                              <tr>
+                                <td>
+                                  <input
+                                    type="checkbox"
+                                    [attr.aria-label]="'انتخاب قلم ' + ws.asId(line.id)"
+                                    [checked]="ws.settlePick.has('' + line.id)"
+                                    (change)="
+                                      ws.toggleSettlementRow(line, $any($event.target).checked)
+                                    "
+                                  />
+                                </td>
+                                <td>{{ line.product }}</td>
+                                <td>{{ line.buyer }}</td>
+                                <td>{{ ws.asId(line.invoice_id) }}</td>
+                                <td>{{ ws.format(line.net_g, 'weight') }}</td>
+                                <td>{{ ws.format(line.amount, 'money') }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </details>
+                    @if (ws.settleHasMore) {
+                      <p class="demo-info">
+                        در هر نوبت تا ۵۰۰ قلم. برای باقی اقلام، یک صافی دیگر بگیرید.
+                      </p>
+                    }
+                    <p class="muted">تا «ثبت قطعی» را نزنید، سندی ثبت نمی‌شود.</p>
+                  }
+                </div>
+              }
+              @if (ws.panel === 'inventoryCount' && ws.countingLot; as current) {
+                <div class="info-bar">
+                  <div>
+                    <b>موجودی دفتری: {{ ws.format(current['remaining_g'], 'weight') }} کیلوگرم</b>
+                    <p>
+                      اگر هم‌زمان فروش یا انتقالی ثبت شود، شمارش تا بازخوانی مانده پذیرفته نمی‌شود.
+                    </p>
+                  </div>
+                </div>
+              }
+              @if (ws.manifestEntry) {
+                @if (ws.panel === 'consignmentManifest') {
+                  <p class="demo-info">
+                    همهٔ اقلام حق‌العمل‌کاری‌اند. وزن کامیون و کرایه فقط مشخصات بارنامه‌اند؛ موجودی
+                    از وزن اقلام می‌آید و برای کرایهٔ اعلامی سند خودکار ثبت نمی‌شود.
+                  </p>
+                }
+                <div class="section-title">
+                  <h3>اقلام بارنامه</h3>
+                  <button
+                    class="ghost"
+                    type="button"
+                    (click)="ws.addIntakeLine()"
+                    [disabled]="ws.intakeLines.length >= 50"
+                  >
+                    <m-icon name="plus" /> افزودن قلم
+                  </button>
+                </div>
+                @for (line of ws.intakeLines; track line; let i = $index) {
+                  <section
+                    class="fiscal-review-block manifest-line"
+                    [attr.aria-label]="'قلم ' + (i + 1)"
+                  >
+                    <div class="section-title">
+                      <b>قلم {{ ws.asId(i + 1) }}</b
+                      ><button
+                        class="icon-btn"
+                        type="button"
+                        [disabled]="ws.intakeLines.length === 1"
+                        (click)="ws.removeIntakeLine(i)"
+                        [attr.aria-label]="'حذف قلم ' + (i + 1)"
+                      >
+                        <m-icon name="xmark" />
+                      </button>
+                    </div>
+                    <div class="fields">
+                      <div class="form-field field-note">
+                        کالا
+                        <m-select
+                          [label]="'کالای قلم ' + (i + 1)"
+                          [options]="ws.intakeProducts"
+                          [value]="line.product"
+                          (valueChange)="line.product = $event; ws.dirty = true"
+                        />
+                      </div>
+                      @if (ws.panel !== 'consignmentManifest') {
+                        <label
+                          >نوع بار
+                          <m-select
+                            label="نوع بار"
+                            [options]="ws.intakeKindChoices"
+                            [value]="line.kind"
+                            (valueChange)="ws.setIntakeKind(line, $any($event))"
+                        /></label>
+                      }
+                      <label
+                        >روش توزین
+                        <m-select
+                          label="روش توزین"
+                          [options]="ws.weighModeChoices"
+                          [value]="line.weightMode"
+                          (valueChange)="ws.setIntakeMode(line, $any($event))"
+                      /></label>
+                      @if (line.weightMode === 'net') {
+                        <label
+                          >وزن خالص (کیلو)<input
+                            faNumber
+                            inputmode="decimal"
+                            [(ngModel)]="line.net"
+                            (ngModelChange)="ws.dirty = true"
+                        /></label>
+                      } @else {
+                        <label
+                          >وزن ناخالص (کیلو)<input
+                            faNumber
+                            inputmode="decimal"
+                            [(ngModel)]="line.gross"
+                            (ngModelChange)="ws.dirty = true"
+                        /></label>
+                        <label
+                          >وزن کل ظرف‌ها (کیلو)<input
+                            faNumber
+                            inputmode="decimal"
+                            [(ngModel)]="line.tare"
+                            (ngModelChange)="ws.dirty = true"
+                        /></label>
+                      }
+                      @if (line.kind === 'owned') {
+                        <label
+                          >بهای خرید قلم ({{ ws.currencyLabel }})<m-money
+                            label="بهای خرید قلم"
+                            [unit]="ws.unit"
+                            [value]="line.cost"
+                            (valueChange)="line.cost = $event; ws.dirty = true"
+                        /></label>
+                      }
+                    </div>
+                  </section>
+                }
+              }
+              @if (ws.panel === 'partnershipTermsCreate') {
+                <div class="section-title">
+                  <h3>شرکا و سهم‌ها</h3>
+                  <button
+                    class="ghost"
+                    type="button"
+                    (click)="ws.addShare()"
+                    [disabled]="ws.termsShares.length >= 40"
+                  >
+                    <m-icon name="plus" /> افزودن شریک
+                  </button>
+                </div>
+                @for (s of ws.termsShares; track s; let i = $index) {
+                  <section class="fiscal-review-block" [attr.aria-label]="'شریک ' + ws.asId(i + 1)">
+                    <div class="fields">
+                      <div class="form-field">
+                        شریک
+                        <m-select
+                          label="شریک"
+                          [value]="s.party"
+                          [options]="ws.parties"
+                          (valueChange)="s.party = $event; ws.dirty = true"
+                        />
+                      </div>
+                      <label
+                        >درصد سهم<input
+                          faNumber
+                          inputmode="decimal"
+                          [(ngModel)]="s.percent"
+                          (ngModelChange)="ws.dirty = true"
+                      /></label>
+                      <button
+                        class="ghost"
+                        type="button"
+                        [disabled]="ws.termsShares.length <= 2"
+                        (click)="ws.termsShares.splice(i, 1); ws.dirty = true"
+                      >
+                        حذف شریک
+                      </button>
+                    </div>
+                  </section>
+                }
+                <p class="muted" role="status">
+                  جمع سهم‌ها: {{ ws.percentText(ws.totalShare) }} از ۱۰۰٪
+                </p>
+              }
+              @if (ws.panel === 'consignmentBatch') {
+                <section
+                  aria-label="جدول فروش همین بار"
+                  class="batch-entry data-grid"
+                  [class.multi-case]="ws.model['consignmentManifest']"
+                >
+                  <div class="section-title">
+                    <h3>
+                      @if (ws.model['consignmentManifest']) {
+                        بارنامهٔ
+                        {{
+                          ws.consignmentCase?.['waybill'] ??
+                            ws.asId(ws.model['consignmentManifest'])
+                        }}
+                      } @else {
+                        بار شمارهٔ {{ ws.asId(ws.model['consignmentLot']) }}
+                      }
+                    </h3>
+                    <button
+                      class="ghost"
+                      type="button"
+                      aria-keyshortcuts="Alt+Insert"
+                      [disabled]="ws.batchLines.length >= 30"
+                      (click)="ws.addBatchLine()"
+                    >
+                      <m-icon name="plus" /> افزودن فروش <kbd>Alt+Ins</kbd>
+                    </button>
+                  </div>
+                  <p class="muted">
+                    هر ردیف یک فاکتور است. برای نسیه، خریدار را انتخاب کنید و دریافت‌ها را صفر
+                    بگذارید. ثبت قطعی، همهٔ ردیف‌ها را با هم ثبت می‌کند.
+                  </p>
+                  @if (ws.consignmentCase; as cargo) {
+                    <div class="info-bar">
+                      <div>
+                        <b>{{ cargo['product'] ?? cargo['waybill'] }} · {{ cargo['owner'] }}</b>
+                        <p>
+                          موجودی: {{ ws.format(cargo['remaining_g'], 'weight') }} کیلوگرم؛ وزن
+                          ردیف‌های معتبر: {{ ws.format(ws.batchTotals.weight, 'weight') }} کیلوگرم.
+                        </p>
+                      </div>
+                    </div>
+                  }
+                  <div class="batch-head" aria-hidden="true">
+                    <span>ردیف</span>
+                    @if (ws.model['consignmentManifest']) {
+                      <span>کالا و محل</span>
+                    }
+                    <span>نوع فروش</span><span>خریدار</span><span>وزن (کیلو)</span
+                    ><span>نرخ ({{ ws.currencyLabel }})</span><span>دریافت نقدی</span
+                    ><span>دریافت بانکی</span><span>مبلغ ({{ ws.currencyLabel }})</span
+                    ><span></span>
+                  </div>
+                  @for (line of ws.batchLines; track line; let i = $index) {
+                    <section
+                      class="fiscal-review-block batch-row"
+                      [attr.aria-label]="'ردیف فروش ' + ws.asId(i + 1)"
+                    >
+                      <div class="section-title batch-row-title">
+                        <b><span>فروش </span>{{ ws.asId(i + 1) }}</b
+                        ><button
+                          type="button"
+                          class="icon-btn batch-remove"
+                          [disabled]="ws.batchLines.length === 1"
+                          (click)="ws.removeBatchLine(i)"
+                          [attr.aria-label]="'حذف فروش ' + ws.asId(i + 1)"
+                        >
+                          <m-icon name="xmark" />
+                        </button>
+                      </div>
+                      <div class="fields">
+                        @if (ws.model['consignmentManifest']) {
+                          <div class="form-field batch-lot">
+                            <span class="batch-label">کالا و محل</span
+                            ><m-select
+                              label="کالا"
+                              [value]="line.lot"
+                              [options]="ws.batchLots"
+                              (valueChange)="line.lot = $event; ws.dirty = true"
+                            />
+                          </div>
+                        }
+                        <label class="batch-mode"
+                          ><span class="batch-label">نوع فروش</span
+                          ><m-select
+                            label="نوع فروش"
+                            [options]="ws.batchModeChoices"
+                            [value]="line.mode"
+                            (valueChange)="ws.setBatchMode(line, $any($event))"
+                        /></label>
+                        @if (line.mode === 'named') {
+                          <div class="form-field batch-buyer">
+                            <span class="batch-label">خریدار</span>
+                            <m-select
+                              label="خریدار"
+                              [value]="line.buyer"
+                              [options]="ws.parties"
+                              (valueChange)="line.buyer = $event; ws.dirty = true"
+                            />
+                          </div>
+                        }
+                        <label class="batch-weight"
+                          ><span class="batch-label">وزن (کیلوگرم)</span
+                          ><input
+                            faNumber
+                            inputmode="decimal"
+                            [id]="'batch-weight-' + i"
+                            [(ngModel)]="line.weight"
+                            (ngModelChange)="ws.dirty = true"
+                        /></label>
+                        <label class="batch-price"
+                          ><span class="batch-label">نرخ ({{ ws.currencyLabel }}/کیلو)</span
+                          ><m-money
+                            [label]="'نرخ فروش ' + (i + 1)"
+                            [unit]="ws.unit"
+                            [value]="line.price"
+                            (valueChange)="line.price = $event; ws.dirty = true"
+                        /></label>
+                        @if (line.mode === 'named') {
+                          <label class="batch-cash"
+                            ><span class="batch-label">دریافت نقدی ({{ ws.currencyLabel }})</span
+                            ><m-money
+                              [label]="'دریافت نقدی ' + (i + 1)"
+                              [unit]="ws.unit"
+                              placeholder="۰"
+                              [value]="line.received"
+                              (valueChange)="line.received = $event; ws.dirty = true"
+                          /></label>
+                          <label class="batch-bank"
+                            ><span class="batch-label"
+                              >کارت یا حوالهٔ تأییدشده ({{ ws.currencyLabel }})</span
+                            ><m-money
+                              [label]="'کارت یا حوالهٔ تأییدشده ' + (i + 1)"
+                              [unit]="ws.unit"
+                              placeholder="۰"
+                              [value]="line.bankReceived"
+                              (valueChange)="line.bankReceived = $event; ws.dirty = true"
+                          /></label>
+                          @if (ws.positiveMoney(line.bankReceived) && ws.bankOptions.length) {
+                            <div class="form-field batch-destination">
+                              حساب بانکی
+                              <m-select
+                                label="حساب بانکی"
+                                [value]="line.bankAccount"
+                                [options]="ws.bankOptions"
+                                (valueChange)="line.bankAccount = $event; ws.dirty = true"
+                              />
+                            </div>
+                          }
+                        }
+                      </div>
+                      <div class="batch-row-total">
+                        <span>مبلغ فروش:</span>
+                        <b
+                          >{{ ws.format(ws.batchRowAmount(line), 'money') }}
+                          {{ ws.currencyLabel }}</b
+                        >
+                      </div>
+                    </section>
+                  }
+                </section>
+              }
+              @if (ws.panel === 'sale') {
+                <div class="section-title">
+                  <h3>اقلام فروش</h3>
+                  @if (!ws.scopedSale) {
+                    <button class="ghost" type="button" (click)="ws.addLine()">
+                      <m-icon name="plus" /> ردیف
+                    </button>
+                  }
+                </div>
+                <div class="sale-rows data-grid">
+                  @for (l of ws.lines; track l; let i = $index) {
+                    <div class="entry-row" [class.has-discount]="ws.role !== 'seller'">
+                      <div class="form-field lot-field">
+                        بار مبدأ
+                        @if (ws.scopedSale) {
+                          <b>{{ ws.asId(l.lot) }} · {{ ws.consignmentCase?.['product'] ?? '' }}</b>
+                        } @else {
+                          <m-select
+                            [label]="'بار ردیف ' + (i + 1)"
+                            [value]="l.lot"
+                            [options]="ws.lots"
+                            (valueChange)="l.lot = $event; ws.dirty = true"
+                          />
+                        }
+                      </div>
+                      <label
+                        >وزن (کیلو)<input
+                          faNumber
+                          inputmode="decimal"
+                          [attr.aria-label]="'وزن ردیف ' + (i + 1)"
+                          [ngModel]="l.weight"
+                          (ngModelChange)="ws.setNet(l, $event)"
+                          (blur)="l.weight = ws.tidy(l.weight)"
+                        /><button
+                          class="weigh-toggle"
+                          type="button"
+                          [attr.aria-label]="'توزین ردیف ' + (i + 1)"
+                          [attr.aria-expanded]="ws.weighRow === i"
+                          (click)="ws.beginWeigh(i)"
+                        >
+                          ناخالص و ظرف
+                        </button></label
+                      >
+                      <label
+                        >نرخ ({{ ws.currencyLabel }}/کیلو)<m-money
+                          [label]="'نرخ ردیف ' + (i + 1)"
+                          [unit]="ws.unit"
+                          [value]="l.price"
+                          (valueChange)="l.price = $event; ws.dirty = true"
+                          (blurred)="l.price = ws.tidy(l.price)"
+                        />
+                        @if (ws.fieldWords(l.price)) {
+                          <span class="amount-spelling">{{ ws.fieldWords(l.price) }}</span>
+                        }
+                      </label>
+                      @if (ws.role !== 'seller') {
+                        <label
+                          >تخفیف ({{ ws.currencyLabel }})<m-money
+                            [label]="'تخفیف ردیف ' + (i + 1)"
+                            [unit]="ws.unit"
+                            [value]="l.discount"
+                            (valueChange)="l.discount = $event; ws.dirty = true"
+                            (blurred)="l.discount = ws.tidy(l.discount)"
+                        /></label>
+                      }
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [disabled]="ws.lines.length === 1"
+                        (click)="ws.deleteLine(i)"
+                        [attr.aria-label]="'حذف ردیف ' + (i + 1)"
+                      >
+                        <m-icon name="xmark" />
+                      </button>
+                      @if (ws.weighRow === i) {
+                        <div class="weigh-helper" role="group" aria-label="محاسبه وزن خالص">
+                          <label
+                            >ناخالص (کیلو)<input
+                              faNumber
+                              inputmode="decimal"
+                              aria-label="وزن ناخالص"
+                              [(ngModel)]="ws.grossInput"
+                              (blur)="ws.grossInput = ws.tidy(ws.grossInput)"
+                          /></label>
+                          <label
+                            >وزن ظرف (کیلو)<input
+                              faNumber
+                              inputmode="decimal"
+                              aria-label="وزن ظرف"
+                              [(ngModel)]="ws.tareInput"
+                              (blur)="ws.tareInput = ws.tidy(ws.tareInput)"
+                          /></label>
+                          <button type="button" class="ghost" (click)="ws.useGrossTare()">
+                            اعمال وزن خالص
+                          </button>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+              @if (ws.panel === 'manual') {
+                @if (ws.isOpening) {
+                  <p class="demo-info">
+                    فقط برای شروع کار در سازمان تازه. ماندهٔ اشخاص را
+                    <strong>جدا از مبالغ چک‌های باز</strong> وارد کنید. چک‌های اول دوره به‌عنوان
+                    دریافت یا پرداخت امروز ثبت نمی‌شوند. برای سال بعد از انتقال ماندهٔ سال مالی
+                    استفاده کنید.
+                  </p>
+                  <section class="fiscal-review-block">
+                    <div class="section-title">
+                      <h3>طرف‌حساب جدید</h3>
+                      <button
+                        type="button"
+                        class="ghost"
+                        [disabled]="ws.openingPeople.length >= 30"
+                        (click)="ws.addOpeningParty()"
+                      >
+                        <m-icon name="plus" /> تعریف در همین فرم
+                      </button>
+                    </div>
+                    @if (ws.openingPeople.length) {
+                      <p class="muted">
+                        شخص جدید را در ردیف مانده یا چک انتخاب کنید. ایجاد شخص و ثبت سند با هم انجام
+                        می‌شوند.
+                      </p>
+                    }
+                    @for (p of ws.openingPeople; track p; let i = $index) {
+                      <div class="fields">
+                        <label
+                          >نام طرف‌حساب جدید
+                          <input
+                            [id]="'opening-party-' + p.key"
+                            [(ngModel)]="p.name"
+                            (ngModelChange)="ws.dirty = true"
+                            autocomplete="off"
+                        /></label>
+                        <label
+                          >نوع طرف‌حساب جدید
+                          <m-select
+                            label="نوع طرف‌حساب جدید"
+                            [options]="ws.openingRoleChoices"
+                            [value]="p.role"
+                            (valueChange)="p.role = $any($event); ws.dirty = true"
+                        /></label>
+                        <label
+                          >کد (اختیاری)
+                          <input
+                            faNumber="identifier"
+                            [(ngModel)]="p.code"
+                            (ngModelChange)="ws.dirty = true"
+                            autocomplete="off"
+                        /></label>
+                        <label
+                          >تلفن (اختیاری)
+                          <input
+                            faNumber="identifier"
+                            inputmode="tel"
+                            [(ngModel)]="p.phone"
+                            (ngModelChange)="ws.dirty = true"
+                            autocomplete="off"
+                        /></label>
+                        <button type="button" class="ghost" (click)="ws.removeOpeningParty(i)">
+                          حذف طرف‌حساب جدید
+                        </button>
+                      </div>
+                    }
+                  </section>
+                }
+                <div class="section-title">
+                  <h3>{{ ws.isOpening ? 'ماندهٔ اول دوره' : 'بدهکار و بستانکار' }}</h3>
+                  <button
+                    class="ghost"
+                    type="button"
+                    [disabled]="ws.entries.length >= 50"
+                    (click)="ws.addEntry()"
+                  >
+                    <m-icon name="plus" /> ردیف
+                  </button>
+                </div>
+                @if (ws.isOpening) {
+                  <p class="muted">
+                    مبالغ بدهکار و بستانکار را با ماندهٔ تأییدشدهٔ دفتر تطبیق دهید. در صورت نیاز ردیف
+                    مقابل «افتتاحیه» را خودتان وارد کنید. برای ماندهٔ بانک یا چک پرداختی، حساب بانکی
+                    باید از قبل تعریف شده باشد.
+                  </p>
+                }
+                <div class="data-grid">
+                  @for (e of ws.entries; track e; let i = $index) {
+                    <div class="entry-row journal-row">
+                      <div class="form-field">
+                        حساب
+                        <m-select
+                          label="حساب"
+                          [options]="ws.journalAccounts"
+                          [value]="e.account"
+                          (valueChange)="ws.chooseJournalAccount(e, $event)"
+                        />
+                      </div>
+                      @if (e.account === 'bank' && (ws.isOpening || ws.bankOptions.length)) {
+                        <div class="form-field journal-bank">
+                          حساب بانکی
+                          <m-select
+                            label="حساب بانکی ردیف سند"
+                            [options]="ws.bankOptions"
+                            [value]="e.bankAccount || ''"
+                            (valueChange)="e.bankAccount = $event; ws.dirty = true"
+                          />
+                        </div>
+                      }
+                      <label
+                        >سمت<m-select
+                          label="سمت"
+                          [options]="ws.journalSideChoices"
+                          [value]="e.side"
+                          [disabled]="
+                            ws.isOpening && (e.account === 'receivable' || e.account === 'payable')
+                          "
+                          (valueChange)="e.side = $event; ws.dirty = true"
+                      /></label>
+                      @if (ws.journalNeedsParty(e.account)) {
+                        <div class="form-field">
+                          طرف حساب
+                          <m-select
+                            label="طرف حساب ردیف"
+                            [options]="ws.journalParties"
+                            [value]="e.party"
+                            (valueChange)="e.party = $event; ws.dirty = true"
+                          />
+                        </div>
+                      }
+                      <label
+                        >مبلغ ({{ ws.currencyLabel }})<m-money
+                          label="مبلغ ردیف سند"
+                          [unit]="ws.unit"
+                          [value]="e.amount"
+                          (valueChange)="e.amount = $event; ws.dirty = true"
+                          (blurred)="e.amount = ws.tidy(e.amount)"
+                        />
+                        @if (ws.fieldWords(e.amount)) {
+                          <span class="amount-spelling">{{ ws.fieldWords(e.amount) }}</span>
+                        }
+                      </label>
+                      <button
+                        type="button"
+                        class="icon-btn"
+                        [disabled]="!ws.isOpening && ws.entries.length < 3"
+                        (click)="ws.entries.splice(i, 1); ws.dirty = true"
+                        aria-label="حذف ردیف سند"
+                      >
+                        <m-icon name="xmark" />
+                      </button>
+                    </div>
+                  }
+                </div>
+                @if (ws.isOpening) {
+                  @let totals = ws.openingTotals;
+                  <p class="demo-info" aria-live="polite">
+                    مانده‌ها: بدهکار <b>{{ ws.format(totals.debit, 'money') }}</b> · بستانکار
+                    <b>{{ ws.format(totals.credit, 'money') }}</b> · اختلاف
+                    <b>{{ ws.format(totals.debit - totals.credit, 'money') }}</b>
+                    {{ ws.currencyLabel }}
+                  </p>
+                  <section class="fiscal-review-block">
+                    <div class="section-title">
+                      <h3>چک‌های باز اول دوره</h3>
+                      <button
+                        type="button"
+                        class="ghost"
+                        [disabled]="ws.openingCheques.length >= 30"
+                        (click)="ws.addOpeningCheque()"
+                      >
+                        <m-icon name="plus" /> چک اول دوره
+                      </button>
+                    </div>
+                    @if (ws.openingCheques.length) {
+                      <p class="muted">
+                        سطر مقابل هر چک در حساب «افتتاحیه» قرار می‌گیرد؛ ماندهٔ اشخاص و حساب بانکی
+                        همین حالا تغییر نمی‌کند.
+                      </p>
+                    }
+                    @for (q of ws.openingCheques; track q; let i = $index) {
+                      <div class="fields">
+                        <label
+                          >نوع چک اول دوره
+                          <m-select
+                            label="نوع چک اول دوره"
+                            [options]="ws.chequeDirectionChoices"
+                            [value]="q.direction"
+                            (valueChange)="ws.setOpeningDirection(q, $any($event))"
+                        /></label>
+                        <div class="form-field">
+                          طرف‌حساب چک
+                          <m-select
+                            label="طرف‌حساب چک"
+                            [options]="ws.journalParties"
+                            [value]="q.party"
+                            (valueChange)="q.party = $event; ws.dirty = true"
+                          />
+                        </div>
+                        <label
+                          >شناسه چک اول دوره
+                          <input
+                            faNumber="identifier"
+                            [(ngModel)]="q.ref"
+                            (ngModelChange)="ws.dirty = true"
+                            autocomplete="off"
+                        /></label>
+                        <div class="form-field">
+                          سررسید چک اول دوره
+                          <m-persian-date
+                            label="سررسید چک اول دوره"
+                            [value]="q.due"
+                            (valueChange)="q.due = $event; ws.dirty = true"
+                          />
+                        </div>
+                        <label
+                          >مبلغ چک ({{ ws.currencyLabel }})<m-money
+                            label="مبلغ چک"
+                            [unit]="ws.unit"
+                            [value]="q.amount"
+                            (valueChange)="q.amount = $event; ws.dirty = true"
+                          />
+                          @if (ws.fieldWords(q.amount)) {
+                            <span class="amount-spelling">{{ ws.fieldWords(q.amount) }}</span>
+                          }
+                        </label>
+                        @if (q.direction === 'out') {
+                          <div class="form-field">
+                            حساب بانکی چک پرداختی
+                            <m-select
+                              label="حساب بانکی چک پرداختی"
+                              [options]="ws.bankOptions"
+                              [value]="q.bankAccount"
+                              (valueChange)="q.bankAccount = $event; ws.dirty = true"
+                            />
+                          </div>
+                        } @else {
+                          <label
+                            >نام بانک چک<input
+                              [(ngModel)]="q.bankName"
+                              (ngModelChange)="ws.dirty = true"
+                              autocomplete="off"
+                          /></label>
+                        }
+                        <button
+                          type="button"
+                          class="ghost"
+                          (click)="ws.openingCheques.splice(i, 1); ws.dirty = true"
+                        >
+                          حذف چک اول دوره
+                        </button>
+                      </div>
+                    }
+                    @if (ws.openingCheques.length) {
+                      <p class="muted">
+                        جمع چک‌های دریافتی: {{ ws.format(totals.incoming, 'money') }} · پرداختی:
+                        {{ ws.format(totals.outgoing, 'money') }} {{ ws.currencyLabel }}
+                      </p>
+                    }
+                  </section>
+                }
+              }
+            </fieldset>
+          }
+          @if (ws.panel === 'partnershipLotItem' && ws.partnershipLotResult; as linked) {
+            <div class="fiscal-summary">
+              <h3>
+                بار {{ ws.asId(linked['selected_lot_id']) }} · ریشه
+                {{ ws.asId(linked['root_lot_id']) }}
+              </h3>
+              <p>تاریخ ورود بار اصلی: {{ ws.format(linked['intake_day'], 'date') }}</p>
+            </div>
+            @if (linked['assignment']; as rule) {
+              <h3>{{ rule.agreement_title }}</h3>
+              <p>
+                {{ rule.agreement_code }} · اعتبار از {{ ws.format(rule.effective_on, 'date') }}
+              </p>
+              <div class="table-area">
+                <table aria-label="سهم‌های قرارداد بار">
+                  <thead>
+                    <tr>
+                      <th>شریک</th>
+                      <th>درصد توافق</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of rule.shares; track s.party_id) {
+                      <tr>
+                        <td>{{ s.party_name }}</td>
+                        <td>{{ ws.percentText(s.share_bp) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p class="muted">
+                این نسخه برای بار اصلی و انتقال‌های آن ثابت است؛ ثبت این قرارداد سند مالی نمی‌سازد.
+              </p>
+            } @else {
+              <p class="muted">برای این بار قراردادی ثبت نشده است.</p>
+              @if (ws.can('partnershipLotAssign')) {
+                <button
+                  class="primary"
+                  type="button"
+                  (click)="ws.open('partnershipLotAssign', { lot: linked['selected_lot_id'] })"
+                >
+                  انتساب قرارداد
+                </button>
+              }
+            }
+          }
+          @if (ws.panel === 'partnershipTermsItem' && ws.termsResult; as terms) {
+            <div class="fiscal-summary">
+              <h3>{{ terms['agreement_title'] }}</h3>
+              <p>
+                {{ terms['agreement_code'] }} · تاریخ اثر:
+                {{ ws.format(terms['effective_on'], 'date') }}
+              </p>
+              <p>{{ terms['terms_note'] }}</p>
+            </div>
+            <div class="table-area">
+              <table aria-label="سهم‌های ثبت‌شده">
+                <thead>
+                  <tr>
+                    <th>شریک</th>
+                    <th>درصد سهم</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of terms['shares']; track s.party_id) {
+                    <tr>
+                      <td>{{ s.party_name }}</td>
+                      <td>{{ ws.percentText(s.share_bp) }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <p class="muted">این نسخه برای ثبت توافق است، نه تقسیم سود یا ثبت سند.</p>
+          }
+          @if (ws.panel === 'statementRows' && ws.statementRows; as result) {
+            <section class="fiscal-summary">
+              <h3>{{ result['account']?.label }}</h3>
+              <p>مانده یا دفتر با تطبیق تغییر نمی‌کند.</p>
+              <div class="tools">
+                <button
+                  class="ghost"
+                  type="button"
+                  [disabled]="ws.busy"
+                  (click)="ws.open('bankStatementBrowse', ws.statementForm)"
+                >
+                  تغییر حساب یا بازه
+                </button>
+                <button
+                  class="ghost"
+                  type="button"
+                  [disabled]="ws.busy"
+                  (click)="
+                    ws.open('bankStatementRecord', {
+                      accountId: ws.statementForm['accountId'] || '',
+                      day: ws.statementForm['through'] || '',
+                    })
+                  "
+                >
+                  ثبت ردیف جدید
+                </button>
+              </div>
+            </section>
+            @if (result['truncated']) {
+              <p class="muted">برای دیدن همهٔ ردیف‌ها بازه را کوچک‌تر کنید.</p>
+            }
+            <div class="table-area">
+              <table aria-label="ردیف‌های صورت‌حساب">
+                <thead>
+                  <tr>
+                    <th>روز</th>
+                    <th>شناسه</th>
+                    <th>مبلغ ({{ ws.currencyLabel }})</th>
+                    <th>وضعیت</th>
+                    <th>عملیات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of result['rows']; track s.id) {
+                    <tr>
+                      <td>{{ ws.format(s.day, 'date') }}</td>
+                      <td>{{ s.reference }}</td>
+                      <td>
+                        {{ ws.format(s.direction, 'label') }} {{ ws.format(s.amount, 'money') }}
+                      </td>
+                      <td>{{ s.match_id ? 'سند ' + ws.asId(s.journal_id) : 'بدون تطبیق' }}</td>
+                      <td>
+                        <div class="tools">
+                          @if (!s.match_id) {
+                            <button
+                              class="link-btn"
+                              type="button"
+                              [disabled]="ws.busy"
+                              (click)="ws.candidatesForStatement(s)"
+                            >
+                              یافتن سند
+                            </button>
+                          } @else {
+                            <button
+                              class="link-btn"
+                              type="button"
+                              [disabled]="ws.busy"
+                              (click)="ws.reverseStatementJournal(s)"
+                            >
+                              برگشت تطبیق
+                            </button>
+                          }
+                          <button
+                            class="link-btn"
+                            type="button"
+                            [disabled]="ws.busy"
+                            (click)="ws.historyForStatement(s)"
+                          >
+                            تاریخچه
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5">ردیفی در این بازه ثبت نشده است.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+          @if (ws.panel === 'statementCandidates' && ws.statementCandidates; as result) {
+            <section class="fiscal-summary">
+              <h3>ردیف {{ result['statement']?.reference }}</h3>
+              <p>سندهای هم‌مبلغ و هم‌جهتِ همین حساب که هنوز تطبیق نشده‌اند.</p>
+            </section>
+            @if (result['truncated']) {
+              <p class="muted">نتایج زیادند؛ بازه را کوچک‌تر کنید.</p>
+            }
+            <div class="table-area">
+              <table aria-label="سندهای قابل تطبیق">
+                <thead>
+                  <tr>
+                    <th>سند</th>
+                    <th>روز ثبت</th>
+                    <th>مبلغ ({{ ws.currencyLabel }})</th>
+                    <th>شرح</th>
+                    <th>انتخاب</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (d of result['candidates']; track d.journal_line_id) {
+                    <tr>
+                      <td>{{ ws.asId(d.journal_id) }}</td>
+                      <td>{{ ws.format(d.posted_day, 'date') }}</td>
+                      <td>{{ ws.format(d.amount, 'money') }}</td>
+                      <td>{{ d.note || ws.format(d.source, 'label') }}</td>
+                      <td>
+                        <button
+                          class="link-btn"
+                          type="button"
+                          (click)="ws.chooseStatementJournal(d)"
+                        >
+                          تطبیق با این سند
+                        </button>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5">در بازهٔ انتخابی سند هم‌مبلغ و هم‌جهت پیدا نشد.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button
+              class="ghost"
+              type="button"
+              [disabled]="ws.busy"
+              (click)="ws.backToStatementRows()"
+            >
+              بازگشت به صورت‌حساب
+            </button>
+          }
+          @if (ws.panel === 'statementHistory' && ws.statementHistory; as result) {
+            <div class="table-area">
+              <table aria-label="سوابق تطبیق صورت‌حساب">
+                <thead>
+                  <tr>
+                    <th>سند</th>
+                    <th>ثبت‌کنندهٔ تطبیق</th>
+                    <th>وضعیت</th>
+                    <th>دلیل برگشت</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (h of result['history']; track h.id) {
+                    <tr>
+                      <td>{{ ws.asId(h.journal_id) }}</td>
+                      <td>{{ h.linked_by }}</td>
+                      <td>{{ h.reversed_at ? 'برگشت داده شد' : 'فعال' }}</td>
+                      <td>{{ h.reversal_reason || '—' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4">برای این ردیف هنوز تطبیقی ثبت نشده است.</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            <button
+              class="ghost"
+              type="button"
+              [disabled]="ws.busy"
+              (click)="ws.backToStatementRows()"
+            >
+              بازگشت به صورت‌حساب
+            </button>
+          }
+          @if (ws.panel === 'bankReviewItem' && ws.bankResult; as bank) {
+            <article id="print-area" class="paper paper-a4">
+              <m-paper-heading
+                size="A4"
+                title="مقایسهٔ دفتر بانک"
+                [caption]="bank['label']"
+                [organization]="ws.paperOrganization"
+                [demo]="ws.demo"
+              />
+              <section class="fiscal-summary">
+                <h3>
+                  {{
+                    bank['status'] === 'aggregate_totals_match'
+                      ? 'جمع‌های واردشده با دفتر برابرند'
+                      : bank['status'] === 'statement_inconsistent'
+                        ? 'جمع‌های خود صورت‌حساب هم‌خوان نیستند'
+                        : 'بین دفتر و جمع صورت‌حساب اختلاف هست'
+                  }}
+                </h3>
+                <p>
+                  {{ ws.format(bank['from'], 'date') }} تا
+                  {{ ws.format(bank['through'], 'date') }} · واحد: {{ ws.currencyLabel }}
+                </p>
+                <p>
+                  {{ bank['label'] }}.
+                  @if (bank['scope'] === 'bank_account') {
+                    ثبت‌های قدیمیِ بدون انتساب در این نتیجه نیستند.
+                  }
+                  این نتیجه تطبیق تراکنش‌به‌تراکنش نیست.
+                </p>
+              </section>
+              <div class="table-area">
+                <table aria-label="مقایسهٔ جمع دفتر بانک">
+                  <thead>
+                    <tr>
+                      <th>عنوان</th>
+                      <th>دفتر بانک</th>
+                      <th>صورت‌حساب</th>
+                      <th>اختلاف دفتر منهای صورت‌حساب</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (metric of ws.bankMetrics; track metric[0]) {
+                      <tr>
+                        <th scope="row">{{ metric[1] }}</th>
+                        <td>{{ ws.format(bank['book'][metric[0]], 'money') }}</td>
+                        <td>{{ ws.format(bank['statement'][metric[0]], 'money') }}</td>
+                        <td>{{ ws.format(bank['differences'][metric[0]], 'money') }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (!bank['statement']['arithmeticConsistent']) {
+                <p class="alert" role="alert">
+                  ماندهٔ پایانِ محاسبه‌شده از ارقام صورت‌حساب:
+                  {{ ws.format(bank['statement']['computedClosing'], 'money') }}
+                  {{ ws.currencyLabel }}.
+                </p>
+              }
+              <details class="fiscal-review-block">
+                <summary>ریز جمع‌های روزانهٔ دفتر</summary>
+                <div class="table-area">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>روز</th>
+                        <th>واریز</th>
+                        <th>برداشت</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (d of bank['book']['daily']; track d.day) {
+                        <tr>
+                          <td>{{ ws.format(d.day, 'date') }}</td>
+                          <td>{{ ws.format(d.deposits, 'money') }}</td>
+                          <td>{{ ws.format(d.withdrawals, 'money') }}</td>
+                        </tr>
+                      } @empty {
+                        <tr>
+                          <td colspan="3">در این بازه گردش بانکی ثبت نشده است.</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </details>
+            </article>
+            <button class="ghost" type="button" (click)="ws.open('bankReview', ws.model)">
+              ویرایش ارقام مقایسه
+            </button>
+          }
+          @if (ws.panel === 'consignmentItem' && ws.consignmentCase; as cargo) {
+            <section class="fiscal-summary">
+              <p class="kicker">
+                @if (cargo['lots']) {
+                  بارنامهٔ {{ cargo['waybill'] }}
+                } @else {
+                  بار {{ ws.asId(cargo['id']) }}
+                }
+              </p>
+              <h3>{{ cargo['product'] ?? 'پروندهٔ حق‌العمل‌کاری' }} · {{ cargo['owner'] }}</h3>
+              @if (cargo['vehicle']) {
+                <p>
+                  خودرو: {{ cargo['vehicle'] }}
+                  @if (cargo['truck_net_g'] != null) {
+                    · اختلاف وزن خودرو: {{ ws.format(cargo['truck_net_g'], 'weight') }} کیلوگرم
+                  }
+                </p>
+              }
+              <p>
+                ماندهٔ انبار: {{ ws.format(cargo['remaining_g'], 'weight') }} کیلوگرم
+                @if (cargo['warehouse']) {
+                  · {{ cargo['warehouse'] }}
+                }
+              </p>
+              @if (cargo['open_sale_lines'] != null) {
+                <p aria-label="وضعیت صافی فروش‌ها">
+                  اقلام در انتظار صافی: {{ ws.asId(cargo['open_sale_lines']) }} · اقلام صافی‌شده:
+                  {{ ws.asId(cargo['settled_sale_lines']) }}
+                </p>
+              }
+            </section>
+            <div class="tools">
+              @if (
+                cargo['lots'] &&
+                (ws.role === 'warehouse' || ws.role === 'accountant' || ws.role === 'admin')
+              ) {
+                <button
+                  class="ghost"
+                  type="button"
+                  (click)="ws.detail({ id: cargo['id'] }, 'intakeManifests')"
+                >
+                  رسید ورود بار
+                </button>
+              }
+              @if (ws.can('sale') && +cargo['remaining_g'] > 0) {
+                <button class="primary" type="button" (click)="ws.batchForConsignment(cargo)">
+                  جدول فروش چندخریدار
+                </button>
+                @if (!cargo['lots']) {
+                  <button class="ghost" type="button" (click)="ws.saleForConsignment(cargo, true)">
+                    فروش نقدی بدون نام
+                  </button>
+                  <button class="ghost" type="button" (click)="ws.saleForConsignment(cargo)">
+                    فروش به شخص
+                  </button>
+                }
+              }
+              @if (ws.can('settle')) {
+                <button class="ghost" type="button" (click)="ws.settleConsignment(cargo)">
+                  {{ cargo['lots'] ? 'صافی همین پرونده' : 'صافی همین بار' }}
+                </button>
+              }
+            </div>
+            @if (cargo['lots']) {
+              <div class="table-area fiscal-review-block">
+                <table aria-label="موجودی کالاهای پرونده">
+                  <thead>
+                    <tr>
+                      <th>بار</th>
+                      <th>کالا</th>
+                      <th>انبار</th>
+                      <th>مانده (کیلوگرم)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (l of cargo['lots']; track l.id) {
+                      <tr>
+                        <td>{{ ws.asId(l.id) }}</td>
+                        <td>{{ l.product }}</td>
+                        <td>{{ l.warehouse }}</td>
+                        <td>{{ ws.format(l.remaining_g, 'weight') }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+            @if (
+              ws.batchReceipt &&
+              ws.batchReceipt.scope === '' + cargo['id'] &&
+              ws.batchReceipt.manifest === !!cargo['lots']
+            ) {
+              <div class="info-bar" role="status">
+                <div>
+                  <b
+                    >{{ ws.asId(ws.batchReceipt.invoices.length) }} فاکتور در نوبت
+                    {{ ws.asId(ws.batchReceipt.id) }} ثبت شد.</b
+                  >
+                  <p>برای باز کردن هر فاکتور روی شمارهٔ آن بزنید.</p>
+                  <div class="tools">
+                    @for (id of ws.batchReceipt.invoices; track id) {
+                      <button
+                        class="link-btn"
+                        type="button"
+                        (click)="
+                          ws.detail({ id: id }, 'invoices', '' + cargo['id'], !!cargo['lots'])
+                        "
+                      >
+                        فاکتور {{ ws.asId(id) }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+            @if (ws.role !== 'warehouse') {
+              <div class="table-area fiscal-review-block">
+                <table aria-label="فروش‌های همین بار">
+                  <thead>
+                    <tr>
+                      <th>فاکتور</th>
+                      <th>نوبت</th>
+                      @if (cargo['lots']) {
+                        <th>کالا</th>
+                      }
+                      <th>خریدار</th>
+                      <th>وضعیت هنگام صدور</th>
+                      <th>وزن پس از برگشت</th>
+                      <th>مبلغ پس از برگشت ({{ ws.currencyLabel }})</th>
+                      <th>صافی</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (s of cargo['sales']; track s.id) {
+                      <tr>
+                        <td>
+                          <button
+                            class="link-btn"
+                            type="button"
+                            (click)="
+                              ws.detail(
+                                { id: s.invoice_id },
+                                'invoices',
+                                '' + cargo['id'],
+                                !!cargo['lots']
+                              )
+                            "
+                          >
+                            {{ ws.asId(s.invoice_id) }}
+                          </button>
+                        </td>
+                        <td>
+                          {{ s.consignment_batch_id ? ws.asId(s.consignment_batch_id) : '—' }}
+                        </td>
+                        @if (cargo['lots']) {
+                          <td>{{ s.product }}</td>
+                        }
+                        <td>{{ s.buyer }}</td>
+                        <td>{{ ws.format(s.payment_type, 'label') }}</td>
+                        <td>{{ ws.format(s.net_g, 'weight') }}</td>
+                        <td>{{ ws.format(s.net_amount, 'money') }}</td>
+                        <td>
+                          @if (s.settlement_id && ws.can('settle')) {
+                            <button
+                              class="link-btn"
+                              type="button"
+                              (click)="ws.detail({ id: s.settlement_id }, 'settlements')"
+                            >
+                              صافی {{ ws.asId(s.settlement_id) }}
+                            </button>
+                          } @else if (s.settlement_id) {
+                            {{ ws.asId(s.settlement_id) }}
+                          } @else {
+                            {{ +s.net_amount > 0 ? 'باز' : 'برگشت کامل' }}
+                          }
+                        </td>
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td [attr.colspan]="cargo['lots'] ? 8 : 7">
+                          هنوز فروشی برای این بار ثبت نشده است.
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              @if (cargo['sales'].length === 100) {
+                <p class="muted">آخرین ۱۰۰ قلم فروش مجاز نمایش داده شده‌اند.</p>
+              }
+            }
+          }
+          @if (ws.panel === 'receipt' && ws.invoice) {
+            <article
+              id="print-area"
+              class="receipt paper"
+              [class.paper-a5]="ws.invoicePaper === 'A5'"
+              [class.paper-roll80]="ws.invoicePaper === '80'"
+              [class.paper-roll58]="ws.invoicePaper === '58'"
+            >
+              @if (ws.invoicePaper === 'A5') {
+                <m-paper-heading
+                  size="A5"
+                  title="فاکتور فروش"
+                  [caption]="'خریدار: ' + ws.invoice['buyer']"
+                  [reference]="ws.asId(ws.invoice['id'])"
+                  [date]="ws.format(ws.invoice['created_at'], 'date')"
+                  [organization]="ws.paperOrganization"
+                  [demo]="ws.demo"
+                />
+                <table>
+                  <thead>
+                    <tr>
+                      <th>کالا</th>
+                      <th>کیلوگرم</th>
+                      <th>{{ ws.currencyLabel }}/کیلو</th>
+                      <th>تخفیف</th>
+                      <th>جمع ({{ ws.currencyLabel }})</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (l of ws.invoice['lines']; track l.id) {
+                      <tr>
+                        <td>{{ l.product_label }}</td>
+                        <td>{{ ws.format(l.grams, 'weight') }}</td>
+                        <td>{{ ws.format(l.price, 'money') }}</td>
+                        <td>{{ ws.format(l.discount, 'money') }}</td>
+                        <td>{{ ws.format(l.amount, 'money') }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                <div class="receipt-totals">
+                  <div class="paper-emphasis">
+                    <span>جمع اولیه</span
+                    ><b>{{ ws.format(ws.invoice['total'], 'money') }} {{ ws.currencyLabel }}</b>
+                  </div>
+                  <div>
+                    <span>نقدی هنگام ثبت</span
+                    ><b>{{ ws.format(ws.invoice['received'], 'money') }} {{ ws.currencyLabel }}</b>
+                  </div>
+                  <div>
+                    <span>کارت یا حوالهٔ ثبت‌شده</span
+                    ><b
+                      >{{ ws.format(ws.invoice['bank_received'], 'money') }}
+                      {{ ws.currencyLabel }}</b
+                    >
+                  </div>
+                  <div>
+                    <span>نسیه هنگام ثبت</span
+                    ><b>{{ ws.format(ws.issuedDue, 'money') }} {{ ws.currencyLabel }}</b>
+                  </div>
+                </div>
+                @if (ws.issueReceivable; as balance) {
+                  <div class="receipt-totals" aria-label="ماندهٔ مشتری هنگام صدور">
+                    <div>
+                      <span>{{ ws.issueBalanceLabel(balance.prior) }} قبل از صدور</span
+                      ><b
+                        >{{ ws.format(ws.absolute(balance.prior), 'money') }}
+                        {{ ws.currencyLabel }}</b
+                      >
+                    </div>
+                    <div class="paper-emphasis">
+                      <span>{{ ws.issueBalanceLabel(balance.total) }} کل پس از صدور</span
+                      ><b
+                        >{{ ws.format(ws.absolute(balance.total), 'money') }}
+                        {{ ws.currencyLabel }}</b
+                      >
+                    </div>
+                  </div>
+                }
+                @if (ws.showWords) {
+                  <p class="amount-spelling">جمع به حروف: {{ ws.words(ws.invoice['total']) }}</p>
+                }
+                <footer class="paper-note">
+                  مبالغ به {{ ws.currencyLabel }}. ارقام فاکتور و ماندهٔ درج‌شده مربوط به زمان
+                  صدورند، نه ماندهٔ امروز.
+                </footer>
+              } @else {
+                <div class="thermal-content">
+                  <header class="thermal-header">
+                    <img
+                      class="thermal-brand-mark"
+                      src="brand/arch-thermal.svg"
+                      width="34"
+                      height="34"
+                      alt=""
+                    /><b>{{ ws.paperOrganization || 'حجره‌بان' }}</b>
+                    <h3>رسید فروش</h3>
+                    @if (ws.demo) {
+                      <span>سند تمرینی، فاقد اعتبار</span>
+                    }
+                    <p>
+                      فاکتور {{ ws.asId(ws.invoice['id']) }}<br />{{
+                        ws.format(ws.invoice['created_at'], 'date')
+                      }}
+                    </p>
+                    <p>{{ ws.invoice['buyer'] }}</p>
+                  </header>
+                  <ol class="thermal-lines" aria-label="اقلام رسید حرارتی">
+                    @for (l of ws.invoice['lines']; track l.id) {
+                      <li>
+                        <div>
+                          <strong>{{ l.product_label }}</strong><b>{{
+                            ws.format(l.amount, 'money')
+                          }}</b>
+                        </div>
+                        <small
+                          >{{ ws.format(l.grams, 'weight') }} کیلو ×
+                          {{ ws.format(l.price, 'money') }}
+                          @if (+l.discount) {
+                            · تخفیف {{ ws.format(l.discount, 'money') }}
+                          }
+                        </small>
+                      </li>
+                    }
+                  </ol>
+                  <dl class="thermal-total">
+                    <div>
+                      <dt>جمع ({{ ws.currencyLabel }})</dt>
+                      <dd>{{ ws.format(ws.invoice['total'], 'money') }}</dd>
+                    </div>
+                  </dl>
+                  <dl class="thermal-pay">
+                    <div>
+                      <dt>نقدی</dt>
+                      <dd>{{ ws.format(ws.invoice['received'], 'money') }}</dd>
+                    </div>
+                    <div>
+                      <dt>بانکی</dt>
+                      <dd>{{ ws.format(ws.invoice['bank_received'], 'money') }}</dd>
+                    </div>
+                    <div>
+                      <dt>نسیه هنگام صدور</dt>
+                      <dd>{{ ws.format(ws.issuedDue, 'money') }}</dd>
+                    </div>
+                    @if (ws.issueReceivable; as balance) {
+                      <div>
+                        <dt>{{ ws.issueBalanceLabel(balance.prior) }} قبلی</dt>
+                        <dd>{{ ws.format(ws.absolute(balance.prior), 'money') }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ ws.issueBalanceLabel(balance.total) }} کل</dt>
+                        <dd>{{ ws.format(ws.absolute(balance.total), 'money') }}</dd>
+                      </div>
+                    }
+                  </dl>
+                  <p class="thermal-note">ارقام مربوط به زمان صدورند.</p>
+                </div>
+              }
+            </article>
+            @if (ws.receiptConsignment) {
+              <button
+                class="ghost"
+                type="button"
+                (click)="
+                  ws.detail(
+                    { id: ws.receiptConsignment },
+                    ws.receiptManifest ? 'consignmentCases' : 'consignmentLots'
+                  )
+                "
+              >
+                بازگشت به پروندهٔ بار
+              </button>
+            }
+            @if (ws.can('return')) {
+              <button class="ghost" type="button" (click)="ws.open('return')">ثبت مرجوعی</button>
+            }
+          }
+          <ng-template #settlementDocument let-sheet>
+            <m-paper-heading
+              size="A5"
+              title="صافی صاحب‌بار"
+              [caption]="sheet['owner']"
+              [reference]="ws.asId(sheet['id'])"
+              [date]="ws.format(sheet['created_at'], 'date')"
+              [organization]="ws.paperOrganization"
+              [demo]="ws.demo"
+            />
+            <p class="paper-context">
+              <b>کارمزد {{ ws.percentText(sheet['rate_bp']) }}</b>
+              @if (sheet['consignment_lot_id']) {
+                · بار {{ ws.asId(sheet['consignment_lot_id']) }}
+              }
+              @if (sheet['consignment_manifest_id']) {
+                · پرونده {{ ws.asId(sheet['consignment_manifest_id']) }}
+              }
+            </p>
+            <div class="receipt-totals">
+              @for (
+                x of [
+                  ['gross', 'فروش'],
+                  ['commission', 'کارمزد'],
+                  ['charge', 'کسورات'],
+                  ['net', 'خالص صافی'],
+                ];
+                track x[0]
+              ) {
+                <div [class.paper-emphasis]="x[0] === 'net'">
+                  <span>{{ x[1] }}</span><b
+                    >{{ ws.format(sheet[x[0]], 'money') }} {{ ws.currencyLabel }}</b
+                  >
+                </div>
+              }
+            </div>
+            @if (ws.showWords) {
+              <p class="amount-spelling">{{ ws.words(sheet['net']) }}</p>
+            }
+            <p>{{ sheet['note'] }}</p>
+            @if (sheet['rule_label']) {
+              <p class="muted">نسخهٔ کارمزد: {{ sheet['rule_label'] }}</p>
+            }
+            @if (sheet['lines']?.length) {
+              <table aria-label="اقلام صافی قطعی">
+                <thead>
+                  <tr>
+                    <th>کالا</th>
+                    <th>خریدار</th>
+                    <th>فاکتور</th>
+                    <th>مبلغ زمان صافی ({{ ws.currencyLabel }})</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of sheet['lines']; track line.line_id) {
+                    <tr>
+                      <td>{{ line.product }}</td>
+                      <td>{{ line.buyer }}</td>
+                      <td>{{ ws.asId(line.invoice_id) }}</td>
+                      <td>{{ ws.format(line.amount, 'money') }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+          </ng-template>
+          @if (ws.panel === 'settlementItem' && ws.settlement) {
+            <article id="print-area" class="receipt paper paper-a5">
+              <ng-container
+                [ngTemplateOutlet]="settlementDocument"
+                [ngTemplateOutletContext]="{ $implicit: ws.settlement }"
+              />
+            </article>
+          }
+          @if (ws.panel === 'settlementBatchOutput') {
+            <p class="demo-info">
+              {{ ws.asId(ws.outputDocuments.length) }} صافی آمادهٔ چاپ روی A5 است. هر صافی از صفحهٔ
+              خودش شروع می‌شود. باز کردن چاپ، چیزی در سابقه ثبت نمی‌کند.
+            </p>
+            <div id="print-area" class="paper paper-a5 settlement-output">
+              @for (doc of ws.outputDocuments; track doc['id']) {
+                <article class="settlement-output-sheet">
+                  <ng-container
+                    [ngTemplateOutlet]="settlementDocument"
+                    [ngTemplateOutletContext]="{ $implicit: doc }"
+                  />
+                </article>
+              }
+            </div>
+          }
+          @if (ws.panel === 'partyStatementItem' && ws.partyStatement; as statement) {
+            <article id="print-area" class="paper paper-a4">
+              <m-paper-heading
+                size="A4"
+                title="گردش طرف‌حساب"
+                [caption]="statement['party']"
+                [organization]="ws.paperOrganization"
+                [demo]="ws.demo"
+              />
+              <section class="fiscal-summary">
+                <p class="kicker">صورت گردش مطالبات و بدهی</p>
+                <h3>{{ statement['party'] }}</h3>
+                <p>
+                  {{
+                    statement['from_day'] ? ws.format(statement['from_day'], 'date') : 'از ابتدا'
+                  }}
+                  تا
+                  {{
+                    statement['through_day']
+                      ? ws.format(statement['through_day'], 'date')
+                      : 'آخرین ثبت'
+                  }}
+                </p>
+              </section>
+              <div class="table-area fiscal-review-block">
+                <table aria-label="مانده ابتدا و پایان">
+                  <thead>
+                    <tr>
+                      <th>حساب ({{ ws.currencyLabel }})</th>
+                      <th>ابتدای بازه</th>
+                      <th>پایان بازه</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>مطالبات از شخص</td>
+                      <td>{{ ws.format(statement['opening_receivable'], 'money') }}</td>
+                      <td>{{ ws.format(statement['closing_receivable'], 'money') }}</td>
+                    </tr>
+                    <tr>
+                      <td>بدهی به شخص</td>
+                      <td>{{ ws.format(statement['opening_payable'], 'money') }}</td>
+                      <td>{{ ws.format(statement['closing_payable'], 'money') }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              @if (statement['entries'].length) {
+                @if (+statement['entry_count'] > statement['entries'].length) {
+                  <p class="muted">
+                    آخرین ۱٬۰۰۰ گردش نمایش داده می‌شود. مانده‌ها شامل همهٔ گردش‌های بازه‌اند.
+                  </p>
+                }
+                <div class="table-area fiscal-review-block">
+                  <table aria-label="ریز گردش">
+                    <thead>
+                      <tr>
+                        <th>تاریخ</th>
+                        <th>سند / منشأ</th>
+                        <th>شرح</th>
+                        <th>تغییر مطالبات</th>
+                        <th>تغییر بدهی</th>
+                        <th>مطالبات جاری</th>
+                        <th>بدهی جاری</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (e of statement['entries']; track e.journal_id) {
+                        <tr>
+                          <td>{{ ws.format(e.work_date, 'date') }}</td>
+                          <td>{{ ws.asId(e.journal_id) }} · {{ ws.format(e.source, 'label') }}</td>
+                          <td>{{ e.note || '—' }}</td>
+                          <td>{{ ws.format(e.receivable_change, 'money') }}</td>
+                          <td>{{ ws.format(e.payable_change, 'money') }}</td>
+                          <td>{{ ws.format(e.receivable, 'money') }}</td>
+                          <td>{{ ws.format(e.payable, 'money') }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <p class="muted">گردشی در این بازه ثبت نشده است.</p>
+              }
+            </article>
+          }
+          @if (ws.panel === 'storageItem' && ws.storageReceipt; as bill) {
+            <article id="print-area" class="receipt paper paper-a5">
+              <m-paper-heading
+                size="A5"
+                title="قبض خدمت سردخانه"
+                [caption]="bill['owner'] + ' · ' + bill['product'] + ' · ' + bill['warehouse']"
+                [reference]="bill['ref']"
+                [date]="
+                  ws.format(bill['work_day'], 'date') === '—'
+                    ? ''
+                    : ws.format(bill['work_day'], 'date')
+                "
+                [organization]="ws.paperOrganization"
+                [demo]="ws.demo"
+              />
+              <div class="receipt-totals">
+                <div>
+                  <span>بازهٔ خدمت</span
+                  ><b
+                    >{{ ws.format(bill['starts_on'], 'date') }} تا
+                    {{ ws.format(bill['ends_on'], 'date') }}</b
+                  >
+                </div>
+                <div>
+                  <span>روز</span><b>{{ ws.asId(bill['days']) }}</b>
+                </div>
+                <div>
+                  <span>تعرفهٔ روزانه</span
+                  ><b>{{ ws.format(bill['rate'], 'money') }} {{ ws.currencyLabel }}</b>
+                </div>
+                <div class="paper-emphasis">
+                  <span>مبلغ قبض</span
+                  ><b>{{ ws.format(bill['total'], 'money') }} {{ ws.currencyLabel }}</b>
+                </div>
+              </div>
+              <p>{{ bill['note'] }}</p>
+            </article>
+          }
+          @if (ws.panel === 'intakeItem' && ws.manifest; as record) {
+            <article id="print-area" class="receipt paper paper-a5">
+              <m-paper-heading
+                size="A5"
+                [title]="'رسید بارنامه ' + record['waybill']"
+                [caption]="record['owner'] + ' · ' + record['warehouse']"
+                [reference]="record['waybill']"
+                [date]="ws.format(record['work_day'], 'date')"
+                [organization]="ws.paperOrganization"
+                [demo]="ws.demo"
+              />
+              <p class="paper-context">
+                مبدأ: {{ record['origin'] || '—' }} · خودرو: {{ record['vehicle'] || '—' }}
+              </p>
+              @if (record['truck_net_g'] != null) {
+                <p class="paper-context">
+                  کامیون پر: {{ ws.format(record['truck_gross_g'], 'weight') }} · خالی:
+                  {{ ws.format(record['truck_tare_g'], 'weight') }} · اختلاف وزن خودرو:
+                  {{ ws.format(record['truck_net_g'], 'weight') }} کیلوگرم
+                </p>
+              }
+              @if (record['declared_freight_rial'] != null) {
+                <p class="paper-context">
+                  کرایهٔ اعلامی: {{ ws.format(record['declared_freight_rial'], 'money') }}
+                  {{ ws.currencyLabel }} (بدون ثبت مالی خودکار)
+                </p>
+              }
+              <div class="table-area">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>کالا</th>
+                      <th>بار</th>
+                      <th>خالص (کیلو)</th>
+                      <th>ناخالص (کیلو)</th>
+                      <th>ظرف (کیلو)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (line of record['lines']; track line.lot_id) {
+                      <tr>
+                        <td>{{ line.product }}</td>
+                        <td>{{ ws.asId(line.lot_id) }}</td>
+                        <td>{{ ws.format(line.grams, 'weight') }}</td>
+                        <td>{{ ws.format(line.gross_g, 'weight') }}</td>
+                        <td>{{ ws.format(line.tare_g, 'weight') }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <p>{{ record['carrier'] }} {{ record['note'] }}</p>
+            </article>
+          }
+          @if (ws.panel === 'fiscalItem' && ws.fiscal) {
+            <article id="print-area" class="paper paper-a4">
+              <m-paper-heading
+                size="A4"
+                title="پروندهٔ سال مالی"
+                [organization]="ws.paperOrganization"
+                [demo]="ws.demo"
+              />
+              <m-fiscal-review [record]="ws.fiscal" [unit]="ws.unit" />
+            </article>
+          }
+          @if (ws.panel === 'journalItem') {
+            @if (ws.journalRecord?.['correction_id']) {
+              <p class="demo-info">
+                این سند با سند شمارهٔ {{ ws.asId(ws.journalRecord?.['correction_id']) }} اصلاح شده
+                است.
+              </p>
+            }
+            @if (ws.canCorrectJournal) {
+              <button class="ghost" type="button" (click)="ws.correctJournal()">
+                ثبت سند اصلاحی
+              </button>
+            }
+            <article id="print-area" class="paper paper-a4">
+              <m-paper-heading
+                size="A4"
+                title="سند حسابداری"
+                [reference]="ws.journalReference"
+                [organization]="ws.paperOrganization"
+                [demo]="ws.demo"
+              />
+              @if (ws.journalNote) {
+                <p class="paper-context">{{ ws.journalNote }}</p>
+              }
+              <table>
+                <thead>
+                  <tr>
+                    <th>حساب</th>
+                    <th>طرف حساب</th>
+                    <th>بدهکار ({{ ws.currencyLabel }})</th>
+                    <th>بستانکار ({{ ws.currencyLabel }})</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (l of ws.journal; track l['id']) {
+                    <tr>
+                      <td>
+                        {{ ws.format(l['account'], 'label') }}
+                        @if (l['account'] === 'bank') {
+                          · {{ l['bank_label'] ?? 'بدون انتساب' }}
+                        }
+                      </td>
+                      <td>{{ l['party'] || '—' }}</td>
+                      <td>{{ ws.format(l['debit'], 'money') }}</td>
+                      <td>{{ ws.format(l['credit'], 'money') }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </article>
+          }
+        </div>
+        <footer class="drawer-foot">
+          @if (
+            ws.panel === 'consignmentBatch' ||
+            ws.panel === 'sale' ||
+            ws.panel === 'send' ||
+            ws.manifestEntry
+          ) {
+            <div class="drawer-foot-status">
+              @if (ws.panel === 'consignmentBatch') {
+                <div class="live-total" aria-label="جمع فروش‌های جدول">
+                  <span class="live-metric"
+                    ><small>جمع</small
+                    ><b
+                      >{{ ws.format(ws.batchTotals.total, 'money') }} {{ ws.currencyLabel }}</b
+                    ></span
+                  ><span class="live-metric"
+                    ><small>نقدی</small><b>{{ ws.format(ws.batchTotals.cash, 'money') }}</b></span
+                  ><span class="live-metric"
+                    ><small>بانکی</small><b>{{ ws.format(ws.batchTotals.bank, 'money') }}</b></span
+                  ><span class="live-metric"
+                    ><small>نسیه</small><b>{{ ws.format(ws.batchTotals.due, 'money') }}</b></span
+                  >
+                </div>
+              }
+              @if (ws.panel === 'sale') {
+                <div class="live-total">
+                  <span class="live-metric"
+                    ><small>جمع</small
+                    ><b>{{ ws.format(ws.draftTotal, 'money') }} {{ ws.currencyLabel }}</b></span
+                  ><span class="live-metric"
+                    ><small>{{ ws.anonymousCash ? 'نقدی' : 'نسیه' }}</small
+                    ><b
+                      >{{ ws.format(ws.anonymousCash ? ws.draftTotal : ws.owing, 'money') }}
+                      {{ ws.currencyLabel }}</b
+                    ></span
+                  >
+                  @if (ws.showWords) {
+                    <span class="amount-spelling wide">{{ ws.words(ws.draftTotal) }}</span>
+                  }
+                </div>
+              }
+              @if (ws.panel === 'send') {
+                <div class="live-total">
+                  <span class="live-metric"
+                    ><small>جمع وزن ارسال</small
+                    ><b
+                      >{{
+                        ws.format(
+                          ws.directPurchase ? ws.purchaseTotals.weight : ws.sendWeight,
+                          'weight'
+                        )
+                      }}
+                      کیلوگرم</b
+                    ></span
+                  >
+                </div>
+              }
+              @if (ws.manifestEntry) {
+                <div class="live-total">
+                  <span class="live-metric"
+                    ><small>جمع وزن خالص</small
+                    ><b>{{ ws.format(ws.intakeNet, 'weight') }} کیلوگرم</b></span
+                  >
+                </div>
+              }
+            </div>
+          }
+          @if (ws.panel === 'settlementBatchOutput') {
+            @if (ws.outputMessage) {
+              <p class="toast" role="status">{{ ws.outputMessage }}</p>
+            }
+            @if (ws.outputReady && !ws.outputRecorded) {
+              <p class="demo-info">
+                فقط اگر خروجی را گرفتید، نوع آن را برای ثبت در سابقه انتخاب کنید. اگر چاپ را لغو
+                کردید، همین پنجره را ببندید.
+              </p>
+              <div class="tools">
+                <button
+                  class="ghost"
+                  type="button"
+                  [disabled]="
+                    ws.busy || (ws.outputAttempt != null && ws.outputAttempt.channel !== 'paper')
+                  "
+                  (click)="ws.confirmSettlementOutput('paper')"
+                >
+                  تأیید دریافت نسخهٔ کاغذی
+                </button>
+                <button
+                  class="ghost"
+                  type="button"
+                  [disabled]="
+                    ws.busy || (ws.outputAttempt != null && ws.outputAttempt.channel !== 'pdf')
+                  "
+                  (click)="ws.confirmSettlementOutput('pdf')"
+                >
+                  تأیید ذخیرهٔ PDF
+                </button>
+              </div>
+            }
+          }
+          <div class="foot-actions">
+            <div class="foot-actions-main">
+              @if (ws.cfg) {
+                <button
+                  class="primary"
+                  type="button"
+                  [disabled]="
+                    ws.busy ||
+                    ws.demoReadOnly ||
+                    (ws.panel === 'settle' &&
+                      !ws.uncertain &&
+                      (!ws.settlementDraft || !!ws.settlementDraft.error))
+                  "
+                  (click)="ws.save(false)"
+                >
+                  <m-icon name="check" />
+                  {{
+                    ws.panel === 'partyReport' ||
+                    ws.panel === 'bankReview' ||
+                    ws.panel === 'bankStatementBrowse'
+                      ? ws.busy
+                        ? 'در حال دریافت…'
+                        : ws.panel === 'bankReview'
+                          ? 'مقایسهٔ جمع‌ها'
+                          : 'نمایش گزارش'
+                      : ws.busy
+                        ? 'در حال ثبت…'
+                        : ws.uncertain
+                          ? 'بررسی دوباره'
+                          : ws.panel === 'consignmentBatch'
+                            ? 'ثبت قطعی همهٔ فروش‌ها'
+                            : 'ثبت قطعی'
+                  }}
+                  <kbd>Ctrl+Enter</kbd>
+                </button>
+                @if (ws.panel === 'sale') {
+                  <button
+                    class="ghost"
+                    type="button"
+                    [disabled]="ws.busy || ws.uncertain"
+                    (click)="ws.save(true)"
+                  >
+                    <m-icon name="print" />
+                    ثبت و چاپ
+                    <bdi class="paper-button-size">{{
+                      ws.invoicePaper === 'A5' ? 'A5' : ws.invoicePaper + ' mm'
+                    }}</bdi>
+                    <kbd>Ctrl+Shift+Enter</kbd>
+                  </button>
+                }
+              }
+              @if (ws.panel === 'receipt') {
+                <label class="paper-picker"
+                  >کاغذ فاکتور
+                  <m-select
+                    label="کاغذ فاکتور"
+                    [options]="ws.receiptPaperChoices"
+                    [value]="ws.invoicePaper"
+                    (valueChange)="ws.setInvoicePaper($event)"
+                /></label>
+              }
+              @if (ws.paperSize; as size) {
+                <button
+                  class="primary"
+                  type="button"
+                  [attr.aria-label]="'چاپ سند ' + size"
+                  (click)="ws.print()"
+                >
+                  <m-icon name="print" />
+                  چاپ سند
+                  <bdi class="paper-button-size">{{
+                    size === '80' || size === '58' ? size + ' mm' : size
+                  }}</bdi>
+                </button>
+              }
+            </div>
+            <button
+              class="ghost foot-close"
+              type="button"
+              (click)="ws.close()"
+              [disabled]="ws.busy || ws.uncertain"
+            >
+              بستن <kbd>Esc</kbd>
+            </button>
+          </div>
+        </footer>
+      </dialog>
+      @if (ws.leavePrompt) {
+        <m-discard-dialog (answer)="ws.finishLeave($event)" />
+      }
+    }
+    @if (ws.help) {
+      <aside class="shortcuts" aria-label="راهنمای میانبرها">
+        <div class="section-title">
+          <h3>میانبرهای میز کار</h3>
+          <button class="icon-btn" type="button" aria-label="بستن راهنما" (click)="ws.help = false">
+            <m-icon name="xmark" />
+          </button>
+        </div>
+        <dl>
+          <dt>ثبت جدید</dt>
+          <dd><kbd>F2</kbd></dd>
+          <dt>جست‌وجو</dt>
+          <dd><kbd>F4</kbd></dd>
+          <dt>انتخاب یا فیلد بعد</dt>
+          <dd><kbd>Enter</kbd></dd>
+          <dt>ثبت قطعی</dt>
+          <dd><kbd>Ctrl+Enter</kbd></dd>
+          <dt>ثبت و چاپ</dt>
+          <dd><kbd>Ctrl+Shift+Enter</kbd></dd>
+          <dt>بستن پیشنهاد یا پنل</dt>
+          <dd><kbd>Esc</kbd></dd>
+        </dl>
+      </aside>
+    }
+  </div>
+}

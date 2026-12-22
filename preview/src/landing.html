@@ -1,98 +1,263 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f9ebd5">
-  <meta name="description" content="حجره‌بان، میز کار فارسی حسابداری حجره‌های میدان بار؛ از ورود بار و فروش وزنی تا صندوق و صافی صاحب‌بار.">
-  <title>حجره‌بان | حسابداری حجره‌های میدان بار</title>
-  <link rel="icon" type="image/svg+xml" href="./brand/arch-compact.svg">
-  <link rel="stylesheet" href="./landing.css">
-</head>
-<body>
-  <a class="skip" href="#main">رفتن به محتوا</a>
-  <header class="site-header frame">
-    <a class="brand" href="./landing.html" aria-label="حجره‌بان، صفحهٔ معرفی">
-      <img class="brand-mark" src="./brand/arch-primary.svg" width="48" height="48" alt="">
-      <span>حجره‌بان<small>میز کار حجره</small></span>
-    </a>
-    <nav aria-label="منوی معرفی"><a href="#workflow">مسیر کار</a><a href="#features">امکانات</a><a href="#questions">پرسش‌ها</a></nav>
-    <a class="button button-outline header-cta" href="./index.html">ورود به دمو <span aria-hidden="true">↖</span></a>
-  </header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f9ebd5" />
+    <meta
+      name="description"
+      content="حجره‌بان، میز کار فارسی حسابداری حجره‌های میدان بار؛ از ورود بار و فروش وزنی تا صندوق و صافی صاحب‌بار."
+    />
+    <title>حجره‌بان | حسابداری حجره‌های میدان بار</title>
+    <link rel="icon" type="image/svg+xml" href="./brand/arch-compact.svg" />
+    <link rel="stylesheet" href="./landing.css" />
+    <script>
+      try {
+        var demo = document.documentElement.hasAttribute('data-midaan-demo');
+        var prefs = JSON.parse(
+          localStorage.getItem((demo ? 'midaan-preview' : 'midaan-app') + '-display-v1') || '{}',
+        );
+        document.documentElement.dataset.font = prefs.font === 'abar' ? 'abar' : 'yekan';
+      } catch (e) {
+        document.documentElement.dataset.font = 'yekan';
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip" href="#main">رفتن به محتوا</a>
+    <header class="site-header frame">
+      <a class="brand" href="./landing.html" aria-label="حجره‌بان، صفحهٔ معرفی">
+        <img class="brand-mark" src="./brand/arch-primary.svg" width="48" height="48" alt="" />
+        <span>حجره‌بان<small>میز کار حجره</small></span>
+      </a>
+      <nav aria-label="منوی معرفی">
+        <a href="#workflow">مسیر کار</a><a href="#features">امکانات</a
+        ><a href="#questions">پرسش‌ها</a>
+      </nav>
+      <a class="button button-outline header-cta" href="./index.html"
+        >ورود به دمو <span class="fa-icon" data-icon="arrow-up-left" aria-hidden="true"></span
+      ></a>
+    </header>
 
-  <main id="main">
-    <section class="frame hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="eyebrow"><span aria-hidden="true"></span> حسابداری تخصصی میدان بار</p>
-        <h1 id="hero-title">از بارِ صبح<br>تا <em>صافیِ آخر روز.</em></h1>
-        <p class="hero-summary">وقتی خرید و فروش با وزن، بار و صاحب‌بار گره خورده، یک دفتر معمولی کافی نیست. در حجره‌بان، ورود بار، فروش، صندوق و صافی را در یک میز کار فارسی کنار هم ببینید.</p>
-        <div class="hero-actions"><a class="button button-primary" href="./index.html">دموی تعاملی را باز کنید <span aria-hidden="true">←</span></a><a class="guide-link" href="./guide.html">راهنمای تمرین <span aria-hidden="true">↖</span></a></div>
-        <p class="demo-note">نسخهٔ آزمایشی · دمو با دادهٔ ساختگی و بدون اطلاعات واقعی</p>
-      </div>
-      <div class="hero-studio" aria-hidden="true">
-        <svg class="studio-art" viewBox="0 0 620 440" preserveAspectRatio="xMidYMid slice">
-          <defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#9cd896" stroke-opacity=".15"/></pattern></defs>
-          <rect width="620" height="440" fill="url(#grid)"/>
-          <path d="M-70 385 532 5M18 484 746 27M137 476 701 127" stroke="#cfe792" stroke-opacity=".19" fill="none"/>
-          <circle cx="542" cy="68" r="115" fill="none" stroke="#bce980" stroke-opacity=".3"/>
-          <circle cx="542" cy="68" r="146" fill="none" stroke="#bce980" stroke-opacity=".15"/>
-        </svg>
-        <div class="studio-label"><span></span> تصویر شماتیک میز کار</div>
-        <div class="mock">
-          <aside class="mock-nav"><img class="mock-logo" src="./brand/arch-compact.svg" width="29" height="29" alt=""><b>حجره‌بان</b><i></i><i></i><i></i><i></i><i></i></aside>
-          <div class="mock-content">
-            <div class="mock-head"><div><small>خلاصهٔ کار حجره</small><strong>داشبورد فروش</strong></div><b>امروز</b></div>
-            <div class="mock-metrics"><div><span>فروش روز</span><strong>۸٬۷۵۰٬۰۰۰</strong><small>ریال</small></div><div><span>فاکتور</span><strong>۲۴</strong><small>سند</small></div></div>
-            <div class="mock-chart"><small>نمای فروش</small><div class="bars"><i style="--h:35%"></i><i style="--h:53%"></i><i style="--h:43%"></i><i style="--h:70%"></i><i style="--h:61%"></i><i style="--h:87%"></i><i style="--h:72%"></i></div></div>
+    <main id="main">
+      <section class="frame hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span aria-hidden="true"></span> حسابداری تخصصی میدان بار</p>
+          <h1 id="hero-title">از بارِ صبح<br />تا <em>صافیِ آخر روز.</em></h1>
+          <p class="hero-summary">
+            وقتی خرید و فروش با وزن، بار و صاحب‌بار گره خورده، یک دفتر معمولی کافی نیست. در
+            حجره‌بان، ورود بار، فروش، صندوق و صافی را در یک میز کار فارسی کنار هم ببینید.
+          </p>
+          <div class="hero-actions">
+            <a class="button button-primary" href="./index.html"
+              >دموی تعاملی را باز کنید
+              <span class="fa-icon" data-icon="arrow-left" aria-hidden="true"></span></a
+            ><a class="guide-link" href="./guide.html"
+              >راهنمای تمرین
+              <span class="fa-icon" data-icon="arrow-up-left" aria-hidden="true"></span
+            ></a>
           </div>
+          <p class="demo-note">نسخهٔ آزمایشی · دمو با دادهٔ ساختگی و بدون اطلاعات واقعی</p>
         </div>
-        <div class="studio-note"><span></span> از ورود بار تا چاپ فاکتور</div>
-        <span class="studio-index">۰۱ / حجره‌بان</span>
-      </div>
-    </section>
+        <div class="hero-studio" aria-hidden="true">
+          <svg class="studio-art" viewBox="0 0 620 440" preserveAspectRatio="xMidYMid slice">
+            <defs>
+              <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+                <path d="M32 0H0V32" fill="none" stroke="#9cd896" stroke-opacity=".15" />
+              </pattern>
+            </defs>
+            <rect width="620" height="440" fill="url(#grid)" />
+            <path
+              d="M-70 385 532 5M18 484 746 27M137 476 701 127"
+              stroke="#cfe792"
+              stroke-opacity=".19"
+              fill="none"
+            />
+            <circle cx="542" cy="68" r="115" fill="none" stroke="#bce980" stroke-opacity=".3" />
+            <circle cx="542" cy="68" r="146" fill="none" stroke="#bce980" stroke-opacity=".15" />
+          </svg>
+          <div class="studio-label"><span></span> تصویر شماتیک میز کار</div>
+          <div class="mock">
+            <aside class="mock-nav">
+              <img
+                class="mock-logo"
+                src="./brand/arch-compact.svg"
+                width="29"
+                height="29"
+                alt=""
+              /><b>حجره‌بان</b><i></i><i></i><i></i><i></i><i></i>
+            </aside>
+            <div class="mock-content">
+              <div class="mock-head">
+                <div><small>خلاصهٔ کار حجره</small><strong>داشبورد فروش</strong></div>
+                <b>امروز</b>
+              </div>
+              <div class="mock-metrics">
+                <div><span>فروش روز</span><strong>۸٬۷۵۰٬۰۰۰</strong><small>ریال</small></div>
+                <div><span>فاکتور</span><strong>۲۴</strong><small>سند</small></div>
+              </div>
+              <div class="mock-chart">
+                <small>نمای فروش</small>
+                <div class="bars">
+                  <i style="--h: 35%"></i><i style="--h: 53%"></i><i style="--h: 43%"></i
+                  ><i style="--h: 70%"></i><i style="--h: 61%"></i><i style="--h: 87%"></i
+                  ><i style="--h: 72%"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="studio-note"><span></span> از ورود بار تا چاپ فاکتور</div>
+          <span class="studio-index">۰۱ / حجره‌بان</span>
+        </div>
+      </section>
 
-    <section id="workflow" class="workflow">
-      <div class="frame workflow-inner">
-        <div class="section-copy"><p class="eyebrow">ریتم یک روز کاری</p><h2>هر بار،<br>یک مسیر روشن.</h2><p>جریان کار مثل خودِ حجره جلو می‌رود: اول بار، بعد فروش، بعد حساب.</p></div>
-        <ol class="steps">
-          <li><span>۰۱</span><div><h3>بار را تحویل بگیرید</h3><p>کالا، صاحب‌بار و وزن ورودی را کنار هم ثبت کنید.</p></div></li>
-          <li><span>۰۲</span><div><h3>با وزن و نرخ بفروشید</h3><p>وزن خالص را از ناخالص و ظرف به دست بیاورید و فاکتور را ثبت یا چاپ کنید.</p></div></li>
-          <li><span>۰۳</span><div><h3>صندوق و صافی را جمع‌بندی کنید</h3><p>مانده، دریافت‌ و پرداخت و حساب صاحب‌بار را پیگیری کنید.</p></div></li>
-        </ol>
-      </div>
-    </section>
+      <section id="workflow" class="workflow">
+        <div class="frame workflow-inner">
+          <div class="section-copy">
+            <p class="eyebrow">ریتم یک روز کاری</p>
+            <h2>هر بار،<br />یک مسیر روشن.</h2>
+            <p>جریان کار مثل خودِ حجره جلو می‌رود: اول بار، بعد فروش، بعد حساب.</p>
+          </div>
+          <ol class="steps">
+            <li>
+              <span>۰۱</span>
+              <div>
+                <h3>بار را تحویل بگیرید</h3>
+                <p>کالا، صاحب‌بار و وزن ورودی را کنار هم ثبت کنید.</p>
+              </div>
+            </li>
+            <li>
+              <span>۰۲</span>
+              <div>
+                <h3>با وزن و نرخ بفروشید</h3>
+                <p>وزن خالص را از ناخالص و ظرف به دست بیاورید و فاکتور را ثبت یا چاپ کنید.</p>
+              </div>
+            </li>
+            <li>
+              <span>۰۳</span>
+              <div>
+                <h3>صندوق و صافی را جمع‌بندی کنید</h3>
+                <p>مانده، دریافت‌ و پرداخت و حساب صاحب‌بار را پیگیری کنید.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
 
-    <section class="frame brand-story" aria-labelledby="brand-story-title">
-      <figure><img src="./brand/agha-rahim.webp" width="1000" height="650" alt="آقا رحیم پشت دفتر حساب، کنار خیار، انار و میوه‌های میدان بار" loading="lazy" decoding="async"></figure>
-      <div class="brand-story-copy">
-        <img class="brand-lockup" src="./brand/lockup-horizontal.svg" width="288" height="112" alt="" loading="lazy" decoding="async">
-        <h2 id="brand-story-title">بار و حساب، سرِ جاش.</h2>
-        <p>آقا رحیم و طاق حجره از دل میدان بار می‌آیند؛ جایی که هر بار، هر صاحب‌بار و هر حساب باید جای خودش را داشته باشد.</p>
-      </div>
-    </section>
+      <section class="frame brand-story" aria-labelledby="brand-story-title">
+        <figure>
+          <img
+            src="./brand/agha-rahim.webp"
+            width="1000"
+            height="650"
+            alt="آقا رحیم پشت دفتر حساب، کنار خیار، انار و میوه‌های میدان بار"
+            loading="lazy"
+            decoding="async"
+          />
+        </figure>
+        <div class="brand-story-copy">
+          <img
+            class="brand-lockup"
+            src="./brand/lockup-horizontal.svg"
+            width="288"
+            height="112"
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+          <h2 id="brand-story-title">بار و حساب، سرِ جاش.</h2>
+          <p>
+            آقا رحیم و طاق حجره از دل میدان بار می‌آیند؛ جایی که هر بار، هر صاحب‌بار و هر حساب باید
+            جای خودش را داشته باشد.
+          </p>
+        </div>
+      </section>
 
-    <section class="frame features" id="features" aria-labelledby="features-title">
-      <p class="eyebrow">طراحی‌شده برای کار روزانه</p><h2 id="features-title">جزئیاتی که سرِ کار فرق می‌کنند.</h2>
-      <div class="feature-grid">
-        <article class="feature"><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></svg></span><h3>ثبت سریع، با صفحه‌کلید</h3><p>فرم ثبت کنار فهرست باز می‌شود. از میان‌برهای بازکردن فرم و ثبت قطعی هم می‌شود استفاده کرد.</p><div class="keys" dir="ltr"><kbd>F2</kbd><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd></div></article>
-        <article class="feature"><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4m0 16h16M8 16v-4m5 4V8m5 8v-6"/></svg></span><h3>اعداد فارسی و داشبورد روز</h3><p>فروش، ماندهٔ فاکتورها و وضعیت شیفت را یک‌جا ببینید. مبلغ را با جداکننده، به ریال یا تومان و به حروف نمایش دهید.</p><p class="feature-example">۱۲٬۳۴۵ ریال</p></article>
-        <article class="feature"><span class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h12v4H6zM6 10h12v4H6zM6 3h12v4H6zm2.5 2h.1m-.1 7h.1m-.1 7h.1"/></svg></span><h3>کار روی شبکهٔ داخلی</h3><p>با نصب روی سرور حجره، قطع اینترنت عمومی مانع کار نیست. دستگاه‌ها همچنان باید به سرور داخل حجره وصل باشند.</p><p class="feature-example feature-small">نصب محلی · بدون وابستگی به اینترنت عمومی</p></article>
-      </div>
-    </section>
+      <section class="frame features" id="features" aria-labelledby="features-title">
+        <p class="eyebrow">طراحی‌شده برای کار روزانه</p>
+        <h2 id="features-title">جزئیاتی که سرِ کار فرق می‌کنند.</h2>
+        <div class="feature-grid">
+          <article class="feature">
+            <span class="feature-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M3 6h18v12H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 12h1m3 0h1m3 0h1m3 0h1M8 15h8"
+                /></svg
+            ></span>
+            <h3>ثبت سریع، با صفحه‌کلید</h3>
+            <p>
+              فرم ثبت کنار فهرست باز می‌شود. از میان‌برهای بازکردن فرم و ثبت قطعی هم می‌شود استفاده
+              کرد.
+            </p>
+            <div class="keys" dir="ltr">
+              <kbd>F2</kbd><kbd>Ctrl</kbd><span>+</span><kbd>Enter</kbd>
+            </div>
+          </article>
+          <article class="feature">
+            <span class="feature-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 20V4m0 16h16M8 16v-4m5 4V8m5 8v-6" /></svg
+            ></span>
+            <h3>اعداد فارسی و داشبورد روز</h3>
+            <p>
+              فروش، ماندهٔ فاکتورها و وضعیت شیفت را یک‌جا ببینید. مبلغ را با جداکننده، به ریال یا
+              تومان و به حروف نمایش دهید.
+            </p>
+            <p class="feature-example">۱۲٬۳۴۵ ریال</p>
+          </article>
+          <article class="feature">
+            <span class="feature-icon"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 17h12v4H6zM6 10h12v4H6zM6 3h12v4H6zm2.5 2h.1m-.1 7h.1m-.1 7h.1" /></svg
+            ></span>
+            <h3>کار روی شبکهٔ داخلی</h3>
+            <p>
+              با نصب روی سرور حجره، قطع اینترنت عمومی مانع کار نیست. دستگاه‌ها همچنان باید به سرور
+              داخل حجره وصل باشند.
+            </p>
+            <p class="feature-example feature-small">نصب محلی · بدون وابستگی به اینترنت عمومی</p>
+          </article>
+        </div>
+      </section>
 
-    <section class="frame questions" id="questions" aria-labelledby="questions-title">
-      <div><p class="eyebrow">قبل از شروع</p><h2 id="questions-title">بدانید چه چیزی را تست می‌کنید.</h2></div>
-      <div>
-        <details><summary>آیا برای دیدن دمو نصب لازم است؟</summary><p>نه. دمو در مرورگر باز می‌شود و دادهٔ تمرینی دارد. اطلاعات واقعی وارد نکنید؛ با تازه‌سازی، داده‌های تمرین پاک می‌شوند.</p></details>
-        <details><summary>آیا دمو همان نسخهٔ نصب‌شده در حجره است؟</summary><p>نه. دمو برای امتحان گردش‌هاست. نصب روی شبکهٔ داخلی، چاپگر و استفادهٔ عملیاتی باید جداگانه تست شوند.</p></details>
-      </div>
-    </section>
+      <section class="frame questions" id="questions" aria-labelledby="questions-title">
+        <div>
+          <p class="eyebrow">قبل از شروع</p>
+          <h2 id="questions-title">بدانید چه چیزی را تست می‌کنید.</h2>
+        </div>
+        <div>
+          <details>
+            <summary>آیا برای دیدن دمو نصب لازم است؟</summary>
+            <p>
+              نه. دمو در مرورگر باز می‌شود و دادهٔ تمرینی دارد. اطلاعات واقعی وارد نکنید؛ با
+              تازه‌سازی، داده‌های تمرین پاک می‌شوند.
+            </p>
+          </details>
+          <details>
+            <summary>آیا دمو همان نسخهٔ نصب‌شده در حجره است؟</summary>
+            <p>
+              نه. دمو برای امتحان گردش‌هاست. نصب روی شبکهٔ داخلی، چاپگر و استفادهٔ عملیاتی باید
+              جداگانه تست شوند.
+            </p>
+          </details>
+        </div>
+      </section>
 
-    <section class="frame final-call">
-      <div><p class="eyebrow">با یک فاکتور نمونه شروع کنید</p><h2>ریتم یک روز حجره را امتحان کنید.</h2></div>
-      <a class="button button-primary" href="./index.html">باز کردن دمو <span aria-hidden="true">←</span></a>
-    </section>
-  </main>
-  <footer class="frame footer"><div><strong>حجره‌بان</strong> <span>نسخهٔ آزمایشی مستقل</span></div><a href="./guide.html">راهنمای تست <span aria-hidden="true">↖</span></a></footer>
-</body>
+      <section class="frame final-call">
+        <div>
+          <p class="eyebrow">با یک فاکتور نمونه شروع کنید</p>
+          <h2>ریتم یک روز حجره را امتحان کنید.</h2>
+        </div>
+        <a class="button button-primary" href="./index.html"
+          >باز کردن دمو <span class="fa-icon" data-icon="arrow-left" aria-hidden="true"></span
+        ></a>
+      </section>
+    </main>
+    <footer class="frame footer">
+      <div><strong>حجره‌بان</strong> <span>نسخهٔ آزمایشی مستقل</span></div>
+      <a href="./guide.html"
+        >راهنمای تست <span class="fa-icon" data-icon="arrow-up-left" aria-hidden="true"></span
+      ></a>
+    </footer>
+  </body>
 </html>

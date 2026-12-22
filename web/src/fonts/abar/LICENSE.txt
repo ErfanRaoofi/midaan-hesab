@@ -1,0 +1,13 @@
+Abar FaNum webfonts
+------------------
+
+Abar fonts by Reza Bakhtiarifard are proprietary software sold by Fontiran
+(https://fontiran.com). Redistribution, resale, and modification of the font
+files are not permitted.
+
+This package includes the FaNum webfonts with Persian digits, in the Low, Mid,
+and High contrast families, each with Regular 400, SemiBold 600, Bold 700,
+ExtraBold 800, and Black 900.
+
+The application text uses AbarMidFaNum. Keep these files local to the licensed
+installation; do not load them from a CDN.

@@ -1,3 +1,89 @@
-.training-banner{display:flex;align-items:center;gap:.45rem 1rem;flex-wrap:wrap;padding:.55rem 1rem;color:#153a34;background:#dff5e8;border-bottom:1px solid #b7dcca;font-size:.93rem;line-height:1.55}.training-banner strong{white-space:nowrap}.training-banner span{font-size:.875rem}.training-banner a{color:#124d38;font-weight:700}#training-status{padding:1rem}
-.guide{max-width:48rem;margin:0 auto;padding:1.25rem;font:16px/1.9 Tahoma,sans-serif;color:#203a2e}.guide h1,.guide h2{line-height:1.6}.guide li{margin-block:.45rem}.guide code{direction:ltr;unicode-bidi:isolate}
-@media print{.training-banner{display:none!important} #print-area:not(.paper)::before{content:"سند تمرینی • فاقد اعتبار";display:block;margin-bottom:12px;color:#333}}
+.training-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem 1rem;
+  flex-wrap: wrap;
+  padding: 0.55rem 1rem;
+  color: #153a34;
+  background: #dff5e8;
+  border-bottom: 1px solid #b7dcca;
+  font-size: 0.93rem;
+  line-height: 1.55;
+}
+.training-banner strong {
+  white-space: nowrap;
+}
+.training-banner span {
+  font-size: 0.875rem;
+}
+.training-banner a {
+  color: #124d38;
+  font-weight: 700;
+}
+#training-status {
+  padding: 1rem;
+}
+.guide {
+  max-width: 48rem;
+  margin: 0 auto;
+  padding: 1.25rem;
+  font:
+    16px/1.9 Tahoma,
+    sans-serif;
+  color: #203a2e;
+}
+.guide h1,
+.guide h2 {
+  line-height: 1.6;
+}
+.guide li {
+  margin-block: 0.45rem;
+}
+.guide code {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+body:has(.shell) {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+}
+body:has(.shell) > .training-banner {
+  flex: none;
+}
+body:has(.shell) > midaan-app {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+body:has(.shell) .shell {
+  min-height: 100%;
+}
+body:has(.shell) .nav {
+  height: calc(100dvh - var(--training-banner-height, 0px));
+}
+@media (max-width: 900px) {
+  body:has(.shell) .nav {
+    top: var(--training-banner-height, 0px);
+  }
+}
+@media print {
+  body:has(.shell) {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+  body:has(.shell) > midaan-app {
+    overflow: visible;
+  }
+  .training-banner {
+    display: none !important;
+  }
+  #print-area:not(.paper)::before {
+    content: 'سند تمرینی • فاقد اعتبار';
+    display: block;
+    margin-bottom: 12px;
+    color: #333;
+  }
+}

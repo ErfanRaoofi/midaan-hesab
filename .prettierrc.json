@@ -1,0 +1,18 @@
+{
+  "printWidth": 100,
+  "singleQuote": true,
+  "semi": true,
+  "trailingComma": "all",
+  "tabWidth": 2,
+  "useTabs": false,
+  "endOfLine": "lf",
+  "overrides": [
+    {
+      "files": "web/src/**/*.html",
+      "excludeFiles": "web/src/index.html",
+      "options": {
+        "parser": "angular"
+      }
+    }
+  ]
+}

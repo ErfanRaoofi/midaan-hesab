@@ -1,0 +1,13 @@
+Yekan Bakh FaNum webfonts
+-------------------------
+
+Yekan Bakh fonts by Reza Bakhtiarifard are proprietary software sold by Fontiran
+(https://fontiran.com). Redistribution, resale, and modification of the font
+files are not permitted.
+
+This package includes the FaNum webfonts with Persian digits in Thin 100,
+Light 300, Regular 400, SemiBold 600, Bold 700, ExtraBold 800, Black 900,
+and ExtraBlack 950.
+
+The application uses Yekan Bakh FaNum as the default interface and print face.
+Keep these files local to the licensed installation; do not load them from a CDN.

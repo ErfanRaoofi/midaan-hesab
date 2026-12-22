@@ -1,0 +1,27 @@
+<span hidden>{{ viewStamp() }}</span>
+@if (ws.page.id !== 'dashboard') {
+  <div class="page-head work-head">
+    <div>
+      <div class="kicker">عملیات حجره</div>
+      <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
+      <p>{{ ws.page.blurb }}</p>
+    </div>
+    @if (ws.actions.length) {
+      <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">
+        <m-icon name="plus" /> {{ ws.actions[0][1] }} <kbd>F2</kbd>
+      </button>
+    }
+  </div>
+}
+<section class="info-bar work-note">
+  <div>
+    <b>تطبیق بدون ثبت سند مالی</b>
+    <p>
+      ردیف صورت‌حساب را برای یک حساب ثبت کنید. از فهرست، سندهای هم‌مبلغ و هم‌جهت همان حساب را بررسی
+      و یکی را صریحاً تأیید کنید.
+    </p>
+    <button class="ghost" type="button" (click)="ws.open('bankStatementRecord')">
+      ثبت ردیف صورت‌حساب
+    </button>
+  </div>
+</section>

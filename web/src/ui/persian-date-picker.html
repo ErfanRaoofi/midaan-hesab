@@ -1,0 +1,161 @@
+<div class="date-field">
+  <div class="date-control">
+    <input
+      #dateInput
+      type="text"
+      inputmode="numeric"
+      autocomplete="off"
+      dir="ltr"
+      [attr.aria-label]="label"
+      [attr.aria-describedby]="uid + '-hint'"
+      [attr.aria-invalid]="invalid ? 'true' : null"
+      [value]="value"
+      (input)="edit(dateInput)"
+      (blur)="blur()"
+      (keydown.alt.arrowdown)="$event.preventDefault(); open(dateInput)"
+      placeholder="۱۴۰۵/۰۹/۲۷"
+    />
+    <button
+      #launch
+      class="date-trigger ghost"
+      type="button"
+      aria-haspopup="dialog"
+      [attr.aria-expanded]="shown"
+      [attr.aria-label]="'باز کردن تقویم ' + label"
+      (click)="open(launch)"
+    >
+      <m-icon name="calendar" weight="regular" />
+    </button>
+  </div>
+  <small class="date-hint" [class.date-hint-error]="invalid" [id]="uid + '-hint'">
+    {{
+      invalid
+        ? 'تاریخ شمسی معتبر وارد کنید؛ مثلاً ۱۴۰۵/۰۹/۲۷.'
+        : 'تاریخ شمسی؛ با ممیز یا ۸ رقم پشت سر هم.'
+    }}
+  </small>
+</div>
+@if (shown) {
+  <dialog
+    midaanModal
+    class="date-dialog"
+    [attr.aria-labelledby]="uid + '-title'"
+    (cancel)="close($event)"
+  >
+    <header class="date-header">
+      <div>
+        <p class="kicker">{{ label }}</p>
+        <h2 [id]="uid + '-title'">انتخاب تاریخ شمسی</h2>
+      </div>
+      <button class="ghost date-close" type="button" aria-label="بستن تقویم" (click)="close()">
+        <m-icon name="xmark" />
+      </button>
+    </header>
+    <div class="date-nav">
+      <button
+        class="ghost date-step"
+        type="button"
+        aria-label="ماه قبل"
+        [disabled]="!canPrev"
+        (click)="monthBy(-1)"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M6 4l4 4-4 4" />
+        </svg>
+      </button>
+      <select
+        aria-label="ماه شمسی"
+        [value]="month"
+        (change)="showMonth(year, +$any($event.target).value)"
+      >
+        @for (name of months; track name; let i = $index) {
+          <option [value]="i + 1" [selected]="i + 1 === month">{{ name }}</option>
+        }
+      </select>
+      <select
+        aria-label="سال شمسی"
+        [value]="year"
+        (change)="showMonth(+$any($event.target).value, month)"
+      >
+        @for (y of years; track y) {
+          <option [value]="y" [selected]="y === year">{{ digits(y) }}</option>
+        }
+      </select>
+      <button
+        class="ghost date-step"
+        type="button"
+        aria-label="ماه بعد"
+        [disabled]="!canNext"
+        (click)="monthBy(1)"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M10 4l-4 4 4 4" />
+        </svg>
+      </button>
+    </div>
+    <span class="date-sr" [id]="uid + '-month'" aria-live="polite">{{ heading }}</span>
+    <table
+      class="date-grid"
+      role="grid"
+      [attr.aria-labelledby]="uid + '-month'"
+      (keydown)="gridKey($event)"
+    >
+      <thead>
+        <tr>
+          @for (day of weekdays; track day) {
+            <th scope="col" [attr.aria-label]="day" [attr.title]="day">{{ day.slice(0, 1) }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (week of weeks; track $index) {
+          <tr>
+            @for (day of week; track $index) {
+              <td [attr.aria-selected]="day ? markSelected(day) : null">
+                @if (day) {
+                  <button
+                    class="date-day"
+                    type="button"
+                    [class.date-today]="markToday(day)"
+                    [class.date-selected]="markSelected(day)"
+                    [attr.aria-current]="markToday(day) ? 'date' : null"
+                    [attr.aria-label]="describe(day)"
+                    [attr.tabindex]="cursor.jd === day ? 0 : -1"
+                    (focus)="rememberDay(day)"
+                    (click)="choose(day)"
+                  >
+                    {{ digits(day) }}
+                  </button>
+                }
+              </td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+    <footer class="date-footer">
+      <button class="primary" type="button" (click)="chooseToday()">
+        <m-icon name="calendar-day" /> امروز
+      </button>
+      <button class="ghost" type="button" [disabled]="!value" (click)="clear()">
+        پاک کردن تاریخ
+      </button>
+    </footer>
+  </dialog>
+}

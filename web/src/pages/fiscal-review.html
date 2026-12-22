@@ -1,0 +1,146 @@
+<section class="fiscal-summary">
+  <p class="kicker">دوره و سابقهٔ ثبت</p>
+  <h3>{{ year['name'] }}</h3>
+  <p>
+    {{ date(year['starts_on']) }} تا {{ date(year['ends_on']) }} ·
+    {{ year['closed_at'] ? 'بسته' : year['active'] ? 'فعال' : 'تعریف‌شده' }}
+  </p>
+</section>
+<details class="fiscal-review-block" open>
+  <summary>
+    گردش سندهای این سال <small>({{ currency }})</small>
+  </summary>
+  @if (record['period'].length) {
+    <div class="table-area">
+      <table>
+        <thead>
+          <tr>
+            <th>حساب</th>
+            <th>طرف‌حساب</th>
+            <th>بدهکار</th>
+            <th>بستانکار</th>
+            <th>مانده</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (r of record['period']; track $index) {
+            <tr>
+              <td>{{ names[r.account] || r.account }}</td>
+              <td>{{ r.party || '—' }}</td>
+              <td>{{ money(r.debit) }}</td>
+              <td>{{ money(r.credit) }}</td>
+              <td>{{ money(r.balance) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p class="muted">گردش مالی در این بازه ثبت نشده است.</p>
+  }
+</details>
+@for (item of sections; track item.title) {
+  <section class="fiscal-review-block">
+    <h3>{{ item.title }}</h3>
+    @if (item.view; as snapshot) {
+      <p class="muted">
+        مبنا: {{ date(snapshot.through) }}. این صورت، مانده را نشان می‌دهد و سند یا رکورد تکراری ثبت
+        نمی‌کند.
+      </p>
+      <details>
+        <summary>ماندهٔ حساب‌ها ({{ count(snapshot.carry.length) }})</summary>
+        <div class="table-area">
+          <table>
+            <thead>
+              <tr>
+                <th>حساب</th>
+                <th>طرف‌حساب</th>
+                <th>بدهکار ({{ currency }})</th>
+                <th>بستانکار ({{ currency }})</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of snapshot.carry; track $index) {
+                <tr>
+                  <td>{{ names[r.account] || r.account }}</td>
+                  <td>{{ r.party || '—' }}</td>
+                  <td>{{ money(r.debit) }}</td>
+                  <td>{{ money(r.credit) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <details>
+        <summary>بار و موجودی ({{ count(snapshot.stock.length) }})</summary>
+        <div class="table-area">
+          <table>
+            <thead>
+              <tr>
+                <th>شماره بارنامه</th>
+                <th>کالا</th>
+                <th>صاحب‌بار</th>
+                <th>انبار</th>
+                <th>کیلوگرم</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of snapshot.stock; track $index) {
+                <tr>
+                  <td>{{ r.lot_ref || '—' }}</td>
+                  <td>{{ r.product }}</td>
+                  <td>{{ r.owner }}</td>
+                  <td>{{ r.warehouse }}</td>
+                  <td>{{ weight(r.grams) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+      <details>
+        <summary>چک‌های باز ({{ count(snapshot.cheques.length) }})</summary>
+        <div class="table-area">
+          <table>
+            <thead>
+              <tr>
+                <th>شناسه</th>
+                <th>طرف‌حساب</th>
+                <th>نوع</th>
+                <th>سررسید</th>
+                <th>مبلغ ({{ currency }})</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of snapshot.cheques; track r.id) {
+                <tr>
+                  <td>{{ r.ref }}</td>
+                  <td>{{ r.party }}</td>
+                  <td>{{ names[r.direction] }}</td>
+                  <td>{{ date(r.due) }}</td>
+                  <td>{{ money(r.amount) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </details>
+    } @else {
+      <p class="muted">هنوز صورت قطعی برای این بخش موجود نیست.</p>
+    }
+  </section>
+}
+<section class="fiscal-review-block">
+  <h3>تاریخچهٔ تغییر وضعیت</h3>
+  <ul class="fiscal-history">
+    @for (e of record['events']; track e.id) {
+      <li>
+        <b>{{ names[e.action] || e.action }}</b> · {{ date(e.created_at) }} · {{ e.username }}
+        @if (e.note) {
+          <span> · {{ e.note }}</span>
+        }
+      </li>
+    }
+  </ul>
+</section>

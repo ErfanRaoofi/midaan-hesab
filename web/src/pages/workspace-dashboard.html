@@ -1,0 +1,382 @@
+<section class="dash-hero work-hero">
+  <div class="dash-hero-copy">
+    <p class="dash-eyebrow"><span aria-hidden="true"></span> میز کار حجره</p>
+    <h1 id="workspace-title" tabindex="-1">داشبورد</h1>
+    <p>نبض بازار امروز، از گردش فروش تا موجودی بار.</p>
+    <div class="dash-hero-actions">
+      @if (canEnterSale) {
+        <button class="dash-primary" type="button" (click)="sale.emit()">
+          <m-icon name="plus" /> ثبت فاکتور جدید
+        </button>
+      }
+      <button class="dash-secondary" type="button" (click)="settings.emit()">تنظیمات نمایش</button>
+      <button
+        class="dash-secondary dash-refresh"
+        type="button"
+        (click)="refresh.emit()"
+        [disabled]="loading"
+        aria-label="به‌روزرسانی داشبورد"
+      >
+        <m-icon name="rotate" />
+      </button>
+    </div>
+  </div>
+  <div class="dash-hero-meta">
+    <div class="dash-live" aria-label="تاریخ و ساعت تهران">
+      <time class="dash-clock" aria-live="off"
+        ><span dir="ltr">{{ liveClock }}</span
+        ><small>به وقت تهران</small></time
+      >
+      <div class="dash-live-date">{{ liveDate }}</div>
+    </div>
+    @if (data; as d) {
+      <div class="dash-status-list">
+        <span class="dash-status" [class.status-closed]="d.day_closed"
+          ><i></i>{{ d.day_closed ? 'روز کاری بسته است' : 'روز کاری باز است' }}</span
+        >
+        @if (role !== 'warehouse') {
+          <span class="dash-status" [class.status-closed]="!d.shift_open"
+            ><i></i>{{ d.shift_open ? 'شیفت شما باز است' : 'شیفت شما بسته است' }}</span
+          >
+        }
+      </div>
+    }
+  </div>
+</section>
+@if (error) {
+  <div class="alert" role="alert">{{ error }}</div>
+} @else if (data; as d) {
+  <section class="summary-grid grid dash-kpis" aria-label="خلاصهٔ امروز">
+    @if (hasSales) {
+      <article class="summary-card dash-kpi dash-sales bg-paper text-ink">
+        <div class="dash-kpi-label">
+          <span class="dash-symbol" aria-hidden="true"><m-icon name="arrow-trend-up" /></span>فروش
+          امروز
+        </div>
+        <strong
+          >{{ money(d.gross) }} <small>{{ currency }}</small></strong
+        ><span>پیش از کسر مرجوعی‌ها</span>
+        @if (showWords) {
+          <span class="amount-spelling">{{ words(d.gross) }}</span>
+        }
+      </article>
+      <article class="summary-card dash-kpi dash-due bg-paper text-ink">
+        <div class="dash-kpi-label">
+          <span class="dash-symbol" aria-hidden="true"><m-icon name="clock" /></span>ماندهٔ فاکتورهای
+          امروز
+        </div>
+        <strong
+          >{{ money(d.due) }} <small>{{ currency }}</small></strong
+        ><span>پس از کسر دریافت و مرجوعی</span>
+        @if (showWords) {
+          <span class="amount-spelling">{{ words(d.due) }}</span>
+        }
+      </article>
+      <article class="summary-card dash-kpi bg-paper text-ink">
+        <div class="dash-kpi-label">
+          <span class="dash-symbol" aria-hidden="true"><m-icon name="file-invoice" /></span>فاکتور
+          امروز
+        </div>
+        <strong>{{ id(d.invoices) }} <small>فاکتور</small></strong
+        ><span>تعداد ثبت‌شده</span>
+      </article>
+    }
+    <article class="summary-card dash-kpi bg-paper text-ink">
+      <div class="dash-kpi-label">
+        <span class="dash-symbol" aria-hidden="true"><m-icon name="boxes-stacked" /></span>ماندهٔ
+        موجودی
+      </div>
+      <strong>{{ weight(d.stock_g) }} <small>کیلوگرم</small></strong
+      ><span>{{ id(d.open_lots) }} بار دارای موجودی</span>
+    </article>
+  </section>
+  <div class="dash-panels" [class.dash-stock-only]="!hasSales">
+    @if (hasSales) {
+      <section class="dash-panel dash-trend" aria-labelledby="dash-trend-title">
+        <div class="dash-section-head">
+          <div>
+            <p>روند بازار</p>
+            <h2 id="dash-trend-title">فروش روزانه</h2>
+          </div>
+          <div class="dash-period" role="group" aria-label="بازهٔ نمودار فروش">
+            <button type="button" [attr.aria-pressed]="period === 7" (click)="period = 7">
+              ۷ روز
+            </button>
+            <button type="button" [attr.aria-pressed]="period === 3" (click)="period = 3">
+              ۳ روز
+            </button>
+          </div>
+        </div>
+        <p class="dash-panel-note">مبلغ ثبت اولیهٔ فاکتورها پیش از مرجوعی، به {{ currency }}.</p>
+        <ol
+          class="dash-chart"
+          [class.three-bars]="period === 3"
+          aria-label="مبلغ فروش به تفکیک روز"
+        >
+          @for (point of bars; track point.day; let last = $last) {
+            <li
+              [class.dash-today]="last"
+              [attr.aria-label]="fullDate(point.day) + ': ' + money(point.amount) + ' ' + currency"
+            >
+              <div class="dash-bar-lane">
+                <div
+                  class="dash-bar"
+                  [class.dash-zero]="!point.percent"
+                  [style.height.%]="point.percent"
+                  aria-hidden="true"
+                ></div>
+              </div>
+              <span class="dash-chart-date">{{ last ? 'امروز' : shortDate(point.day) }}</span>
+              <b>{{ money(point.amount) }}</b>
+            </li>
+          }
+        </ol>
+        @if (role === 'seller') {
+          <p class="dash-panel-note">فروش و فاکتور فقط برای کاربر شما نمایش داده می‌شود.</p>
+        }
+      </section>
+    }
+    <section class="dash-panel dash-stock" aria-labelledby="dash-stock-title">
+      <div class="dash-section-head">
+        <div>
+          <p>موجودی به تفکیک کالا</p>
+          <h2 id="dash-stock-title">پرموجودی‌ترین کالاها</h2>
+        </div>
+        <button class="dash-text-button" type="button" (click)="navigate.emit('lots')">
+          دیدن بارها <m-icon name="arrow-up-left" />
+        </button>
+      </div>
+      @if (d.products.length) {
+        <ul class="dash-stock-list">
+          @for (product of d.products; track product.id) {
+            <li>
+              <div>
+                <b>{{ product.name }}</b><span
+                  >{{ weight(product.grams) }} <small>کیلو</small></span
+                >
+              </div>
+              <span class="dash-stock-track" aria-hidden="true"
+                ><i [style.width.%]="stockPercent(product.grams)"></i
+              ></span>
+            </li>
+          }
+        </ul>
+        <p class="dash-panel-note">طول هر نوار سهم آن کالا از کل وزن موجودی است.</p>
+      } @else {
+        <p class="dash-empty">هنوز کالایی با موجودی مثبت ثبت نشده است.</p>
+      }
+    </section>
+  </div>
+  @if (hasSales) {
+    <section class="dash-panel dash-recent" aria-labelledby="dash-recent-title">
+      <div class="dash-section-head">
+        <div>
+          <p>آخرین ثبت‌ها</p>
+          <h2 id="dash-recent-title">فاکتورهای اخیر</h2>
+        </div>
+        <button class="dash-text-button" type="button" (click)="navigate.emit('invoices')">
+          همهٔ فاکتورها <m-icon name="arrow-up-left" />
+        </button>
+      </div>
+      @if (d.recent?.length) {
+        <ul class="dash-invoices">
+          @for (record of d.recent; track record.id) {
+            <li>
+              <button
+                type="button"
+                (click)="invoice.emit(record.id)"
+                [attr.aria-label]="'مشاهدهٔ فاکتور ' + id(record.id) + '، ' + record.buyer"
+              >
+                <span class="dash-symbol" aria-hidden="true"><m-icon name="file-invoice" /></span>
+                <span class="dash-invoice-name"
+                  ><b>{{ record.buyer }}</b
+                  ><small>فاکتور {{ id(record.id) }} · {{ time(record.at) }}</small></span
+                >
+                <strong
+                  >{{ money(record.total) }} <small>{{ currency }}</small></strong
+                ><span aria-hidden="true" class="dash-invoice-arrow"
+                  ><m-icon name="arrow-left"
+                /></span>
+              </button>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p class="dash-empty">در هفت روز اخیر هنوز فاکتوری ثبت نشده است.</p>
+      }
+    </section>
+  }
+} @else {
+  <p class="dash-empty" role="status">در حال دریافت خلاصهٔ روز…</p>
+}
+<div class="dash-planner" [class.dash-planner-admin]="canSeeCheques">
+  <section class="dash-panel planner-panel planner-notes" aria-labelledby="planner-notes-title">
+    <div class="dash-section-head">
+      <div>
+        <p>دفتر شخصی</p>
+        <h2 id="planner-notes-title">یادداشت‌های روزانه</h2>
+      </div>
+      <button
+        class="dash-text-button"
+        type="button"
+        aria-label="تازه‌سازی یادداشت‌ها و یادآوری‌ها"
+        (click)="plannerRefresh.emit()"
+        [disabled]="plannerLoading"
+      >
+        <m-icon name="rotate" />
+      </button>
+    </div>
+    <p class="dash-panel-note">یادداشت فقط برای حساب شما در این حجره دیده می‌شود.</p>
+    @if (plannerError) {
+      <p class="alert" role="alert">{{ plannerError }}</p>
+    }
+    <form class="planner-form" (ngSubmit)="saveNote()">
+      <label for="dash-note-text">متن یادداشت</label>
+      <textarea
+        id="dash-note-text"
+        name="draftNote"
+        rows="2"
+        maxlength="500"
+        required
+        [(ngModel)]="draftNote"
+        [disabled]="plannerLoading"
+      ></textarea>
+      <div class="planner-form-tools">
+        <m-persian-date
+          label="تاریخ یادآوری (اختیاری)"
+          [value]="draftDate"
+          (valueChange)="draftDate = $event; draftError = ''"
+        ></m-persian-date>
+        <button class="dash-primary" type="submit" [disabled]="plannerLoading || !draftNote.trim()">
+          ثبت یادداشت
+        </button>
+      </div>
+      @if (draftError) {
+        <p class="alert" role="alert">{{ draftError }}</p>
+      }
+    </form>
+    @if (planner; as p) {
+      <ul class="planner-list" aria-label="یادداشت‌های شخصی اخیر">
+        @for (note of p.notes; track note.id) {
+          <li>
+            <div>
+              <p class="planner-note-text">{{ note.text }}</p>
+              <small>{{ fullDate(note.noteDay) }}</small>
+            </div>
+          </li>
+        } @empty {
+          <li class="dash-empty">هنوز یادداشتی در این دفتر ثبت نشده است.</li>
+        }
+      </ul>
+    } @else if (plannerLoading) {
+      <p class="dash-empty" role="status">در حال دریافت یادداشت‌ها…</p>
+    }
+  </section>
+  <section class="dash-panel planner-panel" aria-labelledby="planner-reminders-title">
+    <div class="dash-section-head">
+      <div>
+        <p>پیگیری کارها</p>
+        <h2 id="planner-reminders-title">یادآوری‌ها</h2>
+      </div>
+    </div>
+    @if (planner; as p) {
+      <ul class="planner-list" aria-label="فهرست یادآوری‌ها">
+        @for (note of p.reminders; track note.id) {
+          <li>
+            <div>
+              <p class="planner-note-text">{{ note.text }}</p>
+              @if (note.reminderOn) {
+                <small
+                  >{{ fullDate(note.reminderOn) }} · {{ reminderState(note.reminderOn) }}</small
+                >
+              }
+            </div>
+            <button
+              class="dash-text-button planner-dismiss"
+              type="button"
+              (click)="plannerAction.emit({ action: 'dismiss', id: note.id })"
+              [disabled]="plannerLoading"
+            >
+              انجام شد
+            </button>
+          </li>
+        } @empty {
+          <li class="dash-empty">یادآوری فعالی ندارید.</li>
+        }
+      </ul>
+    } @else if (plannerLoading) {
+      <p class="dash-empty" role="status">در حال دریافت یادآوری‌ها…</p>
+    }
+  </section>
+  @if (canSeeCheques) {
+    <section
+      class="dash-panel planner-panel planner-cheques"
+      aria-labelledby="planner-cheques-title"
+    >
+      <div class="dash-section-head">
+        <div>
+          <p>از امروز تا شش روز بعد</p>
+          <h2 id="planner-cheques-title">سررسید چک‌های هفت روز آینده</h2>
+        </div>
+        <button class="dash-text-button" type="button" (click)="navigate.emit('cheques')">
+          همهٔ چک‌ها <m-icon name="arrow-up-left" />
+        </button>
+      </div>
+      @if (planner?.chequePages; as page) {
+        <p class="dash-panel-note" role="status">{{ id('' + page.total) }} چک باز در این بازه</p>
+        <ul class="planner-list planner-cheque-list" aria-label="چک‌های باز نزدیک سررسید">
+          @for (cheque of planner?.cheques ?? []; track cheque.id) {
+            <li>
+              <div>
+                <strong>{{ cheque.party }}</strong><small
+                  >چک {{ cheque.direction === 'in' ? 'دریافتی' : 'پرداختی' }} · {{ cheque.ref }} ·
+                  {{ fullDate(cheque.due) }}</small
+                >
+              </div>
+              <strong
+                >{{ money(cheque.amount) }} <small>{{ currency }}</small></strong
+              >
+            </li>
+          } @empty {
+            <li class="dash-empty">در این بازه چک بازی سررسید نمی‌شود.</li>
+          }
+        </ul>
+        @if (page.pages > 1) {
+          <div class="planner-cheque-pages" role="group" aria-label="صفحه‌بندی سررسید چک‌ها">
+            <button
+              class="dash-text-button"
+              type="button"
+              [disabled]="plannerLoading || page.page === 1"
+              (click)="chequePage.emit(page.page - 1)"
+            >
+              قبلی
+            </button>
+            <span role="status">صفحهٔ {{ id('' + page.page) }} از {{ id('' + page.pages) }}</span>
+            <button
+              class="dash-text-button"
+              type="button"
+              [disabled]="plannerLoading || page.page === page.pages"
+              (click)="chequePage.emit(page.page + 1)"
+            >
+              بعدی
+            </button>
+          </div>
+        }
+      } @else if (plannerLoading) {
+        <p class="dash-empty" role="status">در حال دریافت سررسید چک‌ها…</p>
+      }
+    </section>
+  }
+</div>
+@if (pages.length) {
+  <section class="quick-pages dash-quick">
+    <h2>دسترسی سریع</h2>
+    <div>
+      @for (p of pages; track p.id) {
+        <button class="ghost" type="button" (click)="navigate.emit(p.id)">
+          <span aria-hidden="true"><m-icon [name]="p.icon" /></span>{{ p.name }}
+        </button>
+      }
+    </div>
+  </section>
+}

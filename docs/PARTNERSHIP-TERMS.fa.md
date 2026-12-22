@@ -8,7 +8,7 @@
 
 ## قرارداد یکپارچه‌سازی
 
-- `api/partnership-terms.ts`: فراخوانی `executePartnershipTerms(c, actor, {code,title,effectiveOn,termsNote,shares:[{party,shareBp},…]})` داخل تراکنش، بعد از کنترل عضویت و نقش سازمان؛ کلید عملیات پیشنهادی `partnershipTermsCreate`.
+- `api/src/domain/partnership-terms.ts`: فراخوانی `executePartnershipTerms(c, actor, {code,title,effectiveOn,termsNote,shares:[{party,shareBp},…]})` داخل تراکنش، بعد از کنترل عضویت و نقش سازمان؛ کلید عملیات پیشنهادی `partnershipTermsCreate`.
 - `partnershipTermsDataset`: نقش حسابدار (مدیر با منطق موجود)؛ نشر فهرست تنها در پایگاه سازمان مجاز. خروجی شناسه، کد و عنوان، تاریخ اعتبار، متن شرایط، نسخهٔ سهم‌ها، ثبت‌کننده و وضعیت `active|scheduled|superseded` دارد.
 - `readPartnershipTerms(c, actor, versionId)` برای خواندن نسخهٔ بایگانی؛ `resolvePartnershipTerms(c, actor, agreementCode, at)` برای مشاهدهٔ نسخهٔ مؤثر به تاریخ میلادی معتبر `YYYY-MM-DD` (در رابط، تاریخ شمسی به این قالب تبدیل می‌شود).
 - مسیر ثبت سهم با نام یا درصد فرضی ندارد. این نسخه آگاهانه عملیات خرید/فروش/صافی را به قرارداد متصل نمی‌کند. برای مرحلهٔ مالی، شناسهٔ نسخه در زمان ثبت بار/ارسال منجمد شود، نمونهٔ واقعی مبنای مبلغ، هزینه، افت/مرجوعی و قاعدهٔ گردکردن مشخص شود، و سپس سند متوازن و برگشت‌پذیر آزموده شود.

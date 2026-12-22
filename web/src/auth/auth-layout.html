@@ -1,0 +1,15 @@
+<span hidden>{{ ws.viewStamp() }}</span>
+<m-workspace-entry
+  [pilot]="ws.pilot"
+  [user]="ws.identity"
+  [organizations]="ws.organizations"
+  [catalog]="ws.yearCatalog"
+  [busy]="ws.onboardingBusy"
+  [error]="ws.onboardingError"
+  (authenticate)="ws.auth($event)"
+  (pickOrganization)="ws.chooseOrg($event)"
+  (pickYear)="ws.chooseYear($event)"
+  (owner)="ws.openOwner()"
+  (back)="ws.backToOrganizations()"
+  (signOut)="ws.logout()"
+/>
