@@ -1,4 +1,5 @@
 import { OwnerBackup } from './owner-backup';
+import { OwnerReleases } from './owner-releases';
 import {
   Component,
   EventEmitter,
@@ -38,11 +39,11 @@ export type OwnerAccountChange =
   | { mode: 'create'; username: string; displayName: string; password: string }
   | { mode: 'edit'; id: string; displayName: string; active: boolean };
 export type OwnerYear = { name: string; starts: string; ends: string };
-type OwnerSection = 'chambers' | 'accounts' | 'members' | 'years' | 'backup';
+type OwnerSection = 'chambers' | 'accounts' | 'members' | 'years' | 'backup' | 'releases';
 
 @Component({
   selector: 'm-workspace-owner',
-  imports: [FormsModule, PersianDatePicker, ChamberEditor, OwnerBackup, Select, Icon],
+  imports: [FormsModule, PersianDatePicker, ChamberEditor, OwnerBackup, OwnerReleases, Select, Icon],
   templateUrl: './workspace-owner.html',
   styleUrl: './workspace-owner.css',
 })
@@ -85,6 +86,12 @@ export class WorkspaceOwner implements OnChanges {
       label: 'پشتیبان‌گیری',
       icon: 'box-archive',
       description: 'دانلود نسخهٔ رمزدار سامانه',
+    },
+    {
+      id: 'releases',
+      label: 'تاریخچهٔ انتشار',
+      icon: 'clock-rotate-left',
+      description: 'نسخه‌ها و سوابق استقرار',
     },
   ] as const;
   get organizationChoices() {

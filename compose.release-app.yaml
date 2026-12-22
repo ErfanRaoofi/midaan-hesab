@@ -10,6 +10,7 @@ services:
       INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:?Use the existing private bootstrap setting}
       COOKIE_SECURE: '1'
       MIDAAN_PILOT: '1'
+      HOJ_RELEASE_IMAGE: ${HOJ_RELEASE_IMAGE:?Set the exact approved image}
     networks:
       database:
       proxy:

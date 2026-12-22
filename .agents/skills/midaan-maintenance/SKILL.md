@@ -64,3 +64,5 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 ## Registry-based releases
 
 - Use `.github/workflows/release-image.yml` and the [Persian release runbook](../../../docs/IMAGE-RELEASE.fa.md). Build and test from exact main, publish only a verified digest, then stage the app-only compose with the existing networks. Optional Docker Hub mirrors the same image only when all settings exist. Confirm local rollback image and encrypted independently restored database backup before the live proxy switch. No live volume deletion, automatic redeploy, or secrets in source.
+
+- Test creator-only history through GET and record endpoints and via the creator workspace, including kiosk/mobile, stale SHA rejection, immutable DB rows, duplicate click and training demo denial. Never auto-record publication or a health check as live deployment. Preserve backup and backward-compatible rollback; label dates as verification time.

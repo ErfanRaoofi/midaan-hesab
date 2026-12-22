@@ -52,6 +52,17 @@ test('training organizations keep scoped databases, membership and context separ
       { displayName: 'نام دیگر', active: false },
       403,
     );
+    const releases = await call('owner/releases');
+    assert.equal(releases.mode, 'demo');
+    assert.deepEqual(releases.events, []);
+    assert.deepEqual(releases.commits, []);
+    assert.equal(releases.current.sha, null);
+    assert.equal(releases.current.version, null);
+    assert.equal(releases.current.buildAt, null);
+    assert(releases.current.changes[0].includes('تمرینی'));
+    await call('owner/releases/record', { status: 403, body: {} });
+    await call('owner/releases', { status: 403, body: {} });
+    assert.deepEqual(await call('owner/releases'), releases);
     await call('owner/backup', { status: 403, body: {} });
     const chamberProfile = {
       name: 'سازمان مستقل تمرینی',
@@ -170,6 +181,8 @@ test('training organizations keep scoped databases, membership and context separ
     assert.equal(managerChamber.boothNumber, '۱۲');
     assert(!('privateDetails' in managerChamber));
     await call('owner/accounts', { status: 403 });
+    await call('owner/releases', { status: 403 });
+    await call('owner/releases/record', { status: 403, body: {} });
     await created(
       'owner/accounts/' + account.id,
       { displayName: 'تغییر غیرمجاز', active: false },

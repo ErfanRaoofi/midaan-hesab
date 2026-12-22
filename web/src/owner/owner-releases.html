@@ -1,0 +1,153 @@
+<section class="releases owner-card" aria-labelledby="release-title">
+  <header class="release-head">
+    <div>
+      <p class="kicker">مدیریت سامانه / انتشار</p>
+      <h2 id="release-title">تاریخچهٔ انتشار</h2>
+      <p>نسخهٔ همین نمونهٔ اجرا، انتشارهای ثبت‌شده و تغییرات سورس را جداگانه بررسی کنید.</p>
+    </div>
+    <button class="ghost" type="button" (click)="reload()" [disabled]="loading() || recording()">
+      تازه‌سازی
+    </button>
+  </header>
+  @if (loading()) {
+    <p role="status">در حال دریافت سوابق انتشار…</p>
+  }
+  @if (error()) {
+    <p role="alert" class="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p role="status" class="release-notice">{{ notice() }}</p>
+  }
+  @if (data(); as history) {
+    <section class="release-current" aria-labelledby="release-current-title">
+      <div class="release-head">
+        <div>
+          <h3 id="release-current-title">نسخهٔ در حال اجرا در همین محیط</h3>
+          <span class="release-badge">{{ modeLabel(history.mode) }}</span>
+        </div>
+        @if (history.current.version) {
+          <strong><bdi>{{ history.current.version }}</bdi></strong>
+        }
+      </div>
+      @if (history.mode === 'demo') {
+        <p>این محیط فقط تمرینی است و نسخهٔ عملیاتی سرور را نشان نمی‌دهد.</p>
+      } @else {
+        <p>این اطلاعات فقط نسخهٔ پاسخ‌دهنده به درخواست فعلی است؛ تأیید سلامت سرور اصلی نیست.</p>
+      }
+      <dl class="release-meta">
+        <div>
+          <dt>شناسهٔ دقیق سورس</dt>
+          <dd><bdi dir="ltr" class="hash">{{ history.current.sha || 'نامشخص' }}</bdi></dd>
+        </div>
+        <div>
+          <dt>زمان ساخت (نه زمان استقرار)</dt>
+          <dd>{{ date(history.current.buildAt) }}</dd>
+        </div>
+        @if (history.current.digest; as digestValue) {
+          <div class="full">
+            <dt>digest تعیین‌شده برای ایمیج</dt>
+            <dd><bdi dir="ltr" class="hash">{{ digestValue }}</bdi></dd>
+          </div>
+        }
+      </dl>
+      <h4>تغییرات همراه این نسخه</h4>
+      <ul class="release-summary">
+        @for (change of history.current.changes; track $index) {
+          <li>{{ change }}</li>
+        } @empty {
+          <li>شرح تغییرات این نسخه موجود نیست.</li>
+        }
+      </ul>
+      @if (canRecord(history)) {
+        <div class="release-record">
+          <p>پس از بررسی آدرس عملیاتی و تأیید سلامت و نسخه، سابقهٔ همین نسخه را ثبت کنید. این دکمه‌ها استقرار یا بازگشت انجام نمی‌دهند.</p>
+          <div class="release-buttons">
+            <button type="button" class="primary" (click)="openRecord('deployed', $event)" [disabled]="recording()">
+              ثبت استقرار تأییدشده
+            </button>
+            <button type="button" class="ghost" (click)="openRecord('rollback', $event)" [disabled]="recording()">
+              ثبت بازگشت تأییدشده
+            </button>
+          </div>
+        </div>
+      }
+    </section>
+    <section class="release-list" aria-labelledby="release-events-title">
+      <h3 id="release-events-title">رویدادهای انتشار و استقرار</h3>
+      <p>زمان استقرارهای ثبت‌شده، زمان تأیید سلامت نسخه است؛ لزوماً لحظهٔ تغییر مسیر نیست. انتشارهای صرفاً رجیستری را در GitHub Actions نیز بررسی کنید.</p>
+      <div class="release-meta">
+        <div><label for="release-search">جست‌وجو در سوابق و تغییرات</label>
+          <input id="release-search" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="شرح تغییر، نسخه یا SHA" /></div>
+        <div><label for="release-filter">نوع رویداد</label>
+          <select id="release-filter" [ngModel]="eventFilter()" (ngModelChange)="eventFilter.set($event)">
+            <option value="all">همه</option><option value="deployed">استقرار</option><option value="rollback">بازگشت</option><option value="published">انتشار رجیستری</option><option value="observed">مشاهده</option>
+          </select></div>
+      </div>
+      <ul class="release-timeline">
+        @for (event of filteredEvents(history); track event.id) {
+          <li class="release-event">
+            <div class="release-head">
+              <strong class="release-badge" [class.live]="event.kind === 'deployed' || event.kind === 'rollback'">{{ kindLabel(event.kind) }}</strong>
+              <small>{{ event.kind === 'deployed' || event.kind === 'rollback' ? 'زمان تأیید: ' : '' }}{{ date(event.at, event.precision) }}</small>
+            </div>
+            @if (event.version) { <p>نسخهٔ <bdi>{{ event.version }}</bdi></p> }
+            <bdi dir="ltr" class="hash">{{ event.sha }}</bdi>
+            @if (event.digest) { <bdi dir="ltr" class="hash">{{ event.digest }}</bdi> }
+            <ul class="release-summary">
+              @for (item of event.summary; track $index) { <li>{{ item }}</li> }
+            </ul>
+          </li>
+        } @empty {
+          <li>رویدادی مطابق انتخاب شما یافت نشد.</li>
+        }
+      </ul>
+    </section>
+    <section class="release-list" aria-labelledby="release-commits-title">
+      <h3 id="release-commits-title">تغییرات سورس</h3>
+      <p>این فهرست ثبت تغییرات در مخزن است؛ تاریخچهٔ نصب عملیاتی نیست.</p>
+      <ul class="release-timeline">
+        @for (commit of filteredCommits(history); track commit.sha) {
+          <li class="release-event">
+            <div class="release-head">
+              <bdi dir="ltr" class="hash">{{ commit.sha }}</bdi>
+              <small>{{ date(commit.at) }}</small>
+            </div>
+            <p>{{ commit.summary }}</p>
+          </li>
+        } @empty {
+          <li>تغییری مطابق جست‌وجو پیدا نشد.</li>
+        }
+      </ul>
+    </section>
+  }
+</section>
+
+@if (pending(); as kind) {
+  <dialog midaanModal class="release-dialog" aria-labelledby="release-confirm-title" (cancel)="cancel($event)">
+    <form (ngSubmit)="record()">
+      <h3 id="release-confirm-title">{{ kindLabel(kind) }}</h3>
+      <p>فقط سابقهٔ نسخهٔ زیر را ثبت می‌کنید. هیچ تغییر اجرایی روی سرور انجام نمی‌شود.</p>
+      <bdi class="hash" dir="ltr">{{ expectedSha }}</bdi>
+      <label for="release-image-digest">شناسهٔ ایمیج (اختیاری)</label>
+      <input id="release-image-digest" name="digest" dir="ltr" class="hash" [(ngModel)]="digest"
+        placeholder="sha256:…" [readonly]="!!pinnedDigest" [disabled]="recording()"
+        spellcheck="false" autocomplete="off" maxlength="71" />
+      @if (!digestValid()) {
+        <small role="alert">شناسه باید با sha256: شروع شود و ۶۴ رقم هگز کوچک داشته باشد.</small>
+      }
+      <label class="release-check">
+        <input type="checkbox" name="confirmed" [(ngModel)]="confirmed" [disabled]="recording()" />
+        آدرس سرور عملیاتی، سلامت و شناسهٔ همین نسخه را بررسی کردم و ثبت این سابقه را تأیید می‌کنم.
+      </label>
+      @if (recordError()) {
+        <p role="alert" class="alert">{{ recordError() }}</p>
+      }
+      <div class="release-buttons">
+        <button type="submit" class="primary" [disabled]="recording() || !confirmed || !digestValid()">
+          {{ recording() ? 'در حال ثبت…' : 'تأیید و ثبت سابقه' }}
+        </button>
+        <button class="ghost" type="button" (click)="cancel()" [disabled]="recording()">انصراف</button>
+      </div>
+    </form>
+  </dialog>
+}

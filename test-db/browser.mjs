@@ -37,7 +37,7 @@ try {
   await localLogo(page.locator('.entry-mark'));
 
   await page.getByLabel('نام کاربری').fill('admin');
-  await page.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
+  await page.getByLabel('رمز عبور', { exact: true }).fill(process.env.MIDAAN_TEST_PASSWORD);
   await page.getByRole('button', { name: 'ورود به میز کار' }).click();
   await page.locator('[data-org="local"]').click();
   await page.getByRole('button', { name: 'ورود برای تنظیم سال مالی' }).click();
@@ -105,8 +105,7 @@ try {
     'regular Enter must not finalize',
   );
   await page
-    .getByRole('button', { name: 'ردیف', exact: false })
-    .filter({ hasText: '＋ ردیف' })
+    .getByRole('button', { name: 'ردیف', exact: true })
     .focus();
   await page.keyboard.press('Enter');
   await page.getByRole('combobox', { name: 'بار ردیف ۲' }).fill('بار ' + lot.id + ' ·');
@@ -158,7 +157,7 @@ try {
   phone.setDefaultTimeout(7500);
   await phone.goto(base);
   await phone.getByLabel('نام کاربری').fill('admin');
-  await phone.getByLabel('رمز عبور').fill(process.env.MIDAAN_TEST_PASSWORD);
+  await phone.getByLabel('رمز عبور', { exact: true }).fill(process.env.MIDAAN_TEST_PASSWORD);
   await phone.getByRole('button', { name: 'ورود به میز کار' }).tap();
   await phone.locator('[data-org="local"]').tap();
   await phone.getByRole('button', { name: 'ورود برای تنظیم سال مالی' }).tap();
