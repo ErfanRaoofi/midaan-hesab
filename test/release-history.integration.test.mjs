@@ -31,6 +31,7 @@ test('release history: creator-only, explicit SHA-bound deployment, append-only 
  const payload={kind:'deployed',confirmed:true,expectedSha:current.sha,digest:current.digest};
  assert.equal((await owner('owner/releases/record',{...payload,expectedSha:'0'.repeat(40)})).status,409);
  if(current.sha){
+  assert(current.changes.some(v=>/GHCR/.test(v)), 'current release includes intermediate registry work since last verified deployment');
   assert.equal((await owner('owner/releases/record',{...payload,confirmed:false})).status,400);
   assert.equal((await owner('owner/releases/record',{...payload,digest:'not-a-digest'})).status,400);
   const a=await owner('owner/releases/record',payload);
@@ -40,6 +41,8 @@ test('release history: creator-only, explicit SHA-bound deployment, append-only 
   const after=(await owner('owner/releases')).data.events;
   assert.equal(after.length,events.length+1);assert.equal(after[0].sha,current.sha);
   assert.equal(after[0].kind,'deployed');assert.equal(after[0].precision,'exact');
+  assert.deepEqual(after[0].summary,current.changes,'record snapshots all intervening changes');
+  assert.deepEqual((await owner('owner/releases')).data.current.changes,current.changes,'current notes remain available after recording');
  }else{
   assert.equal((await owner('owner/releases/record',payload)).status,409);
  }

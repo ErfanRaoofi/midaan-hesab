@@ -365,6 +365,15 @@ export const releaseMetadata = async (): Promise<{current: Current; commits: Com
     return {current: unknown, commits: historical.commits};
   }
 };
+
+// Snapshot the user-visible range since the previous confirmed live revision.
+// If ancestry is not available (legacy/offline or rollback), don't invent a range.
+function changesSince(current: Current, commits: Commit[], previousSha: string | null): string[] {
+  const from = commits.findIndex(c => c.sha === current.sha);
+  const to = commits.findIndex(c => c.sha === previousSha);
+  if (from < 0 || to <= from) return current.changes;
+  return [...new Set([...current.changes, ...commits.slice(from,to).map(c => c.summary)])];
+}
 export async function setupReleaseHistory(c: PoolClient) {
   // Global installation metadata, not a tenant migration. Older compatible app images
   // ignore it, so rollback will not hit the tenant migration checksum guard.
@@ -399,12 +408,13 @@ export async function readReleaseHistory(c: PoolClient, pilot: boolean) {
   const { current, commits } = await releaseMetadata();
   const events: ReleaseEvent[] = (await c.query(`SELECT id,kind,sha,version,occurred_at AS at,precision,summary,digest
      FROM midaan_identity.release_history ORDER BY occurred_at DESC NULLS LAST, created_at DESC,id`)).rows;
-  return {mode: pilot ? 'pilot' : 'standard', current, events, commits};
+  const previous = events.find(e => e.kind === 'deployed' || e.kind === 'rollback');
+  return {mode: pilot ? 'pilot' : 'standard', current: {...current, changes:previous?.sha===current.sha?previous.summary:changesSince(current,commits,previous?.sha??null)}, events, commits};
 }
 export async function recordRelease(c: PoolClient, pilot: boolean, actor: string, body: unknown) {
   if (!pilot) throw new ForbiddenException('ثبت انتشار فقط در محیط عملیاتی مجاز است.');
   const input = body as {kind?:unknown;confirmed?:unknown;expectedSha?:unknown;digest?:unknown} | null;
-  const {current} = await releaseMetadata();
+  const {current,commits} = await releaseMetadata();
   if (!current.sha || input?.expectedSha !== current.sha)
     throw new ConflictException('نسخهٔ جاری تغییر کرده یا هویت دقیق آن در دسترس نیست؛ دوباره بررسی کنید.');
   if (input?.confirmed !== true || (input.kind !== 'deployed' && input.kind !== 'rollback'))
@@ -425,6 +435,6 @@ export async function recordRelease(c: PoolClient, pilot: boolean, actor: string
   const recordId = 'event-' + (await c.query('SELECT gen_random_uuid()::text AS id')).rows[0].id;
   await c.query(`INSERT INTO midaan_identity.release_history(id,kind,sha,version,occurred_at,precision,summary,digest,actor_id)
      VALUES($1,$2,$3,$4,to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'exact',$5::jsonb,$6,$7)`,
-    [recordId,input.kind,current.sha,current.version,JSON.stringify(current.changes),supplied,actor]);
+    [recordId,input.kind,current.sha,current.version,JSON.stringify(changesSince(current,commits,previous?.sha??null)),supplied,actor]);
   return {id: recordId, alreadyRecorded:false};
 }
