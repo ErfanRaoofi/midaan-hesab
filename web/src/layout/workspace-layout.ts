@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import { AfterViewChecked, Component, HostListener, inject } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -18,6 +19,8 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'm-workspace-layout',
   imports: [
+    PendingButton,
+    Loading,
     RouterOutlet,
     NgTemplateOutlet,
     FormsModule,

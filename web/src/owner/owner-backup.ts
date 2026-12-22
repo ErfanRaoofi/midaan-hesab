@@ -1,9 +1,11 @@
+import { PendingButton } from '../ui/pending';
 import { Component, signal, DestroyRef, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { beginRequest } from '../core/api-client';
 
 @Component({
   selector: 'm-owner-backup',
-  imports: [FormsModule],
+  imports: [PendingButton, FormsModule],
   template: `
     <section class="backup" aria-labelledby="backup-title">
       <header>
@@ -57,7 +59,12 @@ import { FormsModule } from '@angular/forms';
             required
           />
           <div class="key-row">
-            <button type="submit" class="primary" [disabled]="loading() || !saved || !password">
+            <button
+              type="submit"
+              class="primary"
+              [mPending]="loading()"
+              [disabled]="loading() || !saved || !password"
+            >
               {{ loading() ? 'در حال آماده‌سازی…' : 'دانلود فایل رمزدار' }}
             </button>
             <button type="button" class="ghost" (click)="reset()">
@@ -206,6 +213,7 @@ export class OwnerBackup {
   }
   async download() {
     if (!this.saved || !this.code() || !this.password || this.loading()) return;
+    const finish = beginRequest('owner/backup', 'POST');
     const controller = new AbortController();
     this.request = controller;
     this.loading.set(true);
@@ -257,6 +265,7 @@ export class OwnerBackup {
             : 'دریافت پشتیبان کامل نشد. ارتباط را بررسی و دوباره تلاش کنید.',
         );
     } finally {
+      finish();
       if (this.request === controller) {
         this.request = null;
         this.loading.set(false);

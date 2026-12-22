@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import { ChangeDetectorRef, Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaNumberInput } from '../ui/fa-number-input';
@@ -32,7 +33,7 @@ export const newChamber = (): ChamberDraft => ({
 
 @Component({
   selector: 'm-chamber-editor',
-  imports: [FormsModule, FaNumberInput],
+  imports: [PendingButton, Loading, FormsModule, FaNumberInput],
   templateUrl: './chamber-editor.html',
   styleUrl: './chamber-editor.css',
 })

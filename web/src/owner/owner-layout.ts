@@ -15,6 +15,7 @@ import { WorkspaceStore } from '../core/workspace.store';
       [selected]="ws.ownerSelection"
       [details]="ws.ownerDetails"
       [busy]="ws.onboardingBusy"
+      [busyAction]="ws.onboardingAction"
       [error]="ws.onboardingError"
       [notice]="ws.ownerNotice"
       (choose)="ws.selectOwner($event)"

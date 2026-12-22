@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { WorkspaceStore } from '../core/workspace.store';
+import { requestPending } from '../core/api-client';
 
 @Component({
   selector: 'midaan-app',
@@ -20,8 +21,12 @@ import { WorkspaceStore } from '../core/workspace.store';
         <p>در حال باز کردن میز کار…</p>
       </div>
     }
+    @if (requestPending()) {
+      <div class="m-pending-global" aria-hidden="true"></div>
+    }
     <router-outlet />`,
 })
 export class App {
   readonly ws = inject(WorkspaceStore);
+  readonly requestPending = requestPending;
 }

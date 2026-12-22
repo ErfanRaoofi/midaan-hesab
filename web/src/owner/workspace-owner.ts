@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import { OwnerBackup } from './owner-backup';
 import { OwnerReleases } from './owner-releases';
 import {
@@ -43,7 +44,17 @@ type OwnerSection = 'chambers' | 'accounts' | 'members' | 'years' | 'backup' | '
 
 @Component({
   selector: 'm-workspace-owner',
-  imports: [FormsModule, PersianDatePicker, ChamberEditor, OwnerBackup, OwnerReleases, Select, Icon],
+  imports: [
+    PendingButton,
+    Loading,
+    FormsModule,
+    PersianDatePicker,
+    ChamberEditor,
+    OwnerBackup,
+    OwnerReleases,
+    Select,
+    Icon,
+  ],
   templateUrl: './workspace-owner.html',
   styleUrl: './workspace-owner.css',
 })
@@ -56,6 +67,7 @@ export class WorkspaceOwner implements OnChanges {
   @Input() accountSaved = 0;
   @Input() chamberSaved = 0;
   @Input() busy = false;
+  @Input() busyAction = '';
   @Input() error = '';
   @Input() notice = '';
   @Output() choose = new EventEmitter<string>();

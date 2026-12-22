@@ -7,18 +7,42 @@
       <p>این محیط فقط‌خواندنی است؛ عملیات روزانه در سال بسته در دسترس نیست.</p>
     </div>
     <div>
-      <button class="ghost" type="button" (click)="ws.changeWorkspace()">
+      <button
+        class="ghost"
+        type="button"
+        (click)="ws.changeWorkspace()"
+        [mPending]="ws.onboardingBusy && ws.onboardingAction.startsWith('org:')"
+        [disabled]="ws.onboardingBusy"
+      >
         تغییر سازمان یا سال
       </button>
-      <button class="ghost" type="button" (click)="ws.logout()">خروج</button>
+      <button
+        class="ghost"
+        type="button"
+        (click)="ws.logout()"
+        [mPending]="ws.onboardingAction === 'logout'"
+        [disabled]="ws.onboardingBusy"
+      >
+        خروج
+      </button>
     </div>
   </header>
   @if (ws.onboardingError) {
     <div class="alert" role="alert">{{ ws.onboardingError }}</div>
   }
+  @if (!ws.archiveRecord && ws.onboardingBusy) {
+    <m-loading [skeleton]="true" label="در حال دریافت بایگانی…" />
+  }
   @if (ws.archiveRecord) {
     <div class="archive-print">
-      <button class="primary" type="button" (click)="ws.print()" aria-label="چاپ گزارش A4">
+      <button
+        class="primary"
+        type="button"
+        (click)="ws.print()"
+        [mPending]="ws.printing"
+        [disabled]="ws.printing"
+        aria-label="چاپ گزارش A4"
+      >
         چاپ گزارش <bdi>A4</bdi>
       </button>
     </div>

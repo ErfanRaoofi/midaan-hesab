@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import { Component, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiError, api } from '../core/api-client';
@@ -31,7 +32,7 @@ type ReleaseHistory = {
 
 @Component({
   selector: 'm-owner-releases',
-  imports: [FormsModule, ModalShell],
+  imports: [PendingButton, Loading, FormsModule, ModalShell],
   templateUrl: './owner-releases.html',
   styleUrl: './owner-releases.css',
 })
@@ -66,7 +67,9 @@ export class OwnerReleases implements OnInit {
     void this.reload();
   }
   modeLabel(value: ReleaseHistory['mode']) {
-    return { pilot: 'محیط عملیاتی (پایلوت)', standard: 'محیط استاندارد', demo: 'محیط تمرینی' }[value];
+    return { pilot: 'محیط عملیاتی (پایلوت)', standard: 'محیط استاندارد', demo: 'محیط تمرینی' }[
+      value
+    ];
   }
   kindLabel(kind: EventKind) {
     return {
@@ -85,16 +88,37 @@ export class OwnerReleases implements OnInit {
       : this.exactDate.format(value) + ' (تهران)';
   }
   filteredEvents(history: ReleaseHistory) {
-    const query = this.search().trim().toLowerCase().replace(/[۰-۹٠-٩]/g, d => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)));
-    return history.events.filter(e => (this.eventFilter() === 'all' || this.eventFilter() === e.kind) &&
-      (!query || [e.sha, e.version, e.digest, ...e.summary].some(v => v?.toLowerCase().includes(query))));
+    const query = this.search()
+      .trim()
+      .toLowerCase()
+      .replace(/[۰-۹٠-٩]/g, (d) =>
+        String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)),
+      );
+    return history.events.filter(
+      (e) =>
+        (this.eventFilter() === 'all' || this.eventFilter() === e.kind) &&
+        (!query ||
+          [e.sha, e.version, e.digest, ...e.summary].some((v) => v?.toLowerCase().includes(query))),
+    );
   }
   filteredCommits(history: ReleaseHistory) {
-    const query = this.search().trim().toLowerCase().replace(/[۰-۹٠-٩]/g, d => String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)));
-    return history.commits.filter(c => !query || c.sha.toLowerCase().includes(query) || c.summary.toLowerCase().includes(query));
+    const query = this.search()
+      .trim()
+      .toLowerCase()
+      .replace(/[۰-۹٠-٩]/g, (d) =>
+        String(d.charCodeAt(0) - (d.charCodeAt(0) >= 0x6f0 ? 0x6f0 : 0x660)),
+      );
+    return history.commits.filter(
+      (c) =>
+        !query || c.sha.toLowerCase().includes(query) || c.summary.toLowerCase().includes(query),
+    );
   }
   canRecord(data: ReleaseHistory | null) {
-    return !!(data?.mode === 'pilot' && data.current.sha && /^[a-f0-9]{40}$/.test(data.current.sha));
+    return !!(
+      data?.mode === 'pilot' &&
+      data.current.sha &&
+      /^[a-f0-9]{40}$/.test(data.current.sha)
+    );
   }
   digestValid() {
     return !this.digest.trim() || /^sha256:[a-f0-9]{64}$/.test(this.digest.trim());
@@ -106,7 +130,6 @@ export class OwnerReleases implements OnInit {
     if (this.loading() || this.recording()) return;
     this.loading.set(true);
     this.error.set('');
-    this.data.set(null);
     try {
       this.data.set(await api('owner/releases'));
     } catch (e) {
@@ -152,7 +175,8 @@ export class OwnerReleases implements OnInit {
       !this.digestValid() ||
       this.recording() ||
       !this.canRecord(this.data())
-    ) return;
+    )
+      return;
     this.recording.set(true);
     this.recordError.set('');
     this.notice.set('');

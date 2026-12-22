@@ -31,7 +31,13 @@
     </div>
     <div class="dash-hero-actions">
       @if (canEnterSale) {
-        <button class="dash-primary" type="button" (click)="sale.emit()">
+        <button
+          class="dash-primary"
+          type="button"
+          (click)="sale.emit()"
+          [mPending]="openingSale"
+          [disabled]="openingSale"
+        >
           <m-icon name="plus" /> ثبت فاکتور جدید
         </button>
       }
@@ -40,6 +46,7 @@
         class="dash-secondary dash-refresh"
         type="button"
         (click)="refresh.emit()"
+        [mPending]="loading"
         [disabled]="loading"
         aria-label="به‌روزرسانی میز کار"
       >
@@ -71,7 +78,11 @@
 </section>
 @if (error) {
   <div class="alert" role="alert">{{ error }}</div>
-} @else if (data; as d) {
+}
+@if (data; as d) {
+  @if (loading) {
+    <m-loading label="در حال تازه‌سازی خلاصهٔ روز…" />
+  }
   <section class="summary-grid grid dash-kpis" aria-label="خلاصهٔ امروز">
     @if (hasSales) {
       <article class="summary-card dash-kpi dash-sales bg-paper text-ink">
@@ -247,6 +258,8 @@
               <button
                 type="button"
                 (click)="invoice.emit(record.id)"
+                [mPending]="detailKey === 'invoices:' + record.id"
+                [disabled]="!!detailKey"
                 [attr.aria-label]="'مشاهدهٔ فاکتور ' + id(record.id) + '، ' + record.buyer"
               >
                 <span class="dash-symbol" aria-hidden="true"><m-icon name="file-invoice" /></span>
@@ -268,8 +281,8 @@
       }
     </section>
   }
-} @else {
-  <p class="dash-empty" role="status">در حال دریافت خلاصهٔ روز…</p>
+} @else if (loading) {
+  <m-loading [skeleton]="true" label="در حال دریافت خلاصهٔ روز…" />
 }
 <div class="dash-planner" [class.dash-planner-admin]="canSeeCheques">
   <section class="dash-panel planner-panel planner-notes" aria-labelledby="planner-notes-title">
@@ -283,6 +296,7 @@
         type="button"
         aria-label="تازه‌سازی یادداشت‌ها و یادآوری‌ها"
         (click)="plannerRefresh.emit()"
+        [mPending]="plannerLoading && plannerActionKey === 'page:1'"
         [disabled]="plannerLoading"
       >
         <m-icon name="rotate" />
@@ -309,7 +323,12 @@
           [value]="draftDate"
           (valueChange)="draftDate = $event; draftError = ''"
         ></m-persian-date>
-        <button class="dash-primary" type="submit" [disabled]="plannerLoading || !draftNote.trim()">
+        <button
+          class="dash-primary"
+          type="submit"
+          [mPending]="plannerLoading && plannerActionKey === 'create'"
+          [disabled]="plannerLoading || !draftNote.trim()"
+        >
           ثبت یادداشت
         </button>
       </div>
@@ -331,7 +350,7 @@
         }
       </ul>
     } @else if (plannerLoading) {
-      <p class="dash-empty" role="status">در حال دریافت یادداشت‌ها…</p>
+      <m-loading [skeleton]="true" label="در حال دریافت یادداشت‌ها…" />
     }
   </section>
   <section class="dash-panel planner-panel" aria-labelledby="planner-reminders-title">
@@ -357,6 +376,7 @@
               class="dash-text-button planner-dismiss"
               type="button"
               (click)="plannerAction.emit({ action: 'dismiss', id: note.id })"
+              [mPending]="plannerActionKey === 'dismiss:' + note.id"
               [disabled]="plannerLoading"
             >
               انجام شد
@@ -367,7 +387,7 @@
         }
       </ul>
     } @else if (plannerLoading) {
-      <p class="dash-empty" role="status">در حال دریافت یادآوری‌ها…</p>
+      <m-loading [skeleton]="true" label="در حال دریافت یادآوری‌ها…" />
     }
   </section>
   @if (canSeeCheques) {
@@ -410,6 +430,7 @@
               type="button"
               [disabled]="plannerLoading || page.page === 1"
               (click)="chequePage.emit(page.page - 1)"
+              [mPending]="plannerActionKey === 'page:' + (page.page - 1)"
             >
               قبلی
             </button>
@@ -419,13 +440,14 @@
               type="button"
               [disabled]="plannerLoading || page.page === page.pages"
               (click)="chequePage.emit(page.page + 1)"
+              [mPending]="plannerActionKey === 'page:' + (page.page + 1)"
             >
               بعدی
             </button>
           </div>
         }
       } @else if (plannerLoading) {
-        <p class="dash-empty" role="status">در حال دریافت سررسید چک‌ها…</p>
+        <m-loading [skeleton]="true" label="در حال دریافت سررسید چک‌ها…" />
       }
     </section>
   }

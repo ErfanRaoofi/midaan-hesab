@@ -35,6 +35,8 @@
               class="nav-owner-link"
               type="button"
               (click)="ws.openOwner()"
+              [mPending]="ws.onboardingAction === 'owner'"
+              [disabled]="ws.onboardingBusy"
             >
               <m-icon name="gear" /> تنظیمات سازنده
             </button>
@@ -47,6 +49,8 @@
           </div>
           <button
             (click)="ws.logout()"
+            [mPending]="ws.onboardingAction === 'logout'"
+            [disabled]="ws.onboardingBusy"
             class="icon-btn inverse"
             type="button"
             title="خروج"
@@ -84,6 +88,8 @@
             class="ghost context-switch"
             type="button"
             (click)="ws.changeWorkspace()"
+            [mPending]="ws.onboardingBusy && ws.onboardingAction.startsWith('org:')"
+            [disabled]="ws.onboardingBusy"
             aria-label="تغییر سازمان یا سال مالی"
           >
             {{ ws.identity?.organization?.name }} <m-icon name="chevron-down" /></button
@@ -101,6 +107,8 @@
             class="status"
             [class.down]="ws.connected === false"
             (click)="ws.health()"
+            [mPending]="ws.requestPending('health')"
+            [disabled]="ws.requestPending('health')"
             type="button"
           >
             <i></i
@@ -182,7 +190,12 @@
             <m-icon name="xmark" />
           </button>
         </header>
-        <div class="drawer-body">
+        <div class="drawer-body" [attr.aria-busy]="!!ws.openingPanel || ws.busy">
+          @if (ws.openingPanel) {
+            <m-loading [skeleton]="true" label="در حال آماده‌سازی فرم و گزینه‌ها…" />
+          } @else if (ws.busy) {
+            <m-loading label="در حال انجام عملیات…" />
+          }
           @if (ws.error) {
             <div class="alert" role="alert">{{ ws.error }}</div>
           }
@@ -275,12 +288,12 @@
                 type="button"
                 class="ghost sample-button"
                 (click)="ws.fillSample()"
-                [disabled]="ws.busy || ws.uncertain"
+                [disabled]="ws.busy || ws.uncertain || !!ws.openingPanel"
               >
                 پر کردن فاکتور نمونه
               </button>
             }
-            <fieldset [disabled]="ws.busy || ws.uncertain">
+            <fieldset [disabled]="ws.busy || ws.uncertain || !!ws.openingPanel">
               @if (ws.panel === 'sale' && !ws.scopedSale) {
                 <label class="form-field"
                   ><span>روش فروش</span
@@ -664,7 +677,13 @@
                         بعد از بازخوانی، اقلام و مبلغ جدید را بررسی کنید.
                       </p>
                     }
-                    <button class="ghost" type="button" (click)="ws.loadSettlementRows()">
+                    <button
+                      class="ghost"
+                      type="button"
+                      (click)="ws.loadSettlementRows()"
+                      [mPending]="ws.settleLoading"
+                      [disabled]="ws.settleLoading"
+                    >
                       بازخوانی فروش‌ها
                     </button>
                   }
@@ -2569,6 +2588,7 @@
                     ws.busy || (ws.outputAttempt != null && ws.outputAttempt.channel !== 'paper')
                   "
                   (click)="ws.confirmSettlementOutput('paper')"
+                  [mPending]="ws.busy && ws.outputAttempt?.channel === 'paper'"
                 >
                   تأیید دریافت نسخهٔ کاغذی
                 </button>
@@ -2579,6 +2599,7 @@
                     ws.busy || (ws.outputAttempt != null && ws.outputAttempt.channel !== 'pdf')
                   "
                   (click)="ws.confirmSettlementOutput('pdf')"
+                  [mPending]="ws.busy && ws.outputAttempt?.channel === 'pdf'"
                 >
                   تأیید ذخیرهٔ PDF
                 </button>
@@ -2593,30 +2614,29 @@
                   type="button"
                   [disabled]="
                     ws.busy ||
+                    !!ws.openingPanel ||
+                    !!ws.saveMode ||
                     ws.demoReadOnly ||
                     (ws.panel === 'settle' &&
                       !ws.uncertain &&
                       (!ws.settlementDraft || !!ws.settlementDraft.error))
                   "
                   (click)="ws.save(false)"
+                  [mPending]="ws.saveMode === 'save'"
                 >
                   <m-icon name="check" />
                   {{
                     ws.panel === 'partyReport' ||
                     ws.panel === 'bankReview' ||
                     ws.panel === 'bankStatementBrowse'
-                      ? ws.busy
-                        ? 'در حال دریافت…'
-                        : ws.panel === 'bankReview'
-                          ? 'مقایسهٔ جمع‌ها'
-                          : 'نمایش گزارش'
-                      : ws.busy
-                        ? 'در حال ثبت…'
-                        : ws.uncertain
-                          ? 'بررسی دوباره'
-                          : ws.panel === 'consignmentBatch'
-                            ? 'ثبت قطعی همهٔ فروش‌ها'
-                            : 'ثبت قطعی'
+                      ? ws.panel === 'bankReview'
+                        ? 'مقایسهٔ جمع‌ها'
+                        : 'نمایش گزارش'
+                      : ws.uncertain
+                        ? 'بررسی دوباره'
+                        : ws.panel === 'consignmentBatch'
+                          ? 'ثبت قطعی همهٔ فروش‌ها'
+                          : 'ثبت قطعی'
                   }}
                   <kbd>Ctrl+Enter</kbd>
                 </button>
@@ -2624,8 +2644,9 @@
                   <button
                     class="ghost"
                     type="button"
-                    [disabled]="ws.busy || ws.uncertain"
+                    [disabled]="ws.busy || ws.uncertain || !!ws.openingPanel || !!ws.saveMode"
                     (click)="ws.save(true)"
+                    [mPending]="ws.saveMode === 'print'"
                   >
                     <m-icon name="print" />
                     ثبت و چاپ
@@ -2652,6 +2673,8 @@
                   type="button"
                   [attr.aria-label]="'چاپ سند ' + size"
                   (click)="ws.print()"
+                  [mPending]="ws.printing"
+                  [disabled]="ws.printing"
                 >
                   <m-icon name="print" />
                   چاپ سند

@@ -32,7 +32,13 @@ import {
   ungroup,
 } from './locale';
 import type { CurrencyUnit } from './locale';
-import { ApiError, api, currentRequestContext, setRequestScope } from './api-client';
+import {
+  ApiError,
+  api,
+  currentRequestContext,
+  setRequestScope,
+  requestPending,
+} from './api-client';
 import {
   applyFont,
   applyTheme,
@@ -500,6 +506,26 @@ export class WorkspaceStore {
   query = '';
   cursor = 0;
   loading = false;
+  readonly requestPending = requestPending;
+  private listSequence = 0;
+  openingPanel: string | null = null;
+  private openingSequence = 0;
+  detailKey: string | null = null;
+  private detailSequence = 0;
+  saveMode: 'save' | 'print' | null = null;
+  printing = false;
+  private printSequence = 0;
+  private clearReadActions() {
+    this.detailSequence++;
+    this.detailKey = null;
+  }
+  detailPending(r: Row, source = this.page.id) {
+    return this.detailKey === source + ':' + r['id'];
+  }
+  private clearOpening() {
+    this.openingSequence++;
+    this.openingPanel = null;
+  }
   pageError = '';
   notice = '';
   panel = '';
@@ -1184,6 +1210,7 @@ export class WorkspaceStore {
   }
   planner: DashboardPlannerData | null = null;
   plannerLoading = false;
+  plannerActionKey = '';
   plannerError = '';
   plannerSavedVersion = 0;
   private plannerRetry: { json: string; key: string } | null = null;
@@ -1191,6 +1218,8 @@ export class WorkspaceStore {
     const context = currentRequestContext();
     if (!context || this.page.id !== 'dashboard' || this.plannerLoading) return;
     this.plannerLoading = true;
+    this.plannerActionKey = 'page:' + page;
+    this.refreshView();
     this.plannerError = '';
     try {
       const data = await api('dashboard-planner?chequePage=' + page);
@@ -1200,6 +1229,7 @@ export class WorkspaceStore {
     } finally {
       if (context === currentRequestContext()) {
         this.plannerLoading = false;
+        this.plannerActionKey = '';
         this.refreshView();
       }
     }
@@ -1208,6 +1238,8 @@ export class WorkspaceStore {
     const context = currentRequestContext();
     if (!context || this.plannerLoading) return;
     this.plannerLoading = true;
+    this.plannerActionKey = body.action === 'create' ? 'create' : 'dismiss:' + body.id;
+    this.refreshView();
     this.plannerError = '';
     const json = JSON.stringify(body);
     const attempt = this.plannerRetry?.json === json ? this.plannerRetry : { json, key: uuid() };
@@ -1226,6 +1258,7 @@ export class WorkspaceStore {
     } finally {
       if (context === currentRequestContext()) {
         this.plannerLoading = false;
+        this.plannerActionKey = '';
         this.refreshView();
       }
     }
@@ -1268,8 +1301,8 @@ export class WorkspaceStore {
     this.ownerAccounts = await api('owner/accounts');
   }
   private async fetchOwner(key: string) {
+    if (this.ownerSelection !== key) this.ownerDetails = null;
     this.ownerSelection = key;
-    this.ownerDetails = null;
     if (key) this.ownerDetails = await api('owner/organizations/' + encodeURIComponent(key));
   }
   async openOwner(fromDashboard = false) {
@@ -1280,7 +1313,7 @@ export class WorkspaceStore {
     this.ownerNotice = '';
     void this.router.navigateByUrl('/owner');
     requestAnimationFrame(() => document.getElementById('owner-title')?.focus());
-    return this.onboarding(async () => {
+    return this.onboarding('owner', async () => {
       this.organizations = await api('organizations');
       const target = this.identity?.organization?.id ?? this.organizations[0]?.id ?? '';
       await Promise.all([this.fetchOwner(target), this.loadOwnerAccounts()]);
@@ -1312,18 +1345,18 @@ export class WorkspaceStore {
       document.getElementById(opener)?.focus();
     });
     if (this.identity?.organization && !this.identity?.period)
-      return this.onboarding(async () => {
+      return this.onboarding('owner-back', async () => {
         this.yearCatalog = await api('context/years');
       });
   }
   selectOwner(key: string) {
-    return this.onboarding(async () => {
+    return this.onboarding('owner-select', async () => {
       this.ownerNotice = '';
       await this.fetchOwner(key);
     });
   }
   saveOwnerChamber(change: ChamberEdit) {
-    return this.onboarding(async () => {
+    return this.onboarding('chamber-save', async () => {
       this.ownerNotice = '';
       const route = change.id
         ? 'owner/organizations/' + encodeURIComponent(change.id)
@@ -1342,7 +1375,7 @@ export class WorkspaceStore {
     });
   }
   saveOwnerAccount(change: OwnerAccountChange) {
-    return this.onboarding(async () => {
+    return this.onboarding('account-save', async () => {
       this.ownerNotice = '';
       const route =
         change.mode === 'create'
@@ -1364,7 +1397,7 @@ export class WorkspaceStore {
     });
   }
   assignOwner(member: OwnerMembership) {
-    return this.onboarding(async () => {
+    return this.onboarding('member-save', async () => {
       this.ownerNotice = '';
       const key = this.ownerSelection;
       await api('owner/organizations/' + encodeURIComponent(key) + '/members', member);
@@ -1373,7 +1406,7 @@ export class WorkspaceStore {
     });
   }
   createOwnerYear(year: OwnerYear) {
-    return this.onboarding(async () => {
+    return this.onboarding('year-save', async () => {
       this.ownerNotice = '';
       const key = this.ownerSelection;
       await api('owner/organizations/' + encodeURIComponent(key) + '/years', year);
@@ -1387,9 +1420,12 @@ export class WorkspaceStore {
   can(op: string) {
     return !['fiscalCreate', 'user'].includes(op) && canRun(op, this.role);
   }
-  private async onboarding(action: () => Promise<void>) {
+  onboardingAction = '';
+  private async onboarding(key: string, action: () => Promise<void>) {
     if (this.onboardingBusy) return;
     this.onboardingBusy = true;
+    this.onboardingAction = key;
+    this.refreshView();
     this.onboardingError = '';
     try {
       await action();
@@ -1397,10 +1433,17 @@ export class WorkspaceStore {
       this.onboardingError = this.msg(e);
     } finally {
       this.onboardingBusy = false;
+      this.onboardingAction = '';
       this.refreshView();
     }
   }
   private async setIdentity(value: WorkspaceIdentity | null) {
+    this.listSequence++;
+    this.loading = false;
+    this.clearReadActions();
+    this.clearOpening();
+    this.printSequence++;
+    this.printing = false;
     this.identity = value;
     setRequestScope(value?.contextToken ?? null, value?.organization?.id ?? null);
     this.me = null;
@@ -1446,6 +1489,7 @@ export class WorkspaceStore {
     this.planner = null;
     this.plannerError = '';
     this.plannerLoading = false;
+    this.plannerActionKey = '';
     this.plannerSavedVersion = 0;
     this.plannerRetry = null;
     if (!value) {
@@ -1502,6 +1546,7 @@ export class WorkspaceStore {
     }
   }
   async health() {
+    if (this.requestPending('health')) return;
     try {
       const status = await api('health');
       this.pilot = status.mode === 'pilot';
@@ -1513,20 +1558,20 @@ export class WorkspaceStore {
     }
   }
   auth(b: { mode: 'login' | 'register'; username: string; password: string }) {
-    return this.onboarding(async () => {
+    return this.onboarding(b.mode, async () => {
       await this.setIdentity(await api(b.mode, { username: b.username, password: b.password }));
       this.connected = true;
       await this.syncSessionRoute();
     });
   }
   chooseOrg(id: string | null) {
-    return this.onboarding(async () => {
+    return this.onboarding('org:' + (id ?? ''), async () => {
       await this.setIdentity(await api('context/organization', { id }));
       await this.syncSessionRoute();
     });
   }
   chooseYear(id: string | null) {
-    return this.onboarding(async () => {
+    return this.onboarding('year:' + (id ?? ''), async () => {
       await this.setIdentity(await api('context/year', { id }));
       await this.syncSessionRoute();
     });
@@ -1541,7 +1586,7 @@ export class WorkspaceStore {
   }
   async logout() {
     if (this.panel && !(await this.close(false))) return;
-    await this.onboarding(async () => {
+    await this.onboarding('logout', async () => {
       await api('logout', {});
       await this.setIdentity(null);
       await this.syncSessionRoute();
@@ -1552,11 +1597,16 @@ export class WorkspaceStore {
   }
   async go(p: Page, group = defaultGroup(p.id)) {
     if (!canViewPage(p, this.role) || (this.panel && !(await this.close(false)))) return false;
+    if (p.id !== this.page.id) {
+      this.listSequence++;
+      this.clearReadActions();
+    }
     this.filters[this.page.id] = this.query;
+    const samePage = this.page.id === p.id;
     this.page = p;
     this.activeMenu = group;
     this.expandedMenu = group;
-    this.rows = [];
+    if (!samePage) this.rows = [];
     this.query = this.filters[p.id] ?? '';
     this.cursor = 0;
     this.partyGroup = '';
@@ -1564,7 +1614,10 @@ export class WorkspaceStore {
     this.outputSelection.clear();
     if (this.onMobile) this.navOpen = false;
     this.rememberTab(p);
+    this.loading = !['settings', 'bankReconcile', 'bankStatementMatch'].includes(p.id);
+    this.refreshView();
     if (!this.syncingRoute && !this.booting) await this.router.navigateByUrl('/' + p.id);
+    if (this.page.id !== p.id) return false;
     if (p.id === 'dashboard') {
       void this.loadPlanner();
       void this.loadDashboardChamber();
@@ -1585,10 +1638,12 @@ export class WorkspaceStore {
     }
   }
   async load() {
+    const sequence = ++this.listSequence;
     const name = this.page.id,
       context = currentRequestContext();
     this.loading = true;
     this.pageError = '';
+    this.refreshView();
     if (name === 'settings' || name === 'bankReconcile' || name === 'bankStatementMatch') {
       this.loading = false;
       this.refreshView();
@@ -1596,31 +1651,46 @@ export class WorkspaceStore {
     }
     try {
       const rows = await api('data/' + name);
-      if (this.page.id !== name || context !== currentRequestContext()) return;
+      if (
+        sequence !== this.listSequence ||
+        this.page.id !== name ||
+        context !== currentRequestContext()
+      )
+        return;
       this.rows =
         name === 'parties'
           ? rows.map((r: Row) => ({ ...r, role_label: this.partyLabel(r) }))
           : rows;
       this.connected = true;
     } catch (e) {
-      if (this.page.id !== name || context !== currentRequestContext()) return;
-      this.rows = [];
+      if (
+        sequence !== this.listSequence ||
+        this.page.id !== name ||
+        context !== currentRequestContext()
+      )
+        return;
       this.pageError = this.msg(e);
       if (e instanceof ApiError && !e.status) this.connected = false;
     } finally {
-      if (this.page.id === name && context === currentRequestContext()) this.loading = false;
+      if (
+        sequence === this.listSequence &&
+        this.page.id === name &&
+        context === currentRequestContext()
+      )
+        this.loading = false;
       this.refreshView();
     }
   }
   async lookup(keys: string[]) {
     const context = currentRequestContext();
     const toLoad = [...new Set(keys)].filter((k) => k !== 'invoiceLines');
-    await Promise.all(
+    const results = await Promise.allSettled(
       toLoad.map(async (k) => {
         const value = await api('data/' + k);
         if (context === currentRequestContext()) this.refs[k] = value;
       }),
     );
+    for (const result of results) if (result.status === 'rejected') throw result.reason;
   }
   options(f: Field) {
     if (f.options) {
@@ -2276,7 +2346,7 @@ export class WorkspaceStore {
     this.dirty = false;
   }
   async open(op: string, pre: Record<string, string> = {}) {
-    if (!this.can(op) || !ops[op]) return;
+    if (this.openingPanel || !this.can(op) || !ops[op]) return;
     if (this.panel && !(await this.close(false))) return;
     if (
       op === 'party' &&
@@ -2284,6 +2354,9 @@ export class WorkspaceStore {
       this.partyRoles.some((x) => x.key === this.partyGroup)
     )
       pre = { businessRoles: this.partyGroup, ...pre };
+    const opening = ++this.openingSequence;
+    const context = currentRequestContext();
+    this.openingPanel = op;
     this.begin(op);
     this.refreshView();
     if (op === 'consignmentBatch') this.batchLines = [this.newBatchLine(), this.newBatchLine()];
@@ -2336,10 +2409,18 @@ export class WorkspaceStore {
                   : []),
       ]);
     } catch (e) {
-      this.error = this.msg(e);
+      if (opening === this.openingSequence && context === currentRequestContext())
+        this.error = this.msg(e);
+    } finally {
+      if (opening === this.openingSequence && context === currentRequestContext()) {
+        this.openingPanel = null;
+        this.refreshView();
+        if (!window.matchMedia('(pointer: coarse)').matches)
+          setTimeout(() => {
+            if (opening === this.openingSequence) this.focusForm();
+          }, 0);
+      }
     }
-    this.refreshView();
-    if (!window.matchMedia('(pointer: coarse)').matches) setTimeout(() => this.focusForm(), 0);
   }
   focusForm() {
     (
@@ -2372,6 +2453,9 @@ export class WorkspaceStore {
     }
     if (this.panel === 'settle') this.clearSettle();
     if (['sale', 'consignmentBatch'].includes(this.panel)) this.forgetDraft();
+    this.clearOpening();
+    this.printSequence++;
+    this.printing = false;
     this.panel = '';
     this.error = '';
     this.dirty = false;
@@ -2470,6 +2554,7 @@ export class WorkspaceStore {
     }
   }
   private async statementRead(path: string, body: Row, panel: string) {
+    if (this.busy) return;
     this.busy = true;
     this.error = '';
     try {
@@ -2564,6 +2649,7 @@ export class WorkspaceStore {
     };
   }
   async compareBank() {
+    if (this.busy) return;
     let body: Row;
     try {
       body = this.bankParams();
@@ -2827,6 +2913,7 @@ export class WorkspaceStore {
     return { ...out, ...this.cfg.fixed };
   }
   async showPartyStatement() {
+    if (this.busy) return;
     let input: Row;
     try {
       input = this.body();
@@ -2855,7 +2942,17 @@ export class WorkspaceStore {
     }
   }
   async save(print = false) {
-    if (!this.cfg || this.busy || this.demoReadOnly) return;
+    if (!this.cfg || this.busy || this.openingPanel || this.saveMode || this.demoReadOnly) return;
+    this.saveMode = print ? 'print' : 'save';
+    this.refreshView();
+    try {
+      await this.saveFlow(print);
+    } finally {
+      this.saveMode = null;
+      this.refreshView();
+    }
+  }
+  private async saveFlow(print = false) {
     if (this.panel === 'partyReport') {
       await this.showPartyStatement();
       return;
@@ -2994,6 +3091,7 @@ export class WorkspaceStore {
     }
   }
   async detail(r: Row, source = this.page.id, consignment: string | null = null, manifest = false) {
+    if (this.detailKey || this.openingPanel || this.busy) return;
     if (source === 'users' && this.can('userDisplayName')) {
       await this.open('userDisplayName', {
         recordId: String(r['id']),
@@ -3027,47 +3125,64 @@ export class WorkspaceStore {
       return;
     }
     if (this.panel && !(await this.close(false))) return;
+    if (this.detailKey) return;
+    const sequence = ++this.detailSequence,
+      scope = currentRequestContext(),
+      page = this.page.id;
+    this.detailKey = source + ':' + r['id'];
+    this.refreshView();
+    const stale = () =>
+      sequence !== this.detailSequence ||
+      scope !== currentRequestContext() ||
+      page !== this.page.id;
+    const read = async (path: string) => {
+      const result = await api(path);
+      if (stale() || this.panel) throw Error('stale detail');
+      return result;
+    };
     try {
       if (source === 'invoices') {
-        this.invoice = await api('invoice/' + r['id']);
+        this.invoice = await read('invoice/' + r['id']);
         this.receiptConsignment = consignment;
         this.receiptManifest = manifest;
         this.begin('receipt');
       } else if (source === 'journal') {
-        this.journal = await api('journal/' + r['id']);
+        this.journal = await read('journal/' + r['id']);
         this.journalReference = this.asId(r['id']);
         this.journalNote = faDigits(r['note'] ?? '');
         this.journalRecord = r;
         this.begin('journalItem');
       } else if (source === 'settlements' || source === 'consignmentSettlements') {
-        this.settlement = await api('settlement/' + r['id']);
+        this.settlement = await read('settlement/' + r['id']);
         this.begin('settlementItem');
       } else if (source === 'partnershipLots') {
-        this.partnershipLotResult = await api('partnership-lot/' + r['id']);
+        this.partnershipLotResult = await read('partnership-lot/' + r['id']);
         this.begin('partnershipLotItem');
       } else if (source === 'partnershipTerms') {
         this.termsResult = r;
         this.begin('partnershipTermsItem');
       } else if (source === 'consignmentCases') {
-        this.consignmentCase = await api('consignment-case/' + r['id']);
+        this.consignmentCase = await read('consignment-case/' + r['id']);
         this.begin('consignmentItem');
       } else if (source === 'consignmentLots') {
-        this.consignmentCase = await api('consignment-lot/' + r['id']);
+        this.consignmentCase = await read('consignment-lot/' + r['id']);
         this.begin('consignmentItem');
       } else if (source === 'storageServices') {
-        this.storageReceipt = await api('storage-service/' + r['id']);
+        this.storageReceipt = await read('storage-service/' + r['id']);
         this.begin('storageItem');
       } else if (source === 'fiscalYears') {
-        this.fiscal = await api('fiscal-year/' + r['id']);
+        this.fiscal = await read('fiscal-year/' + r['id']);
         this.begin('fiscalItem');
       } else if (source === 'intakeManifests') {
-        this.manifest = await api('intake-manifest/' + r['id']);
+        this.manifest = await read('intake-manifest/' + r['id']);
         this.begin('intakeItem');
       } else return;
       setTimeout(() => document.getElementById('panel-close')?.focus(), 0);
     } catch (e) {
-      this.notice = this.msg(e);
+      if (!stale() && !(e instanceof Error && e.message === 'stale detail'))
+        this.notice = this.msg(e);
     } finally {
+      if (sequence === this.detailSequence) this.detailKey = null;
       this.refreshView();
     }
   }
@@ -3181,21 +3296,36 @@ export class WorkspaceStore {
   restorePrint() {
     document.getElementById('midaan-print-host')?.remove();
   }
-  print() {
-    setTimeout(() => {
-      const page = document.getElementById('print-area');
-      if (!page) return;
-      const display = () => {
-        if (document.getElementById('print-area') !== page) return;
-        const batch = this.panel === 'settlementBatchOutput';
-        if (batch && !this.outputRecorded) this.outputReady = true;
-        window.print();
-        this.refreshView();
-      };
-      const pending = document.fonts?.ready;
-      if (pending) void pending.then(display);
-      else display();
-    }, 0);
+  async print() {
+    if (this.printing) return;
+    const page = document.getElementById('print-area');
+    if (!page) return;
+    const sequence = ++this.printSequence;
+    this.printing = true;
+    this.refreshView();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        document.fonts?.ready ?? Promise.resolve(),
+        new Promise(
+          (_, reject) =>
+            (timeout = setTimeout(
+              () => reject(Error('آماده‌سازی چاپ طول کشید. دوباره تلاش کنید.')),
+              10000,
+            )),
+        ),
+      ]);
+      if (sequence !== this.printSequence || document.getElementById('print-area') !== page) return;
+      const batch = this.panel === 'settlementBatchOutput';
+      if (batch && !this.outputRecorded) this.outputReady = true;
+      window.print();
+    } catch (e) {
+      if (sequence === this.printSequence) this.error = this.msg(e);
+    } finally {
+      if (timeout !== undefined) clearTimeout(timeout);
+      if (sequence === this.printSequence) this.printing = false;
+      this.refreshView();
+    }
   }
   exportCsv() {
     const safe = (v: any) => {

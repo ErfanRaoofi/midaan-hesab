@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import {
   Component,
   EventEmitter,
@@ -107,7 +108,7 @@ const dateAtNoon = (day: string) => new Date(day + 'T12:00:00Z');
 
 @Component({
   selector: 'm-workspace-dashboard',
-  imports: [FormsModule, PersianDatePicker, Icon],
+  imports: [PendingButton, Loading, FormsModule, PersianDatePicker, Icon],
   templateUrl: './workspace-dashboard.html',
   styleUrl: './workspace-dashboard.css',
 })
@@ -124,6 +125,9 @@ export class WorkspaceDashboard implements OnChanges, OnDestroy {
   @Input() showWords = true;
   @Input() role = '';
   @Input() loading = false;
+  @Input() openingSale = false;
+  @Input() detailKey: string | null = null;
+  @Input() plannerActionKey = '';
   @Input() error = '';
   @Input() planner: DashboardPlannerData | null = null;
   @Input() plannerLoading = false;

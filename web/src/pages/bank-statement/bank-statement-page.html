@@ -7,7 +7,13 @@
       <p>{{ ws.page.blurb }}</p>
     </div>
     @if (ws.actions.length) {
-      <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">
+      <button
+        type="button"
+        class="primary new-action"
+        (click)="ws.open(ws.actions[0][0])"
+        [mPending]="ws.openingPanel === ws.actions[0][0]"
+        [disabled]="!!ws.openingPanel"
+      >
         <m-icon name="plus" /> {{ ws.actions[0][1] }} <kbd>F2</kbd>
       </button>
     }

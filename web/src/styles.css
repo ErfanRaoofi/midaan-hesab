@@ -3489,3 +3489,80 @@ a.nav-btn {
 .options-pager .ghost {
   min-height: 32px;
 }
+
+/* Pending states use the existing theme and reserve no overlay or pointer trap. */
+.m-pending::after,
+.m-spinner {
+  display: inline-block;
+  flex: 0 0 auto;
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  border: 2px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  box-sizing: border-box;
+  animation: midaan-pending-spin 0.8s linear infinite;
+  vertical-align: middle;
+}
+button.m-pending::after {
+  content: '';
+  margin-inline-start: 0.45em;
+}
+.m-loading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  color: var(--text);
+}
+.m-loading.m-skeleton {
+  padding: 16px;
+}
+.m-skeleton-lines {
+  display: grid;
+  gap: 10px;
+  flex-basis: 100%;
+  min-width: 0;
+}
+.m-skeleton-lines i {
+  display: block;
+  height: 18px;
+  border-radius: 6px;
+  background: var(--line);
+  opacity: 0.7;
+}
+.m-skeleton-lines i:nth-child(2) {
+  width: 82%;
+}
+.m-skeleton-lines i:nth-child(3) {
+  width: 92%;
+}
+.m-pending-global {
+  position: fixed;
+  z-index: 20;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: var(--accent);
+  pointer-events: none;
+  opacity: 0.65;
+}
+@keyframes midaan-pending-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .m-pending::after,
+  .m-spinner {
+    animation: none;
+  }
+}
+@media print {
+  .m-pending::after,
+  .m-loading,
+  .m-pending-global {
+    display: none !important;
+  }
+}

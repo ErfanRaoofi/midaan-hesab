@@ -145,6 +145,7 @@
             type="submit"
             class="entry-button entry-primary"
             [disabled]="busy || loginForm.invalid"
+            [mPending]="busyAction === mode"
           >
             {{ busy ? 'لطفاً صبر کنید…' : mode === 'login' ? 'ورود به میز کار' : 'ایجاد حساب' }}
           </button>
@@ -164,7 +165,13 @@
           <span class="entry-who"
             ><m-icon name="user" /> حساب کاربری <bdi>{{ user.username }}</bdi></span
           >
-          <button type="button" class="entry-link" [disabled]="busy" (click)="signOut.emit()">
+          <button
+            type="button"
+            class="entry-link"
+            [disabled]="busy"
+            (click)="signOut.emit()"
+            [mPending]="busyAction === 'logout'"
+          >
             خروج
           </button>
         </div>
@@ -181,6 +188,7 @@
                 [attr.data-org]="org.id"
                 [disabled]="busy"
                 (click)="pickOrganization.emit(org.id)"
+                [mPending]="busyAction === 'org:' + org.id"
               >
                 <span class="entry-symbol" aria-hidden="true"><m-icon name="warehouse" /></span>
                 <span class="entry-choice-copy"
@@ -197,7 +205,11 @@
             <li class="entry-empty">
               <span class="entry-symbol" aria-hidden="true"><m-icon name="inbox" /></span>
               <div>
-                {{ busy ? 'در حال دریافت فهرست حجره‌ها…' : 'هنوز به هیچ حجره‌ای دسترسی ندارید.' }}
+                @if (busy) {
+                  <m-loading [skeleton]="true" label="در حال دریافت فهرست حجره‌ها…" />
+                } @else {
+                  هنوز به هیچ حجره‌ای دسترسی ندارید.
+                }
                 @if (!user.platformAdmin && !busy) {
                   از سازندهٔ سامانه بخواهید دسترسی این حجره را به حسابتان بدهد.
                 }
@@ -212,6 +224,7 @@
             type="button"
             [disabled]="busy"
             (click)="owner.emit()"
+            [mPending]="busyAction === 'owner'"
           >
             تنظیمات سازنده
           </button>
@@ -222,7 +235,13 @@
             ><m-icon name="warehouse" /> <bdi>{{ user.organization.name }}</bdi> ·
             {{ roleLabel(user.organization.role) }}</span
           >
-          <button type="button" class="entry-link" [disabled]="busy" (click)="signOut.emit()">
+          <button
+            type="button"
+            class="entry-link"
+            [disabled]="busy"
+            (click)="signOut.emit()"
+            [mPending]="busyAction === 'logout'"
+          >
             خروج
           </button>
         </div>
@@ -230,7 +249,13 @@
           <h1>انتخاب سال مالی</h1>
           <p>سال فعال را برای ثبت انتخاب کنید. بایگانی سال‌های بسته فقط خواندنی است.</p>
         </header>
-        <button type="button" class="entry-link entry-back" [disabled]="busy" (click)="back.emit()">
+        <button
+          type="button"
+          class="entry-link entry-back"
+          [disabled]="busy"
+          (click)="back.emit()"
+          [mPending]="busyAction === 'org:'"
+        >
           بازگشت به فهرست حجره‌ها
         </button>
         <ul class="entry-choices" aria-label="سال‌های مالی قابل انتخاب">
@@ -244,6 +269,7 @@
                 [attr.data-year]="year.id"
                 [disabled]="busy || yearMode(year) === 'unavailable'"
                 (click)="pickYear.emit(year.id)"
+                [mPending]="busyAction === 'year:' + year.id"
               >
                 <span class="entry-symbol" aria-hidden="true"
                   ><m-icon [name]="yearMode(year) === 'archive' ? 'box-archive' : 'calendar-days'"
@@ -261,13 +287,15 @@
             <li class="entry-empty">
               <span class="entry-symbol" aria-hidden="true"><m-icon name="calendar-days" /></span>
               <div>
-                {{
-                  busy
-                    ? 'در حال دریافت سال‌های مالی…'
-                    : catalog
+                @if (busy) {
+                  <m-loading [skeleton]="true" label="در حال دریافت سال‌های مالی…" />
+                } @else {
+                  {{
+                    catalog
                       ? 'برای این حجره هنوز سال مالی تعریف نشده است.'
                       : 'فهرست سال‌های مالی در دسترس نیست.'
-                }}
+                  }}
+                }
               </div>
             </li>
           }
@@ -283,6 +311,7 @@
                 class="entry-button entry-primary"
                 [disabled]="busy"
                 (click)="pickYear.emit(null)"
+                [mPending]="busyAction === 'year:'"
               >
                 ورود برای تنظیم سال مالی
               </button>
@@ -296,6 +325,7 @@
             type="button"
             [disabled]="busy"
             (click)="owner.emit()"
+            [mPending]="busyAction === 'owner'"
           >
             تنظیمات سازنده
           </button>

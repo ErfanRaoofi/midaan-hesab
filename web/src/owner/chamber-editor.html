@@ -152,7 +152,7 @@
         >JPG، PNG یا WebP تا ۱۲ مگابایت؛ حجم تصویر هنگام ثبت کم می‌شود.</small
       >
       @if (photoBusy) {
-        <small role="status">در حال آماده‌سازی تصویر…</small>
+        <m-loading label="در حال آماده‌سازی تصویر…" />
       }
       @if (photoError) {
         <small class="alert" role="alert">{{ photoError }}</small>
@@ -169,6 +169,7 @@
       class="primary"
       type="submit"
       [disabled]="busy || discarding || photoBusy || !draft.name.trim()"
+      [mPending]="busy"
     >
       {{ busy ? 'در حال ذخیره…' : editing ? 'ذخیرهٔ تغییرات' : 'ساخت حجره' }}
     </button>

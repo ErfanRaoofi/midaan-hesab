@@ -7,7 +7,13 @@
       <p>{{ ws.page.blurb }}</p>
     </div>
     @if (ws.actions.length) {
-      <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">
+      <button
+        type="button"
+        class="primary new-action"
+        (click)="ws.open(ws.actions[0][0])"
+        [mPending]="ws.openingPanel === ws.actions[0][0]"
+        [disabled]="!!ws.openingPanel"
+      >
         <m-icon name="plus" /> {{ ws.actions[0][1] }} <kbd>F2</kbd>
       </button>
     }
@@ -128,16 +134,32 @@
           type="button"
           [disabled]="ws.busy"
           (click)="ws.prepareSettlementOutput()"
+          [mPending]="ws.busy && !ws.panel"
         >
           پیش‌نمایش چاپ صافی‌ها ({{ ws.asId(ws.selectedOutputRows.length) }})
         </button>
       }
       @for (a of ws.actions.slice(1); track a[0]) {
-        <button class="ghost" type="button" (click)="ws.open(a[0])">{{ a[1] }}</button>
+        <button
+          class="ghost"
+          type="button"
+          (click)="ws.open(a[0])"
+          [mPending]="ws.openingPanel === a[0]"
+          [disabled]="!!ws.openingPanel"
+        >
+          {{ a[1] }}
+        </button>
       }
       <button type="button" class="ghost" (click)="ws.exportCsv()" [disabled]="!ws.filtered.length">
         خروجی CSV</button
-      ><button type="button" class="icon-btn" aria-label="به‌روزرسانی فهرست" (click)="ws.load()">
+      ><button
+        type="button"
+        class="icon-btn"
+        aria-label="به‌روزرسانی فهرست"
+        (click)="ws.load()"
+        [mPending]="ws.loading"
+        [disabled]="ws.loading"
+      >
         <m-icon name="rotate" />
       </button>
     </div>
@@ -145,7 +167,10 @@
   @if (ws.pageError) {
     <p class="alert" role="alert">{{ ws.pageError }}</p>
   }
-  <div class="table-area">
+  <div class="table-area" [attr.aria-busy]="ws.loading">
+    @if (ws.loading && ws.rows.length) {
+      <m-loading label="در حال تازه‌سازی فهرست…" />
+    }
     <table>
       <thead>
         <tr>
@@ -203,7 +228,13 @@
             }
             @if (ws.showDetail()) {
               <td>
-                <button class="link-btn" type="button" (click)="ws.detail(rec)">
+                <button
+                  class="link-btn"
+                  type="button"
+                  (click)="ws.detail(rec)"
+                  [mPending]="ws.detailPending(rec)"
+                  [disabled]="!!ws.detailKey || !!ws.openingPanel"
+                >
                   {{ ws.canEditDefinition ? 'ویرایش' : 'مشاهده' }} <m-icon name="arrow-left" />
                 </button>
               </td>
@@ -216,6 +247,8 @@
                     type="button"
                     (keydown.enter)="$event.stopPropagation()"
                     (click)="ws.appendShipment(rec)"
+                    [mPending]="ws.openingPanel === 'send'"
+                    [disabled]="!!ws.openingPanel"
                   >
                     افزودن قلم به ارسال
                   </button>
@@ -233,17 +266,21 @@
                 (ws.canSelectSettlementOutput ? 1 : 0)
               "
             >
-              <div class="empty-icon"><m-icon name="inbox" /></div>
-              <strong>{{ ws.loading ? 'در حال دریافت فهرست…' : 'رکوردی برای نمایش نیست' }}</strong>
-              <div>
-                {{
-                  ws.query
-                    ? 'جست‌وجو را تغییر دهید.'
-                    : ws.actions.length
-                      ? 'برای شروع، ثبت جدید را بزنید.'
-                      : ''
-                }}
-              </div>
+              @if (ws.loading) {
+                <m-loading [skeleton]="true" label="در حال دریافت فهرست…" />
+              } @else {
+                <div class="empty-icon"><m-icon name="inbox" /></div>
+                <strong>رکوردی برای نمایش نیست</strong>
+                <div>
+                  {{
+                    ws.query
+                      ? 'جست‌وجو را تغییر دهید.'
+                      : ws.actions.length
+                        ? 'برای شروع، ثبت جدید را بزنید.'
+                        : ''
+                  }}
+                </div>
+              }
             </td>
           </tr>
         }

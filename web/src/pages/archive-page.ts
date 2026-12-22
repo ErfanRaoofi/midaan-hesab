@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import { AfterViewChecked, Component, HostListener, inject } from '@angular/core';
 import { FiscalReview } from './fiscal-review';
 import { PaperHeading } from '../ui/paper-heading';
@@ -5,7 +6,7 @@ import { WorkspaceStore } from '../core/workspace.store';
 
 @Component({
   selector: 'm-archive-page',
-  imports: [FiscalReview, PaperHeading],
+  imports: [PendingButton, Loading, FiscalReview, PaperHeading],
   templateUrl: './archive.html',
 })
 export class ArchivePage implements AfterViewChecked {

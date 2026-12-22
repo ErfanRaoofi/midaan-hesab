@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../ui/pending';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Icon } from '../ui/icon';
@@ -23,7 +24,7 @@ type YearMode = 'work' | 'archive' | 'unavailable';
 
 @Component({
   selector: 'm-workspace-entry',
-  imports: [FormsModule, Icon],
+  imports: [PendingButton, Loading, FormsModule, Icon],
   templateUrl: './workspace-entry.html',
   styleUrl: './workspace-entry.css',
 })
@@ -33,6 +34,7 @@ export class WorkspaceEntry {
   @Input() catalog: YearCatalog | null = null;
   @Input() pilot = false;
   @Input() busy = false;
+  @Input() busyAction = '';
   @Input() error = '';
   @Output() authenticate = new EventEmitter<Credentials>();
   @Output() pickOrganization = new EventEmitter<string>();

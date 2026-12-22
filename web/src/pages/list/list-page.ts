@@ -1,3 +1,4 @@
+import { PendingButton, Loading } from '../../ui/pending';
 import { Component } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FaNumberInput } from '../../ui/fa-number-input';
@@ -8,7 +9,7 @@ import { PageHost } from '../page-host';
 
 @Component({
   selector: 'm-list-page',
-  imports: [FormsModule, FaNumberInput, Select, MultiSelect, Icon],
+  imports: [PendingButton, Loading, FormsModule, FaNumberInput, Select, MultiSelect, Icon],
   templateUrl: './list-page.html',
 })
 export class ListPage extends PageHost {}
