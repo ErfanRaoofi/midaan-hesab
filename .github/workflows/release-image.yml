@@ -117,18 +117,30 @@ jobs:
           version_ref="$RELEASE_REPO:$RELEASE_VERSION_TAG"
           docker tag "$image" "$sha_ref"
           docker tag "$image" "$version_ref"
-          digest="$(docker push "$sha_ref" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          version_digest="$(docker push "$version_ref" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)"
+          push_digest() {
+            local ref="$1" digest attempt
+            for attempt in 1 2 3; do
+              if digest="$(docker push "$ref" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)" &&
+                 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                printf '%s\n' "$digest"
+                return 0
+              fi
+              echo "Registry push failed for $ref (attempt $attempt/3)" >&2
+              if [[ "$attempt" != 3 ]]; then sleep "$((attempt * 5))"; fi
+            done
+            return 1
+          }
+          digest="$(push_digest "$sha_ref")"
+          version_digest="$(push_digest "$version_ref")"
           [[ "$version_digest" == "$digest" ]]
           docker manifest inspect "$RELEASE_REPO@$digest" >/dev/null
           {
             echo "## Verified GHCR candidate"
             echo ""
-            echo "- Commit: `$GITHUB_SHA`"
-            echo "- SHA tag: `$sha_ref`"
-            echo "- Version tag: `$version_ref`"
-            echo "- Pin for deployment: `$RELEASE_REPO@$digest`"
+            printf -- '- Commit: `%s`\n' "$GITHUB_SHA"
+            printf -- '- SHA tag: `%s`\n' "$sha_ref"
+            printf -- '- Version tag: `%s`\n' "$version_ref"
+            printf -- '- Pin for deployment: `%s@%s`\n' "$RELEASE_REPO" "$digest"
             echo "- Tests and isolated health smoke passed. Production has **not** been deployed by this workflow."
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -160,9 +172,21 @@ jobs:
           version_ref="$repo:$RELEASE_VERSION_TAG"
           docker tag "$image" "$sha_ref"
           docker tag "$image" "$version_ref"
-          digest="$(docker push "$sha_ref" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)"
-          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          version_digest="$(docker push "$version_ref" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)"
+          push_digest() {
+            local ref="$1" digest attempt
+            for attempt in 1 2 3; do
+              if digest="$(docker push "$ref" | tee /dev/stderr | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)" &&
+                 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+                printf '%s\n' "$digest"
+                return 0
+              fi
+              echo "Registry push failed for $ref (attempt $attempt/3)" >&2
+              if [[ "$attempt" != 3 ]]; then sleep "$((attempt * 5))"; fi
+            done
+            return 1
+          }
+          digest="$(push_digest "$sha_ref")"
+          version_digest="$(push_digest "$version_ref")"
           [[ "$version_digest" == "$digest" ]]
           docker manifest inspect "$repo@$digest" >/dev/null
-          echo "- Docker Hub fallback (same local image): `$repo@$digest`" >> "$GITHUB_STEP_SUMMARY"
+          printf -- '- Docker Hub fallback (same local image): `%s@%s`\n' "$repo" "$digest" >> "$GITHUB_STEP_SUMMARY"
