@@ -60,3 +60,7 @@ Read the root `AGENTS.md`. Start with [README](../../../README.md) for build set
 - Creator-only directory and profile controls live in `web/src/owner`, data access in `web/src/core/workspace.store.ts`, HTTP/auth/backup in `api/src/http` and `api/src/platform`. Booth field validation belongs to `api/src/domain/chamber-profile.ts`.
 - Test account creation without membership, version-checked profile edits, separate role assignment, and role-scoped dashboard fields in both demo and PostgreSQL. Verify the backup is absent in demo and for non-creators.
 - Use `docs/BACKUP-RECOVERY.fa.md` and `docs/PORTAINER-RUNBOOK.fa.md` for the encrypted download and isolated restore rehearsal. Never test restore on operational data.
+
+## Registry-based releases
+
+- Use `.github/workflows/release-image.yml` and the [Persian release runbook](../../../docs/IMAGE-RELEASE.fa.md). Build and test from exact main, publish only a verified digest, then stage the app-only compose with the existing networks. Optional Docker Hub mirrors the same image only when all settings exist. Confirm local rollback image and encrypted independently restored database backup before the live proxy switch. No live volume deletion, automatic redeploy, or secrets in source.

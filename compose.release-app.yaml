@@ -1,0 +1,25 @@
+# App-only release candidate. External networks must already exist and have been verified.
+# Never add or remove a DB service or volume here. Pre-pull by pinned digest on the target host.
+services:
+  app:
+    image: ${HOJ_RELEASE_IMAGE:?Set an approved immutable digest or verified offline image tag}
+    pull_policy: never
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Use the existing private database connection}
+      INIT_ADMIN_USER: ${INIT_ADMIN_USER:-admin}
+      INIT_ADMIN_PASSWORD: ${INIT_ADMIN_PASSWORD:?Use the existing private bootstrap setting}
+      COOKIE_SECURE: '1'
+      MIDAAN_PILOT: '1'
+    networks:
+      database:
+      proxy:
+        aliases:
+          - ${HOJ_APP_ALIAS:?Use a unique candidate alias on the existing proxy network}
+    restart: unless-stopped
+networks:
+  database:
+    external: true
+    name: ${HOJ_DB_NETWORK:?Set the exact existing database network}
+  proxy:
+    external: true
+    name: ${HOJ_PROXY_NETWORK:?Set the exact existing proxy network}

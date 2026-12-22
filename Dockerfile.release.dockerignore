@@ -1,0 +1,8 @@
+# Only runtime inputs. No source, secrets, repository metadata or test data in context.
+*
+!package.json
+!package-lock.json
+!dist/
+!dist/**
+!sql/
+!sql/**
