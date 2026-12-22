@@ -21,6 +21,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -33,6 +34,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm ci --prefix test-db --no-audit --no-fund
           npm run build
+          node scripts/release-metadata.mjs
           npm test
           MIDAAN_ONLY_DB_TEST=1 node test-db/run.mjs
 
@@ -97,6 +99,8 @@ jobs:
           done
           [[ "$health" == '{"status":"ok","mode":"pilot"}' ]]
           curl --max-time 10 -fsS "http://127.0.0.1:$port/" >/dev/null
+          # Identity is part of the tested image, but health never creates deployment history.
+          docker exec "$app" node -e "const fs=require('node:fs');const m=JSON.parse(fs.readFileSync('dist/api/release-build.json'));if(m.sha!==process.argv[1])process.exit(1)" "$GITHUB_SHA"
           docker exec "$app" pg_dump --version | grep -E '^pg_dump .*17\.'
           docker exec "$app" gpg --version | head -n 1
 

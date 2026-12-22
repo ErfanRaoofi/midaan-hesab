@@ -40,7 +40,7 @@
       }
     </nav>
     <div class="owner-main">
-      @if (activeSection !== 'accounts' && activeSection !== 'backup') {
+      @if (activeSection !== 'accounts' && activeSection !== 'backup' && activeSection !== 'releases') {
         <section class="owner-context" aria-label="حجرهٔ مورد مدیریت">
           <label for="owner-org-select">حجرهٔ مورد مدیریت</label>
           <m-select
@@ -471,6 +471,8 @@
             />
           }
         </dialog>
+      } @else if (activeSection === 'releases') {
+        <m-owner-releases />
       } @else if (activeSection === 'backup' && backupEnabled) {
         <m-owner-backup />
       } @else if (details; as current) {

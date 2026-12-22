@@ -118,6 +118,16 @@ export class Api {
       limit: () => limit('backup:' + (r.ip ?? 'local')),
     });
   }
+  @Get('owner/releases') ownerReleaseHistory(@Req() r: Request) {
+    return tenant.ownerReleaseHistory(r);
+  }
+  @Post('owner/releases/record') @HttpCode(200) async ownerRecordRelease(@Req() r: Request, @Body() b: unknown) {
+    try {
+      return await tenant.ownerRecordRelease(r,b);
+    } catch (e) {
+      safeError(e);
+    }
+  }
   @Get('owner/accounts') ownerAccounts(@Req() r: Request) {
     return tenant.ownerAccounts(r);
   }
