@@ -92,6 +92,7 @@ for (const weight of [
 }
 const landingCss = await readFile(join(here, 'landing.css'), 'utf8');
 await writeFile(join(out, 'landing.css'), landingCss);
+await copyFile(join(root, 'web', 'src', 'theme.css'), join(out, 'theme.css'));
 const landingRev = createHash('sha256').update(landingCss).digest('hex').slice(0, 12);
 const landing = await readFile(join(here, 'landing.html'), 'utf8');
 await writeFile(

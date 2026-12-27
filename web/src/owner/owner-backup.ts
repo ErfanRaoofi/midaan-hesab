@@ -91,8 +91,8 @@ import { beginRequest } from '../core/api-client';
         display: block;
       }
       .backup {
-        background: var(--surface, #fff);
-        border: 1px solid #d5e4d8;
+        background: var(--paper);
+        border: 1px solid var(--line);
         border-radius: 20px;
         padding: clamp(16px, 4vw, 36px);
         display: grid;
@@ -109,15 +109,15 @@ import { beginRequest } from '../core/api-client';
       header span,
       small,
       footer {
-        color: #496259;
+        color: var(--muted);
         font-size: 0.86rem;
       }
       h2 {
-        color: #123d31;
+        color: var(--text);
         font-size: clamp(1.3rem, 4vw, 1.8rem);
       }
       .scope {
-        background: #edf5ee;
+        background: var(--pale);
         border-radius: 12px;
         padding: 14px;
         display: grid;
@@ -155,14 +155,14 @@ import { beginRequest } from '../core/api-client';
         border-radius: 8px;
       }
       .success {
-        background: #edf5ee;
+        background: var(--ok-bg);
       }
       .failure {
-        background: #fff0e8;
-        color: #793a24;
+        background: var(--danger-bg);
+        color: var(--danger);
       }
       footer {
-        border-top: 1px solid #d5e4d8;
+        border-top: 1px solid var(--line);
         padding-top: 12px;
       }
     `,

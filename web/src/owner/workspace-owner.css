@@ -39,9 +39,9 @@
   flex-wrap: wrap;
 }
 .owner-actions button {
-  background: #ffffff12;
+  background: color-mix(in srgb, var(--on-dark) 8%, transparent);
   color: var(--on-dark);
-  border: 1px solid #ffffff50;
+  border: 1px solid color-mix(in srgb, var(--on-dark) 32%, transparent);
 }
 .owner-card {
   padding: 18px;
@@ -149,7 +149,7 @@
   color: inherit;
 }
 .owner-nav-item:not(:disabled):hover {
-  background: #ffffff17;
+  background: color-mix(in srgb, var(--on-dark) 9%, transparent);
 }
 .owner-nav-item[aria-current='page'] {
   background: var(--paper);
@@ -167,7 +167,7 @@
   block-size: 31px;
   flex: none;
   border-radius: 8px;
-  background: #ffffff1a;
+  background: color-mix(in srgb, var(--on-dark) 10%, transparent);
   font-size: 16px;
 }
 .owner-nav-item[aria-current='page'] .owner-nav-icon {
@@ -266,12 +266,12 @@
 
 /* Account directory and its modal side sheet share the creator palette. */
 .account-directory {
-  --account-ink: #123b32;
-  --account-quiet: #47645b;
-  --account-line: #d8e6dc;
-  --account-green: #176454;
+  --account-ink: var(--text);
+  --account-quiet: var(--muted);
+  --account-line: var(--line);
+  --account-green: var(--accent);
   padding: 0;
-  box-shadow: 0 12px 30px #153d3010;
+  box-shadow: 0 12px 30px var(--shadow);
 }
 .account-hero {
   display: flex;
@@ -281,19 +281,19 @@
   flex-wrap: wrap;
   padding: clamp(16px, 3vw, 30px);
   border-radius: 13px 13px 0 0;
-  background: radial-gradient(ellipse at 10% -30%, #e0eac1, transparent 70%), #f0f7ef;
+  background: radial-gradient(ellipse at 10% -30%, var(--pale), transparent 70%), var(--bg);
   border-block-end: 1px solid var(--account-line);
 }
 .account-eyebrow {
   display: block;
-  color: #396555;
+  color: var(--accent);
   font-size: 0.75rem;
   font-weight: 800;
   margin-block-end: 5px;
 }
 .account-hero h2,
 .account-editor-head h2 {
-  color: #143e32;
+  color: var(--text);
   font-size: clamp(1.45rem, 3vw, 2rem);
   line-height: 1.35;
   margin: 0 0 5px;
@@ -307,8 +307,8 @@
   align-items: center;
   gap: 7px;
   min-height: 44px;
-  background: #176454;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .account-toolbar {
   display: grid;
@@ -370,13 +370,13 @@
   inline-size: 40px;
   block-size: 40px;
   border-radius: 13px;
-  background: #e6f3e7;
-  color: #195344;
+  background: var(--pale);
+  color: var(--accent);
   font-weight: 900;
 }
 .account-avatar-owner {
-  background: #f3e9ce;
-  color: #654627;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .account-identity,
 .account-access {
@@ -398,8 +398,8 @@
   gap: 5px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #e6f3e7;
-  color: #195344;
+  background: var(--ok-bg);
+  color: var(--ok);
   font-size: 0.75rem;
   line-height: 1.5;
   font-weight: bold;
@@ -413,12 +413,12 @@
   flex: none;
 }
 .account-status-owner {
-  background: #f6edda;
-  color: #664924;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .account-status-inactive {
-  background: #f9eee8;
-  color: #803d2e;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 .account-edit,
 .account-assign {
@@ -429,9 +429,9 @@
   padding-inline: 9px;
 }
 .account-edit {
-  border-color: #a9c8b7;
-  color: #124c3a;
-  background: #edf6ee;
+  border-color: var(--input-border);
+  color: var(--accentDeep);
+  background: var(--pale);
   font-weight: 800;
 }
 .account-edit svg {
@@ -440,7 +440,7 @@
   flex: none;
 }
 .account-assign {
-  color: #2c5549;
+  color: var(--ghost-text);
 }
 .account-empty {
   display: grid;
@@ -462,12 +462,12 @@
   border: 0;
   inset: 0 auto 0 0;
   overscroll-behavior: contain;
-  background: #fff;
-  color: #123b32;
-  box-shadow: 12px 0 55px #102e303f;
+  background: var(--paper);
+  color: var(--text);
+  box-shadow: 12px 0 55px color-mix(in srgb, var(--nav) 28%, transparent);
 }
 .account-drawer::backdrop {
-  background: #09292188;
+  background: var(--scrim);
   backdrop-filter: blur(4px);
 }
 .account-drawer[open] {
@@ -493,9 +493,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  background: #ecf5e8;
+  background: var(--pale);
   padding: clamp(16px, 4vw, 26px);
-  border-block-end: 1px solid #d5e0d7;
+  border-block-end: 1px solid var(--line);
 }
 .account-close {
   font-size: 1.4rem;
@@ -516,7 +516,7 @@
   margin-block-start: 7px;
 }
 .account-editor-body small {
-  color: #4b675c;
+  color: var(--muted);
 }
 .account-editor-body input,
 .account-editor-body select {
@@ -528,15 +528,15 @@
   display: grid;
   gap: 3px;
   padding: 12px;
-  border: 1px solid #d6e5db;
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f3f8f2;
+  background: var(--pale);
   overflow-wrap: anywhere;
 }
 .account-warning {
-  background: #fff4df;
-  color: #65401b !important;
-  border: 1px solid #f0d7a4;
+  background: var(--warn-bg);
+  color: var(--warn) !important;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
   padding: 9px;
   border-radius: 9px;
 }
@@ -545,15 +545,15 @@
 }
 .account-editor-footer {
   padding: 14px clamp(16px, 4vw, 26px) max(14px, env(safe-area-inset-bottom));
-  border-block-start: 1px solid #d5e0d7;
-  background: #f7faf6;
+  border-block-start: 1px solid var(--line);
+  background: var(--bg);
 }
 .account-editor-footer button {
   min-height: 44px;
 }
 .account-directory :focus-visible,
 .account-editor :focus-visible {
-  outline: 2px solid #176454;
+  outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 @media (max-width: 850px) {
@@ -600,7 +600,7 @@
 
 .chamber-profile {
   padding: 0;
-  box-shadow: 0 12px 30px #153d3010;
+  box-shadow: 0 12px 30px var(--shadow);
 }
 .chamber-profile-head {
   display: flex;
@@ -610,8 +610,8 @@
   flex-wrap: wrap;
   padding: clamp(16px, 3vw, 26px);
   border-radius: 13px 13px 0 0;
-  background: radial-gradient(ellipse at 10% -30%, #e0eac1, transparent 70%), #f0f7ef;
-  border-block-end: 1px solid #d8e6dc;
+  background: radial-gradient(ellipse at 10% -30%, var(--pale), transparent 70%), var(--bg);
+  border-block-end: 1px solid var(--line);
 }
 .chamber-profile-body,
 .chamber-none {
@@ -629,15 +629,15 @@
   width: clamp(70px, 12vw, 144px);
   height: clamp(66px, 10vw, 101px);
   border-radius: 12px;
-  background: #e8f2e7;
-  border: 1px solid #d4e4d7;
+  background: var(--pale);
+  border: 1px solid var(--line);
   object-fit: cover;
   flex: none;
 }
 .chamber-photo-placeholder {
   display: grid;
   place-items: center;
-  color: #3e755e;
+  color: var(--accent);
   font-size: 25px;
 }
 .chamber-profile-identity h3 {
@@ -652,13 +652,13 @@
 }
 .chamber-meta div {
   padding: 8px 10px;
-  border: 1px solid #dce8df;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8fbf7;
+  background: var(--bg);
 }
 .chamber-meta dt {
   font-size: 0.82rem;
-  color: #436458;
+  color: var(--muted);
 }
 .chamber-meta dd {
   margin: 2px 0 0;
@@ -671,7 +671,7 @@
 }
 .chamber-contacts {
   padding-block: 12px;
-  border-block-start: 1px solid #dce8df;
+  border-block-start: 1px solid var(--line);
 }
 .chamber-contacts h3 {
   font-size: 1rem;
@@ -680,7 +680,7 @@
   margin-block: 6px;
 }
 .chamber-contacts a {
-  color: #155a45;
+  color: var(--accentDeep);
   font-weight: bold;
 }
 .chamber-people-head {
@@ -692,7 +692,7 @@
 }
 .chamber-people-head small {
   font-weight: normal;
-  color: #436458;
+  color: var(--muted);
 }
 .chamber-drawer {
   width: min(100vw, 570px);
@@ -716,11 +716,4 @@
 .account-filter m-select {
   display: block;
   min-width: 150px;
-}
-:host-context([data-theme='night']) .account-directory,
-:host-context([data-theme='night']) .chamber-profile,
-:host-context([data-theme='night']) .account-editor,
-:host-context([data-theme='night']) .chamber-drawer {
-  background: #f0f7ef;
-  color: #173b33;
 }

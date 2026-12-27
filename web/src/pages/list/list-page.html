@@ -1,10 +1,12 @@
 <span hidden>{{ viewStamp() }}</span>
 @if (ws.page.id !== 'dashboard') {
   <div class="page-head work-head">
-    <div>
-      <div class="kicker">عملیات حجره</div>
-      <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
-      <p>{{ ws.page.blurb }}</p>
+    <div class="page-head-main">
+      <span class="page-head-icon" aria-hidden="true"><m-icon [name]="ws.page.icon" /></span>
+      <div>
+        <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
+        <p>{{ ws.page.blurb }}</p>
+      </div>
     </div>
     @if (ws.actions.length) {
       <button
@@ -228,22 +230,26 @@
             }
             @if (ws.showDetail()) {
               <td>
-                <button
-                  class="link-btn"
-                  type="button"
-                  (click)="ws.detail(rec)"
-                  [mPending]="ws.detailPending(rec)"
-                  [disabled]="!!ws.detailKey || !!ws.openingPanel"
-                >
-                  {{ ws.canEditDefinition ? 'ویرایش' : 'مشاهده' }} <m-icon name="arrow-left" />
-                </button>
+                <div class="row-actions">
+                  <button
+                    class="row-action"
+                    type="button"
+                    [attr.aria-label]="ws.canEditDefinition ? 'ویرایش' : 'مشاهده'"
+                    [attr.title]="ws.canEditDefinition ? 'ویرایش' : 'مشاهده'"
+                    (click)="ws.detail(rec)"
+                    [mPending]="ws.detailPending(rec)"
+                    [disabled]="!!ws.detailKey || !!ws.openingPanel"
+                  >
+                    <m-icon [name]="ws.canEditDefinition ? 'pen' : 'eye'" />
+                  </button>
+                </div>
               </td>
             }
             @if (ws.showShipmentAppend) {
               <td>
                 @if (ws.canAppendShipment(rec)) {
                   <button
-                    class="link-btn"
+                    class="ghost row-text-action"
                     type="button"
                     (keydown.enter)="$event.stopPropagation()"
                     (click)="ws.appendShipment(rec)"

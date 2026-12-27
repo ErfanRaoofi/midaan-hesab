@@ -1,10 +1,12 @@
 <span hidden>{{ viewStamp() }}</span>
 @if (ws.page.id !== 'dashboard') {
   <div class="page-head work-head">
-    <div>
-      <div class="kicker">عملیات حجره</div>
-      <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
-      <p>{{ ws.page.blurb }}</p>
+    <div class="page-head-main">
+      <span class="page-head-icon" aria-hidden="true"><m-icon [name]="ws.page.icon" /></span>
+      <div>
+        <h1 id="workspace-title" tabindex="-1">{{ ws.page.name }}</h1>
+        <p>{{ ws.page.blurb }}</p>
+      </div>
     </div>
     @if (ws.actions.length) {
       <button type="button" class="primary new-action" (click)="ws.open(ws.actions[0][0])">

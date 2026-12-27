@@ -13,18 +13,18 @@
   align-items: center;
   gap: 8px;
   padding: clamp(14px, 4vw, 25px);
-  background: #eff6ed;
+  background: var(--pale);
 }
 .chamber-editor-head {
   justify-content: space-between;
-  border-block-end: 1px solid #d5e0d7;
+  border-block-end: 1px solid var(--line);
 }
 .chamber-editor-head small {
-  color: #3f6556;
+  color: var(--muted);
   font-weight: bold;
 }
 .chamber-editor-head h2 {
-  color: #143e32;
+  color: var(--text);
   font-size: clamp(1.35rem, 4vw, 1.9rem);
 }
 .chamber-close {
@@ -40,7 +40,7 @@
 }
 .chamber-fieldset {
   padding: 11px 12px 14px;
-  border: 1px solid #d6e5db;
+  border: 1px solid var(--line);
   border-radius: 11px;
   margin: 0 0 16px;
   display: grid;
@@ -49,17 +49,17 @@
 }
 .chamber-fieldset legend {
   padding-inline: 6px;
-  color: #1c523f;
+  color: var(--accentDeep);
   font-weight: 800;
 }
 .chamber-fieldset label {
   display: block;
-  color: #193e33;
+  color: var(--text);
   font-weight: bold;
 }
 .chamber-fieldset small,
 .chamber-fieldset p {
-  color: #47685a;
+  color: var(--muted);
   font-size: 0.82rem;
 }
 .chamber-fieldset input,
@@ -76,7 +76,7 @@
 .chamber-fieldset textarea {
   resize: vertical;
   padding: 8px 10px;
-  border: 1px solid #c9d8ce;
+  border: 1px solid var(--input-border);
   border-radius: 8px;
   font: inherit;
   color: inherit;
@@ -93,13 +93,13 @@
 }
 .chamber-phone {
   padding: 8px;
-  border: 1px solid #dbe8df;
+  border: 1px solid var(--line);
   border-radius: 8px;
-  background: #f8fbf8;
+  background: var(--bg);
 }
 .chamber-phone .chamber-remove {
   grid-column: 1/-1;
-  color: #783c30;
+  color: var(--danger);
   justify-self: end;
 }
 .chamber-editor-photo {
@@ -107,12 +107,12 @@
   width: 100%;
   max-height: 180px;
   object-fit: contain;
-  background: #f1f5ee;
+  background: var(--pale);
   border-radius: 9px;
 }
 .chamber-editor-foot {
-  border-block-start: 1px solid #d5e0d7;
-  background: #f8faf5;
+  border-block-start: 1px solid var(--line);
+  background: var(--bg);
   flex-wrap: wrap;
   padding-block-end: max(14px, env(safe-area-inset-bottom));
 }
@@ -122,10 +122,10 @@
 .chamber-warning {
   padding: 9px;
   margin-block-end: 10px;
-  border: 1px solid #ecd6ac;
+  border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--line));
   border-radius: 9px;
-  background: #fff2da;
-  color: #643d20;
+  background: var(--warn-bg);
+  color: var(--warn);
 }
 .chamber-warning div {
   display: flex;

@@ -1,4 +1,4 @@
-export type ThemeId = 'chamber' | 'night' | 'paper' | 'market';
+export type ThemeId = 'chamber' | 'night' | 'paper' | 'market' | 'ink';
 export type FontId = 'yekan' | 'abar';
 
 export const themes: { id: ThemeId; name: string; hint: string; color: string }[] = [
@@ -6,6 +6,7 @@ export const themes: { id: ThemeId; name: string; hint: string; color: string }[
   { id: 'night', name: 'شب', hint: 'میز کار تیره برای نور کم', color: '#101816' },
   { id: 'paper', name: 'کاغذ', hint: 'زمینهٔ کرم و متن گرم', color: '#8A5A28' },
   { id: 'market', name: 'بازار', hint: 'مس و نارنجی میدان', color: '#C46A1B' },
+  { id: 'ink', name: 'جوهر', hint: 'سایدبار تیره و سطح روشن', color: '#0B1220' },
 ];
 
 export const fonts: { id: FontId; name: string; hint: string; family: string }[] = [

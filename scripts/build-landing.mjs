@@ -10,8 +10,9 @@ const replace = (old, value) => {
 replace('href="./landing.html"', 'href="/"');
 replace('href="./index.html"', 'href="/app/login"');
 replace('ورود به دمو', 'ورود به حسابداری');
-replace('دموی تعاملی را باز کنید', 'ورود به میز کار حجره');
+replace('مشاهدهٔ دموی تعاملی', 'ورود به میز کار حجره');
 replace('باز کردن دمو', 'ورود به حسابداری');
+replace('>ورود</a>', '>ورود به حساب</a>');
 replace('href="./guide.html"', 'href="https://erfanraoofi.github.io/midaan-hesab/landing.html"');
 replace('راهنمای تمرین', 'مشاهدهٔ محیط آزمایشی جداگانه');
 replace('راهنمای تست', 'محیط آزمایشی جداگانه');
@@ -30,10 +31,10 @@ replace(
   'نه. دمو برای امتحان گردش‌هاست. نصب روی شبکهٔ داخلی، چاپگر و استفادهٔ عملیاتی باید\n              جداگانه تست شوند.',
   'بله. محیط تمرین در نشانی جداگانه‌ای با دادهٔ ساختگی است. اطلاعات واقعی را فقط در محیط عملیاتی مجاز ثبت کنید.',
 );
-replace('با یک فاکتور نمونه شروع کنید', 'ورود به فضای کاری');
-replace('ریتم یک روز حجره را امتحان کنید.', 'بار و حساب، سرِ جاش.');
+replace('شروع از محیط تمرین', 'ورود به فضای کاری');
+replace('یک روز کاری حجره را در دمو ببینید.', 'بار و حساب، سرِ جاش.');
 replace('نسخهٔ آزمایشی مستقل', 'حسابداری میدان بار');
-replace('داشبورد فروش', 'میز کار فروش');
-replace('تصویر شماتیک میز کار', 'نمای شماتیک میز کار · ارقام تصویری');
+replace('معرفی محصول · تصویر نمایشی', 'بار تازهٔ میدان · تصویر نمایشی');
 await writeFile(new URL('landing.html', dist), html);
 await copyFile(new URL('landing.css', source), new URL('landing.css', dist));
+await copyFile(new URL('../web/src/theme.css', import.meta.url), new URL('theme.css', dist));

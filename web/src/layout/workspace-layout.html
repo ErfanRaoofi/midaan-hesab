@@ -47,18 +47,17 @@
           <div>
             <b>{{ ws.me['username'] }}</b><small>{{ ws.names[ws.role] }}</small>
           </div>
-          <button
-            (click)="ws.logout()"
-            [mPending]="ws.onboardingAction === 'logout'"
-            [disabled]="ws.onboardingBusy"
-            class="icon-btn inverse"
-            type="button"
-            title="خروج"
-            aria-label="خروج"
-          >
-            <m-icon name="right-from-bracket" />
-          </button>
         </div>
+        <button
+          (click)="ws.logout()"
+          [mPending]="ws.onboardingAction === 'logout'"
+          [disabled]="ws.onboardingBusy"
+          class="nav-logout"
+          type="button"
+        >
+          <m-icon name="right-from-bracket" />
+          خروج
+        </button>
       </div>
     </aside>
     <div class="workspace workbench" [class.tabs-mode]="ws.navMode === 'tabs'">
@@ -75,13 +74,7 @@
           >
             <m-icon name="bars" />
           </button>
-          @if (ws.navMode === 'tabs') {
-            <span>میز کار</span>
-          } @else {
-            <span
-              >میز کار <span class="crumb">/</span> <b>{{ ws.page.name }}</b></span
-            >
-          }
+          <span class="top-title">{{ ws.page.name }}</span>
         </div>
         <div class="top-meta">
           <button

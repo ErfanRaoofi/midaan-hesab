@@ -351,6 +351,7 @@ export class WorkspaceStore {
     ];
   }
   get breadcrumb() {
+    if (this.page.id === 'dashboard') return [];
     const group = this.menu.find((g) => g.id === this.activeMenu);
     return group ? [group.name, this.page.name] : [this.page.name];
   }
@@ -645,6 +646,13 @@ export class WorkspaceStore {
   hideNav() {
     this.navOpen = false;
     document.getElementById('nav-toggle')?.focus();
+  }
+  syncNavForViewport(wasMobile: boolean) {
+    const mobile = this.onMobile;
+    if (mobile === wasMobile) return wasMobile;
+    this.navOpen = !mobile;
+    this.refreshView();
+    return mobile;
   }
   async selectMenu(item: MenuItem, group: string) {
     if (item.action && !this.can(item.action)) return;
@@ -3009,6 +3017,7 @@ export class WorkspaceStore {
       this.notice = 'ثبت شد' + (r.id ? ' · شماره ' + fa.format(Number(r.id)) : '') + '.';
       if (op === 'lot' && r.payment_id) this.notice += ' وجه از صندوق همین شیفت پرداخت شد.';
       await this.load();
+      this.busy = false;
       if (op.startsWith('fiscal')) {
         await this.loadFiscal();
         if (op !== 'fiscalCreate' && this.identity?.organization) {

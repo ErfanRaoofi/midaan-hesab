@@ -25,6 +25,7 @@ const MIME = {
   '.svg': 'image/svg+xml',
   '.webp': 'image/webp',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
 };
 const server = createServer(async (req, res) => {
   const path = new URL(req.url, 'http://127.0.0.1').pathname;
@@ -132,7 +133,7 @@ try {
     new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
   );
   await page.goto(base + '/training/landing.html');
-  await page.getByRole('heading', { name: /از بارِ صبح/ }).waitFor();
+  await page.getByRole('heading', { name: /بار و حساب/ }).waitFor();
   const loaded = async (image) =>
     assert(
       await image.evaluate(async (el) => {
@@ -143,9 +144,12 @@ try {
     );
   assert.match(await page.title(), /حجره‌بان/);
   await loaded(page.locator('.site-header .brand-mark'));
+  await loaded(page.locator('.hero-produce img'));
   await page.locator('.brand-story').scrollIntoViewIfNeeded();
   await loaded(page.locator('.brand-story figure img'));
   await loaded(page.locator('.brand-lockup'));
+  await page.locator('.produce-gallery').scrollIntoViewIfNeeded();
+  await loaded(page.locator('.produce-grid img').nth(0));
   await page.evaluate(() => window.scrollTo(0, 0));
   assert(
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
@@ -171,7 +175,7 @@ try {
   await page.getByText(/تازه‌سازی، داده‌های تمرین پاک می‌شوند/).waitFor();
   if (process.env.MIDAAN_DASH_SHOTS)
     await page.screenshot({ path: '/tmp/midaan-landing-mobile.png', fullPage: true });
-  await page.getByRole('link', { name: /دموی تعاملی را باز کنید/ }).tap();
+  await page.getByRole('link', { name: /مشاهدهٔ دموی تعاملی/ }).tap();
   await page.waitForURL(/training\/index\.html(?:[?#].*)?$/);
   await chooseDemo(page);
   assert.match(await page.title(), /حجره‌بان/);
@@ -976,7 +980,7 @@ try {
     await adminMenu
       .getByRole('button')
       .evaluateAll((nodes) => nodes.map((el) => el.getAttribute('aria-label'))),
-    ['حجره‌ها', 'کاربران', 'اعضا و دسترسی‌ها', 'سال‌های مالی'],
+    ['حجره‌ها', 'کاربران', 'اعضا و دسترسی‌ها', 'سال‌های مالی', 'تاریخچهٔ انتشار'],
   );
   assert.equal(await fiscalForm.getByLabel('نام کاربری عضو').count(), 0);
   assert.equal(await fiscalForm.getByLabel('عنوان سال مالی').count(), 0);
@@ -1924,7 +1928,7 @@ try {
     new URL(r.request().url()).origin === base ? r.continue() : r.abort(),
   );
   await wide.goto(base + '/training/landing.html');
-  await wide.getByRole('heading', { name: /از بارِ صبح/ }).waitFor();
+  await wide.getByRole('heading', { name: /بار و حساب/ }).waitFor();
   assert(await wide.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   if (process.env.MIDAAN_DASH_SHOTS)
     await wide.screenshot({ path: '/tmp/midaan-landing-desktop.png', fullPage: true });

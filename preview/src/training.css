@@ -1,12 +1,16 @@
+body {
+  background: var(--bg);
+  color: var(--text);
+}
 .training-banner {
   display: flex;
   align-items: center;
   gap: 0.45rem 1rem;
   flex-wrap: wrap;
   padding: 0.55rem 1rem;
-  color: #153a34;
-  background: #dff5e8;
-  border-bottom: 1px solid #b7dcca;
+  color: var(--text);
+  background: var(--pale);
+  border-bottom: 1px solid var(--line);
   font-size: 0.93rem;
   line-height: 1.55;
 }
@@ -17,7 +21,7 @@
   font-size: 0.875rem;
 }
 .training-banner a {
-  color: #124d38;
+  color: var(--accentDeep);
   font-weight: 700;
 }
 #training-status {
@@ -27,10 +31,8 @@
   max-width: 48rem;
   margin: 0 auto;
   padding: 1.25rem;
-  font:
-    16px/1.9 Tahoma,
-    sans-serif;
-  color: #203a2e;
+  font: 16px/1.9 var(--font-sans, Tahoma, sans-serif);
+  color: var(--text);
 }
 .guide h1,
 .guide h2 {
@@ -84,6 +86,6 @@ body:has(.shell) .nav {
     content: 'سند تمرینی • فاقد اعتبار';
     display: block;
     margin-bottom: 12px;
-    color: #333;
+    color: var(--muted);
   }
 }

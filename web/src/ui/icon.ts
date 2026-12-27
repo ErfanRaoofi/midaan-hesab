@@ -61,6 +61,8 @@ export const iconGlyphs = {
   inbox: '\uf01c',
   check: '\uf00c',
   print: '\uf02f',
+  pen: '\uf304',
+  trash: '\uf1f8',
 } as const;
 
 export type IconName = keyof typeof iconGlyphs;

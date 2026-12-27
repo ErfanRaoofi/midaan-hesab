@@ -40,6 +40,10 @@ import { Icon } from '../ui/icon';
 })
 export class WorkspaceLayout implements AfterViewChecked {
   readonly ws = inject(WorkspaceStore);
+  private mobileNav = this.ws.onMobile;
+  @HostListener('window:resize') syncNavForViewport() {
+    this.mobileNav = this.ws.syncNavForViewport(this.mobileNav);
+  }
   @HostListener('window:pagehide') rememberDraft() {
     this.ws.rememberDraft();
   }

@@ -38,13 +38,13 @@
   border: 1px solid var(--line);
   border-radius: 6px;
   padding: 3px 8px;
-  font-size: .86rem;
+  font-size: 0.86rem;
   color: var(--text);
 }
 .release-badge.live,
 .release-notice {
-  border-color: var(--accent, #176454);
-  border-inline-start: 4px solid var(--accent, #176454);
+  border-color: var(--accent);
+  border-inline-start: 4px solid var(--accent);
   padding: 8px;
 }
 .release-meta {
@@ -53,21 +53,46 @@
   gap: 10px;
   margin: 0;
 }
-.release-meta .full { grid-column: 1 / -1; }
-.release-meta dd { margin: 0; }
+.release-meta .full {
+  grid-column: 1 / -1;
+}
+.release-meta dd {
+  margin: 0;
+}
 .hash {
   display: block;
   font-family: monospace;
-  font-size: .84rem;
+  font-size: 0.84rem;
   overflow-wrap: anywhere;
   max-width: 100%;
 }
-.release-summary { margin: 0; padding-inline-start: 18px; }
-.release-summary:empty { display: none; }
-.release-timeline { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
-.release-event { display: grid; gap: 6px; }
-.release-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
-.release-record { display: grid; gap: 10px; }
+.release-summary {
+  margin: 0;
+  padding-inline-start: 18px;
+}
+.release-summary:empty {
+  display: none;
+}
+.release-timeline {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.release-event {
+  display: grid;
+  gap: 6px;
+}
+.release-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.release-record {
+  display: grid;
+  gap: 10px;
+}
 .release-dialog {
   box-sizing: border-box;
   width: min(94vw, 550px);
@@ -79,15 +104,42 @@
   background: var(--paper);
   padding: 20px;
 }
-.release-dialog::backdrop { background: #0008; }
-.release-dialog form { display: grid; gap: 12px; }
-.release-dialog p,.release-dialog h3 { margin: 0; }
-.release-dialog input:not([type='checkbox']) { width: 100%; min-width: 0; }
-.release-check { display: flex; gap: 8px; align-items: flex-start; }
-.release-check input { flex: 0 0 auto; }
+.release-dialog::backdrop {
+  background: var(--scrim);
+}
+.release-dialog form {
+  display: grid;
+  gap: 12px;
+}
+.release-dialog p,
+.release-dialog h3 {
+  margin: 0;
+}
+.release-dialog input:not([type='checkbox']) {
+  width: 100%;
+  min-width: 0;
+}
+.release-check {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.release-check input {
+  flex: 0 0 auto;
+}
 @media (max-width: 580px) {
-  .release-buttons button { flex: 1 1 100%; }
+  .release-buttons button {
+    flex: 1 1 100%;
+  }
 }
 
-.release-meta label { display:block; font-size:.88rem; margin-bottom:4px; }
-.release-meta input,.release-meta select { width:100%; min-width:0; }
+.release-meta label {
+  display: block;
+  font-size: 0.88rem;
+  margin-bottom: 4px;
+}
+.release-meta input,
+.release-meta select {
+  width: 100%;
+  min-width: 0;
+}
